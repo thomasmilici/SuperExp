@@ -1,304 +1,452 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/widgets.dart';
 
+import 'luce.dart';
+import 'scena.dart';
+import 'stanza.dart';
 import 'tema.dart';
+import 'titolo.dart';
 
-class Sfondo extends StatelessWidget {
-  const Sfondo({super.key, required this.child});
-  final Widget child;
-  @override
-  Widget build(BuildContext context) => ColoredBox(color: Tema.fondo, child: SizedBox.expand(child: child));
-}
+export 'luce.dart';
+export 'stanza.dart';
+export 'titolo.dart';
 
-/// Elemento selezionabile: bordo bianco quando ha la selezione, A o clic per attivarlo.
-class Selezionabile extends StatefulWidget {
-  const Selezionabile({super.key, required this.child, required this.onPressed, this.onSelected, this.autofocus = false, this.radius = Tema.raggio, this.focusNode});
+Color _tra(Color spento, Color acceso, double t) => Color.lerp(spento, acceso, t)!;
 
-  final Widget child;
-  final VoidCallback onPressed;
-  final VoidCallback? onSelected;
-  final bool autofocus;
-  final double radius;
-  final FocusNode? focusNode;
-
-  @override
-  State<Selezionabile> createState() => _SelezionabileState();
-}
-
-class _SelezionabileState extends State<Selezionabile> {
-  bool _focused = false;
-
-  void _onFocus(bool focused) {
-    setState(() => _focused = focused);
-    if (!focused) return;
-    widget.onSelected?.call();
-    Scrollable.ensureVisible(context, alignment: .5, duration: Tema.breve, curve: Tema.curva);
-  }
-
-  @override
-  Widget build(BuildContext context) => FocusableActionDetector(
-        focusNode: widget.focusNode,
-        autofocus: widget.autofocus,
-        onFocusChange: _onFocus,
-        mouseCursor: SystemMouseCursors.click,
-        actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onPressed())},
-        child: GestureDetector(
-          onTap: widget.onPressed,
-          child: Stack(clipBehavior: Clip.none, children: [
-            widget.child,
-            Positioned.fill(
-              left: -11, top: -11, right: -11, bottom: -11,
-              child: IgnorePointer(
-                child: AnimatedOpacity(
-                  opacity: _focused ? 1 : 0,
-                  duration: Tema.breve,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Tema.fuoco, width: Tema.bordoFuoco),
-                      borderRadius: BorderRadius.circular(widget.radius + 11),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ]),
-        ),
-      );
-}
+/// Fondo di un elemento selezionabile: scuro con un filo chiaro, oppure acceso.
+BoxDecoration _piano(BuildContext context, double acceso, double raggio, {double opaco = .82, bool filo = true}) => BoxDecoration(
+      color: _tra(Stanza.of(context).piano.withValues(alpha: opaco), Tema.acceso, acceso),
+      borderRadius: BorderRadius.circular(raggio),
+      border: filo ? Border.all(color: Tema.filo.withValues(alpha: Tema.filo.a * (1 - acceso)), width: 2) : null,
+    );
 
 class Pulsante extends StatelessWidget {
-  const Pulsante(this.label, {super.key, required this.onPressed, this.primary = false, this.autofocus = false});
+  const Pulsante(this.label, {super.key, required this.onPressed, this.gioca = false, this.autofocus = false});
   final String label;
   final VoidCallback onPressed;
-  final bool primary, autofocus;
+  final bool gioca, autofocus;
 
   @override
   Widget build(BuildContext context) => Selezionabile(
         onPressed: onPressed,
         autofocus: autofocus,
-        radius: 38,
-        child: Container(
-          height: 76,
-          padding: const EdgeInsets.symmetric(horizontal: 48),
-          decoration: BoxDecoration(
-            gradient: primary ? Tema.sfumatura : null,
-            color: primary ? null : Tema.superficieAlta,
-            borderRadius: BorderRadius.circular(38),
-          ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Text(label, style: Tema.base.copyWith(fontSize: 28, fontWeight: FontWeight.w700, color: primary ? Tema.testoSuChiaro : Tema.testo)),
-          ]),
-        ),
+        scala: 1.05,
+        builder: (context, acceso) {
+          final colore = _tra(Tema.testo, Tema.nero, acceso);
+          return Container(
+            height: 84,
+            padding: EdgeInsets.only(left: gioca ? 40 : 46, right: 46),
+            decoration: _piano(context, acceso, 42),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (gioca) ...[CustomPaint(size: const Size(22, 26), painter: _GiocaPainter(colore)), const SizedBox(width: 18)],
+              Text(label, style: Tema.base.copyWith(fontSize: 30, fontWeight: FontWeight.w700, color: colore)),
+            ]),
+          );
+        },
       );
 }
 
-/// Riga di un elenco a tutta larghezza, per menu e impostazioni.
+class _GiocaPainter extends CustomPainter {
+  const _GiocaPainter(this.colore);
+  final Color colore;
+  @override
+  void paint(Canvas canvas, Size s) => canvas.drawPath(
+      Path()..moveTo(2, 2)..lineTo(s.width - 2, s.height / 2)..lineTo(2, s.height - 2)..close(),
+      Paint()..color = colore..strokeWidth = 4..strokeJoin = StrokeJoin.round..style = PaintingStyle.fill);
+  @override
+  bool shouldRepaint(_GiocaPainter old) => old.colore != colore;
+}
+
+/// Riga di un menu.
 class Voce extends StatelessWidget {
-  const Voce(this.label, {super.key, required this.onPressed, this.note, this.selected = false, this.autofocus = false});
+  const Voce(this.label, {super.key, required this.onPressed, this.note, this.autofocus = false});
   final String label;
   final String? note;
   final VoidCallback onPressed;
-  final bool selected, autofocus;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) => Selezionabile(
         onPressed: onPressed,
         autofocus: autofocus,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 88),
-          padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 16),
-          decoration: BoxDecoration(color: Tema.superficieAlta, borderRadius: BorderRadius.circular(Tema.raggio)),
-          child: Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
-                Text(label, style: Tema.base.copyWith(fontSize: 30, fontWeight: FontWeight.w600)),
-                if (note != null) Text(note!, style: Tema.tenue.copyWith(fontSize: 25)),
-              ]),
-            ),
-            if (selected) const Spunta(),
+        spinta: 14,
+        builder: (context, acceso) => Container(
+          height: note == null ? 92 : 116,
+          padding: const EdgeInsets.symmetric(horizontal: 36),
+          decoration: BoxDecoration(color: Tema.acceso.withValues(alpha: acceso), borderRadius: BorderRadius.circular(58)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisAlignment: MainAxisAlignment.center, children: [
+            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: Tema.titolo(42, larghezza: 96, peso: 600, colore: _tra(Tema.testo, Tema.nero, acceso)).copyWith(height: 1.15)),
+            if (note != null)
+              Text(note!, maxLines: 1, overflow: TextOverflow.ellipsis, style: Tema.base.copyWith(fontSize: 25, height: 1.3, color: _tra(Tema.testoTenue, Tema.neroTenue, acceso))),
           ]),
         ),
+      );
+}
+
+/// Scheda di una scelta, con un disegno che la spiega.
+class Carta extends StatelessWidget {
+  const Carta({super.key, required this.title, required this.text, required this.figura, required this.onPressed, this.selected = false});
+  final String title, text;
+  final Widget Function(BuildContext context, Color colore) figura;
+  final VoidCallback onPressed;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) => Selezionabile(
+        onPressed: onPressed,
+        autofocus: selected,
+        scala: 1.03,
+        distacco: 0,
+        builder: (context, acceso) {
+          final colore = _tra(Tema.testo, Tema.nero, acceso);
+          return Container(
+            width: 411, height: 540,
+            padding: const EdgeInsets.all(34),
+            decoration: _piano(context, acceso, 30, opaco: 1, filo: false),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              figura(context, colore),
+              const SizedBox(height: 26),
+              Text(title, style: Tema.titolo(46, larghezza: 88, peso: 700, colore: colore).copyWith(height: 1.1)),
+              const SizedBox(height: 10),
+              Text(text, maxLines: 3, overflow: TextOverflow.ellipsis, style: Tema.base.copyWith(fontSize: 26, color: _tra(Tema.testoTenue, Tema.neroTenue, acceso))),
+              const Spacer(),
+              if (selected)
+                Row(children: [
+                  Spunta(color: _tra(Tema.buono, Tema.nero, acceso)),
+                  const SizedBox(width: 12),
+                  Text('In uso', style: Tema.base.copyWith(fontWeight: FontWeight.w700, color: colore)),
+                ]),
+            ]),
+          );
+        },
       );
 }
 
 class Spunta extends StatelessWidget {
-  const Spunta({super.key, this.color = Tema.buono, this.size = 26});
+  const Spunta({super.key, this.color = Tema.buono, this.size = 28});
   final Color color;
   final double size;
   @override
-  Widget build(BuildContext context) => CustomPaint(size: Size.square(size), painter: _SpuntaPainter(color));
+  Widget build(BuildContext context) => CustomPaint(size: Size.square(size), painter: _SegnoPainter(color, true));
 }
 
-class _SpuntaPainter extends CustomPainter {
-  _SpuntaPainter(this.color);
+class _SegnoPainter extends CustomPainter {
+  const _SegnoPainter(this.color, this.ok);
   final Color color;
-  @override
-  void paint(Canvas canvas, Size s) => canvas.drawPath(
-      Path()..moveTo(s.width * .17, s.height * .52)..lineTo(s.width * .4, s.height * .75)..lineTo(s.width * .84, s.height * .29),
-      Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = s.width * .13);
-  @override
-  bool shouldRepaint(_SpuntaPainter old) => old.color != color;
-}
-
-/// Marchio disegnato: due tratti incrociati e un punto.
-class Marchio extends StatelessWidget {
-  const Marchio({super.key, this.size = 52});
-  final double size;
-  @override
-  Widget build(BuildContext context) => CustomPaint(size: Size.square(size), painter: _MarchioPainter());
-}
-
-class _MarchioPainter extends CustomPainter {
+  final bool ok;
   @override
   void paint(Canvas canvas, Size s) {
-    final u = s.width / 100;
-    Paint stroke(List<Color> colors) => Paint()
-      ..shader = LinearGradient(colors: colors).createShader(Offset.zero & s)
-      ..strokeWidth = 17 * u
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(Offset(28 * u, 34 * u), Offset(64 * u, 80 * u), stroke(const [Color(0xFF8B8FF8), Color(0xFF5257DC)]));
-    canvas.drawLine(Offset(70 * u, 30 * u), Offset(26 * u, 82 * u), stroke(const [Color(0xFF6F9BF9), Color(0xFF4FD6F7)]));
-    canvas.drawCircle(Offset(84 * u, 15 * u), 7 * u, Paint()..color = Tema.testo);
+    final u = s.width / 24;
+    final penna = Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = 3 * u..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round;
+    if (ok) {
+      canvas.drawPath(Path()..moveTo(4 * u, 12.5 * u)..lineTo(9.5 * u, 18 * u)..lineTo(20 * u, 7 * u), penna);
+    } else {
+      canvas
+        ..drawPath(Path()..moveTo(12 * u, 4 * u)..lineTo(21.5 * u, 20 * u)..lineTo(2.5 * u, 20 * u)..close(), penna)
+        ..drawLine(Offset(12 * u, 10 * u), Offset(12 * u, 14.2 * u), penna)
+        ..drawLine(Offset(12 * u, 17 * u), Offset(12 * u, 17.1 * u), penna);
+    }
   }
 
   @override
-  bool shouldRepaint(_MarchioPainter old) => false;
+  bool shouldRepaint(_SegnoPainter old) => old.color != color || old.ok != ok;
+}
+
+/// Il marchio: una X e il suo esponente acceso. Il punto è spento quando il PC non risponde.
+class Marchio extends StatelessWidget {
+  const Marchio({super.key, this.size = 48, this.acceso = true});
+  final double size;
+  final bool acceso;
+  @override
+  Widget build(BuildContext context) => CustomPaint(size: Size.square(size), painter: _MarchioPainter(acceso));
+}
+
+class _MarchioPainter extends CustomPainter {
+  const _MarchioPainter(this.acceso);
+  final bool acceso;
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    canvas.scale(s.width / 240);
+    const tutto = Rect.fromLTWH(0, 0, 240, 240);
+    Paint penna(double w) => Paint()..strokeWidth = w..strokeCap = StrokeCap.round..style = PaintingStyle.stroke;
+    Shader tinta(Offset a, Offset b, List<Color> colori) => LinearGradient(
+          begin: Alignment(a.dx / 120 - 1, a.dy / 120 - 1), end: Alignment(b.dx / 120 - 1, b.dy / 120 - 1), colors: colori).createShader(tutto);
+    const da = Offset(58, 192), a = Offset(160, 76);
+    canvas
+      ..saveLayer(tutto, Paint())
+      ..drawLine(const Offset(62, 92), const Offset(148, 190), penna(46)..shader = tinta(const Offset(50, 80), const Offset(160, 200), const [Color(0xFF8B8FF8), Color(0xFF5257DC)]))
+      ..drawLine(da, a, penna(62)..blendMode = BlendMode.clear)
+      ..drawLine(da, a, penna(46)..shader = tinta(const Offset(40, 200), const Offset(200, 40), const [Color(0xFF5257DC), Color(0xFF6F9BF9), Color(0xFF4FD6F7)]))
+      ..drawLine(const Offset(52, 184), const Offset(152, 70), penna(6)..color = const Color(0x61FFFFFF))
+      ..restore();
+    canvas.drawCircle(const Offset(203, 36), acceso ? 21 : 17, acceso ? (Paint()..color = Tema.acceso) : (penna(8)..color = Tema.testoTenue));
+  }
+
+  @override
+  bool shouldRepaint(_MarchioPainter old) => old.acceso != acceso;
 }
 
 class BarraAlta extends StatelessWidget {
-  const BarraAlta({super.key, required this.status, required this.ok, required this.time});
+  const BarraAlta({super.key, required this.status, required this.ok, required this.time, this.progress});
   final String status, time;
   final bool ok;
+
+  /// Da 0 a 1, mentre arrivano le immagini.
+  final double? progress;
+
   @override
-  Widget build(BuildContext context) => SizedBox(
-        height: 120,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Tema.margine),
-          child: Row(children: [
-            const Marchio(),
-            const SizedBox(width: 16),
-            Text('SuperExp', style: Tema.base.copyWith(fontSize: 32, fontWeight: FontWeight.w700, letterSpacing: -1)),
-            const Spacer(),
-            if (ok) const Spunta() else Text('!', style: Tema.base.copyWith(color: Tema.attenzione, fontWeight: FontWeight.w700)),
+  Widget build(BuildContext context) {
+    final testo = Tema.base.copyWith(fontSize: 27, fontWeight: FontWeight.w600);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Tema.margine, 44, Tema.margine, 0),
+      child: SizedBox(
+        height: 48,
+        child: Row(children: [
+          Marchio(acceso: ok),
+          const SizedBox(width: 14),
+          Text('SuperExp', style: Tema.base.copyWith(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -1)),
+          const Spacer(),
+          if (progress != null) ...[Avanzamento(progress!), const SizedBox(width: 20)] else ...[
+            CustomPaint(size: const Size.square(28), painter: _SegnoPainter(ok ? Tema.buono : Tema.attenzione, ok)),
             const SizedBox(width: 12),
-            Text(status),
-            const SizedBox(width: 36),
-            Text(time, style: Tema.numeri),
-          ]),
+          ],
+          Text(status, style: testo),
+          const SizedBox(width: 36),
+          Text(time, style: testo),
+        ]),
+      ),
+    );
+  }
+}
+
+class Avanzamento extends StatelessWidget {
+  const Avanzamento(this.quanto, {super.key, this.width = 180});
+  final double quanto, width;
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(6),
+        child: Container(
+          width: width, height: 12,
+          color: Tema.filo,
+          alignment: Alignment.centerLeft,
+          child: FractionallySizedBox(
+            widthFactor: quanto.clamp(0, 1),
+            heightFactor: 1,
+            child: DecoratedBox(decoration: BoxDecoration(gradient: Tema.sfumatura, borderRadius: BorderRadius.circular(6))),
+          ),
         ),
       );
 }
 
+/// Tasto del controller.
+class Tasto extends StatelessWidget {
+  const Tasto(this.label, {super.key, this.height = 40});
+  final String label;
+  final double height;
+  @override
+  Widget build(BuildContext context) => Container(
+        height: height,
+        constraints: BoxConstraints(minWidth: height),
+        padding: EdgeInsets.symmetric(horizontal: height / 4),
+        decoration: BoxDecoration(color: const Color(0x29F4FBFF), borderRadius: BorderRadius.circular(height / 2), border: Border.all(color: const Color(0x80F4FBFF), width: 2)),
+        child: Center(widthFactor: 1, child: Text(label, style: Tema.base.copyWith(fontSize: height * .52, height: 1, fontWeight: FontWeight.w700))),
+      );
+}
+
+/// I comandi in basso, sempre uguali e sempre allo stesso posto.
 class BarraComandi extends StatelessWidget {
   const BarraComandi({super.key, required this.hints, this.menu});
   final List<(String, String)> hints;
   final String? menu;
 
-  static Widget _key(String label, double width) => Container(
-        width: width,
-        height: 40,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: Tema.testo, borderRadius: BorderRadius.circular(20)),
-        child: Text(label, style: Tema.base.copyWith(fontSize: 22, height: 1, fontWeight: FontWeight.w700, color: Tema.fondo)),
-      );
-
   @override
-  Widget build(BuildContext context) => Container(
-        height: 80,
-        color: Tema.barra,
-        padding: const EdgeInsets.symmetric(horizontal: Tema.margine),
+  Widget build(BuildContext context) {
+    Widget comando(String tasto, String testo) => Row(mainAxisSize: MainAxisSize.min, children: [
+          Tasto(tasto),
+          const SizedBox(width: 12),
+          Text(testo, style: Tema.base.copyWith(fontSize: 25, fontWeight: FontWeight.w600)),
+        ]);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Tema.margine, 0, Tema.margine, 28),
+      child: SizedBox(
+        height: 44,
         child: Row(children: [
-          if (menu != null) ...[_key('≡', 60), const SizedBox(width: 14), Text(menu!)],
+          if (menu != null) comando('≡', menu!),
           const Spacer(),
-          for (final (key, label) in hints) ...[const SizedBox(width: 44), _key(key, 40), const SizedBox(width: 12), Text(label)],
+          for (final (tasto, testo) in hints) ...[const SizedBox(width: 44), comando(tasto, testo)],
         ]),
-      );
+      ),
+    );
+  }
 }
 
+/// Gruppi della Home, che si cambiano con L1 e R1.
 class Schede extends StatelessWidget {
   const Schede({super.key, required this.labels, required this.active, required this.onChanged});
   final List<String> labels;
   final int active;
   final ValueChanged<int> onChanged;
   @override
-  Widget build(BuildContext context) => Row(children: [
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        const Tasto('L1', height: 34),
+        const SizedBox(width: 16),
         for (final (i, label) in labels.indexed)
           GestureDetector(
             onTap: () => onChanged(i),
             child: Container(
-              margin: const EdgeInsets.only(right: 14),
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-              decoration: BoxDecoration(color: i == active ? Tema.selezionato : null, borderRadius: BorderRadius.circular(6)),
-              child: Text(label, style: i == active ? Tema.base.copyWith(fontWeight: FontWeight.w700) : Tema.tenue),
+              margin: const EdgeInsets.only(right: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
+              decoration: BoxDecoration(color: i == active ? Tema.velo : null, borderRadius: BorderRadius.circular(27)),
+              child: Text(label, style: Tema.base.copyWith(fontWeight: i == active ? FontWeight.w800 : FontWeight.w600, color: i == active ? Tema.testo : Tema.testoTenue)),
             ),
           ),
+        const SizedBox(width: 6),
+        const Tasto('R1', height: 34),
       ]);
 }
 
-/// Locandina, oppure un riquadro con il titolo finché l'immagine non arriva.
+/// Locandina da scegliere. Quando è accesa cresce e ha un bordo chiaro.
 class Locandina extends StatelessWidget {
-  const Locandina({super.key, required this.title, this.image, this.width, this.height, this.position});
+  const Locandina({super.key, required this.title, required this.onPressed, this.onSelected, this.image, this.width, this.height, this.position, this.autofocus = false, this.spenta = false, this.segno = false});
   final String title;
+  final VoidCallback onPressed;
+  final VoidCallback? onSelected;
   final File? image;
   final double? width, height;
+
+  /// Posto nella fila.
   final int? position;
+  final bool autofocus, spenta;
+
+  /// Il gioco è già nella raccolta che si sta riempiendo.
+  final bool segno;
+
   @override
-  Widget build(BuildContext context) {
-    final placeholder = Container(
-      color: Tema.superficieAlta,
-      padding: const EdgeInsets.all(20),
-      alignment: Alignment.bottomLeft,
-      child: Text(title, maxLines: 4, overflow: TextOverflow.ellipsis, style: Tema.base.copyWith(fontWeight: FontWeight.w700)),
-    );
-    return Semantics(
-      label: title,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(Tema.raggio),
-        child: SizedBox(
+  Widget build(BuildContext context) => Selezionabile(
+        onPressed: onPressed,
+        onSelected: onSelected,
+        autofocus: autofocus,
+        scala: 1.09,
+        distacco: 14,
+        builder: (context, acceso) => SizedBox(
           width: width,
           height: height,
-          child: Stack(fit: StackFit.expand, children: [
-            if (image == null)
-              placeholder
-            else
-              Image.file(image!, fit: BoxFit.cover, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => placeholder),
-            if (position != null)
+          child: Stack(clipBehavior: Clip.none, fit: StackFit.expand, children: [
+            Semantics(label: title, image: true, child: ClipRRect(borderRadius: BorderRadius.circular(Tema.raggio), child: _figura())),
+            if (position != null) Positioned(left: 12, top: 12, child: _tondo(Text('$position', style: Tema.titolo(23, larghezza: 88, peso: 700).copyWith(height: 1)))),
+            if (segno) Positioned(right: 12, top: 12, child: _tondo(const Spunta(size: 24))),
+            if (acceso > 0)
               Positioned(
-                left: 14, top: 14,
-                child: Container(
-                  width: 44, height: 44,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: Tema.barra, borderRadius: BorderRadius.circular(6)),
-                  child: Text('$position', style: Tema.numeri.copyWith(fontSize: 24)),
+                left: -9, top: -9, right: -9, bottom: -9,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(border: Border.all(color: Tema.acceso.withValues(alpha: acceso), width: 5), borderRadius: BorderRadius.circular(Tema.raggio + 8)),
                 ),
               ),
           ]),
         ),
-      ),
-    );
+      );
+
+  Widget _figura() {
+    final senza = _SenzaLocandina(title, spenta: spenta);
+    if (image == null) return senza;
+    final foto = Image.file(image!, fit: BoxFit.cover, cacheWidth: 480, gaplessPlayback: true, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => senza);
+    return spenta ? ColorFiltered(colorFilter: spegni(1), child: foto) : foto;
   }
+
+  static Widget _tondo(Widget child) => Container(
+        constraints: const BoxConstraints(minWidth: 42, minHeight: 42, maxHeight: 42),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(color: const Color(0xD104080E), borderRadius: BorderRadius.circular(21)),
+        child: Center(widthFactor: 1, child: child),
+      );
 }
 
-/// Immagine di sfondo del gioco, scurita a sinistra dove sta il testo.
-class SfondoGioco extends StatelessWidget {
-  const SfondoGioco({super.key, this.image, this.strong = false});
-  final File? image;
+/// Finché la locandina non arriva, il titolo la riempie parola per parola.
+class _SenzaLocandina extends StatelessWidget {
+  const _SenzaLocandina(this.title, {this.spenta = false});
+  final String title;
+  final bool spenta;
 
-  /// Più scuro, per le schermate con molto testo.
-  final bool strong;
+  /// Parole corte insieme, il resto una per riga.
+  static List<String> _righe(String title) {
+    final righe = <String>[];
+    for (final parola in title.trim().split(RegExp(r'\s+'))) {
+      final ultima = righe.lastOrNull;
+      if (ultima != null && (ultima.length < 4 || parola.length < 3) && ultima.length + parola.length < 9) {
+        righe.last = '$ultima $parola';
+      } else {
+        righe.add(parola);
+      }
+    }
+    return righe.length <= 5 ? righe : [...righe.take(4), '…'];
+  }
+
   @override
-  Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
-        const ColoredBox(color: Tema.superficie),
-        if (image != null)
-          Image.file(image!, fit: BoxFit.cover, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => const SizedBox()),
-        DecoratedBox(
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final tinta = title.codeUnits.fold(7, (h, c) => (h * 31 + c) & 0xFFFFFF) % 360 * pi / 180;
+        final righe = _righe(title), largo = box.maxWidth - box.maxWidth * .145;
+        final corpo = min(box.maxWidth * .26, (box.maxHeight - 40) / righe.length / .98);
+        return DecoratedBox(
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Tema.barra.withValues(alpha: strong ? .95 : .9), Tema.barra.withValues(alpha: strong ? .92 : .6), Tema.barra.withValues(alpha: strong ? .35 : 0), Tema.barra.withValues(alpha: strong ? .35 : 0)],
-              stops: const [0, .5, .85, 1],
-            ),
+            gradient: LinearGradient(begin: const Alignment(-.4, -1), end: const Alignment(.4, 1), colors: [oklch(.42, spenta ? .005 : .09, tinta), oklch(.2, spenta ? .005 : .06, tinta)]),
           ),
-        ),
-      ]);
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: box.maxWidth * .07, vertical: 18),
+            child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (final riga in righe)
+                // Una parola lunghissima supera anche il carattere più stretto: in quel caso si rimpicciolisce.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(riga, maxLines: 1, style: Tema.titolo(corpo, larghezza: Titolo.adatta(riga, largo, corpo))),
+                ),
+            ]),
+          ),
+        );
+      });
+}
+
+/// Ultimo posto della fila, per aggiungere un gioco.
+class Aggiungi extends StatelessWidget {
+  const Aggiungi({super.key, required this.onPressed});
+  final VoidCallback onPressed;
+  @override
+  Widget build(BuildContext context) => Selezionabile(
+        onPressed: onPressed,
+        scala: 1.05,
+        builder: (context, acceso) {
+          final colore = _tra(Tema.testo, Tema.nero, acceso);
+          return Container(
+            width: 220,
+            decoration: BoxDecoration(
+              color: Tema.acceso.withValues(alpha: acceso),
+              borderRadius: BorderRadius.circular(Tema.raggio),
+              border: Border.all(color: const Color(0x47F4FBFF), width: 3),
+            ),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              CustomPaint(size: const Size.square(34), painter: _PiuPainter(colore)),
+              const SizedBox(height: 18),
+              Text('Aggiungi\nun gioco', textAlign: TextAlign.center, style: Tema.base.copyWith(fontSize: 25, height: 1.25, fontWeight: FontWeight.w600, color: colore)),
+            ]),
+          );
+        },
+      );
+}
+
+class _PiuPainter extends CustomPainter {
+  const _PiuPainter(this.colore);
+  final Color colore;
+  @override
+  void paint(Canvas canvas, Size s) {
+    final penna = Paint()..color = colore..strokeWidth = 4..strokeCap = StrokeCap.round;
+    canvas
+      ..drawLine(Offset(s.width / 2, 2), Offset(s.width / 2, s.height - 2), penna)
+      ..drawLine(Offset(2, s.height / 2), Offset(s.width - 2, s.height / 2), penna);
+  }
+
+  @override
+  bool shouldRepaint(_PiuPainter old) => old.colore != colore;
 }

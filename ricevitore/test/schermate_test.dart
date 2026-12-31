@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gamepads/gamepads.dart';
 import 'package:superexp/src/app.dart';
 import 'package:superexp/src/archivio.dart';
+import 'package:superexp/src/aspetto/luce.dart';
+import 'package:superexp/src/aspetto/titolo.dart';
 import 'package:superexp/src/comandi.dart';
 import 'package:superexp/src/modello.dart';
 import 'package:superexp/src/pc.dart';
@@ -22,7 +25,7 @@ void main() {
 
   // Con i caratteri veri: quelli finti dei test hanno larghezze diverse e nascondono i testi troppo lunghi.
   setUpAll(() async {
-    for (final (family, file) in [('Manrope', 'Manrope'), ('JetBrains Mono', 'JetBrainsMono')]) {
+    for (final (family, file) in [('Manrope', 'Manrope'), ('Anybody', 'Anybody'), ('JetBrains Mono', 'JetBrainsMono')]) {
       final bytes = File('caratteri/$file.ttf').readAsBytesSync();
       await (FontLoader(family)..addFont(Future.value(ByteData.sublistView(bytes)))).load();
     }
@@ -37,8 +40,11 @@ void main() {
     folder.deleteSync(recursive: true);
   });
 
-  Future<void> start(WidgetTester tester, {int games = 3, bool paired = true}) async {
+  Future<void> start(WidgetTester tester, {int games = 3, bool paired = true, String title = 'Gioco'}) async {
     final archive = Archive(folder.path);
+    // La ricerca del PC pulsa senza fine: con le animazioni ridotte le prove possono aspettare che tutto si fermi.
+    tester.platformDispatcher.accessibilityFeaturesTestValue = FakeAccessibilityFeatures(disableAnimations: !paired);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     if (paired) archive.write('pc', const PairedPc(address: '127.0.0.1', port: 1, name: 'PC', fingerprint: '', token: '').toJson());
     archive.write('libreria', {
       'revision': 'r',
@@ -46,7 +52,7 @@ void main() {
         for (var i = 0; i < games; i++)
           Game(
             id: 'steam:$i',
-            title: 'Gioco $i',
+            title: '$title $i',
             lastPlayed: i == 1 ? DateTime.now() : null,
             info: const GameInfo(description: 'Descrizione', developers: ['Studio'], releaseDate: '1 gen 2020', metacritic: 90),
           ).toJson(),
@@ -74,15 +80,16 @@ void main() {
 
   testWidgets("all'apertura c'è l'ultimo gioco, già pronto da avviare", (tester) async {
     await start(tester);
-    expect(find.text('Ultimo gioco'), findsOneWidget);
+    expect(find.textContaining('Ultimo gioco'), findsOneWidget);
     expect(state.featured!.title, 'Gioco 1');
     expect(FocusManager.instance.primaryFocus!.context!.findAncestorWidgetOfExactType<Stack>(), isNotNull);
     await press(tester, GamepadButton.dpadRight);
     await press(tester, GamepadButton.a);
-    expect(find.text('90 su 100'), findsOneWidget);
+    expect(find.text('90'), findsOneWidget);
+    expect(find.text('su 100'), findsOneWidget);
     expect(find.text('Studio'), findsOneWidget);
     await press(tester, GamepadButton.b);
-    expect(find.text('Ultimo gioco'), findsOneWidget);
+    expect(find.textContaining('Ultimo gioco'), findsOneWidget);
   });
 
   testWidgets('Y aggiunge a Gioca dopo il gioco selezionato, e lo toglie', (tester) async {
@@ -122,13 +129,13 @@ void main() {
     await press(tester, GamepadButton.start);
     await press(tester, GamepadButton.dpadDown);
     await press(tester, GamepadButton.a);
-    await press(tester, GamepadButton.dpadDown);
+    await press(tester, GamepadButton.dpadRight);
     await press(tester, GamepadButton.a);
     expect(state.quality, Quality.fast);
     expect(AppState(Archive(folder.path)).quality, Quality.fast);
     await press(tester, GamepadButton.b);
     await press(tester, GamepadButton.start);
-    expect(find.text('Ultimo gioco'), findsOneWidget);
+    expect(find.textContaining('Ultimo gioco'), findsOneWidget);
   });
 
   testWidgets('la levetta muove una volta e poi ripete se resta premuta', (tester) async {
@@ -192,5 +199,79 @@ void main() {
     await press(tester, GamepadButton.start);
     expect(find.text('Aggiorna SuperExp'), findsOneWidget);
     expect(find.text('Versione 0.2.0'), findsOneWidget);
+  });
+
+  /// Prova tutte le frecce da ogni voce raggiunta, finché non se ne trovano altre.
+  Future<void> everythingReachable(WidgetTester tester) async {
+    const arrows = [GamepadButton.dpadDown, GamepadButton.dpadRight, GamepadButton.dpadUp, GamepadButton.dpadLeft];
+    FocusNode focus() => FocusManager.instance.primaryFocus!;
+    final reached = {focus()}, queue = [focus()];
+    while (queue.isNotEmpty) {
+      final from = queue.removeLast();
+      for (final arrow in arrows) {
+        from.requestFocus();
+        await tester.pumpAndSettle();
+        await press(tester, arrow);
+        if (reached.add(focus())) queue.add(focus());
+      }
+    }
+    final all = {for (final item in find.byType(Selezionabile).evaluate()) if (item.renderObject!.attached && ModalRoute.isCurrentOf(item)!) item};
+    final lit = {for (final node in reached) node.context!.findAncestorStateOfType<State<Selezionabile>>()?.context};
+    expect(all, isNotEmpty);
+    expect(lit, containsAll(all));
+  }
+
+  testWidgets('dal controller si raggiunge ogni voce di ogni schermata', (tester) async {
+    await start(tester, games: 5);
+    await everythingReachable(tester);
+    await press(tester, GamepadButton.leftBumper);
+    await everythingReachable(tester);
+    await press(tester, GamepadButton.start);
+    await everythingReachable(tester);
+    for (final label in ['Libreria', 'Qualità dello streaming']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      await everythingReachable(tester);
+      await press(tester, GamepadButton.b);
+    }
+    await press(tester, GamepadButton.b);
+    await press(tester, GamepadButton.x);
+    await everythingReachable(tester);
+  });
+
+  testWidgets('il punto di luce segue la selezione', (tester) async {
+    await start(tester);
+    Offset light() => tester.getCenter(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is PuntoAcceso));
+    void onCorner() {
+      final box = FocusManager.instance.primaryFocus!.context!.findRenderObject()! as RenderBox;
+      expect((light() - box.localToGlobal(box.size.topRight(Offset.zero))).distance, lessThan(50));
+    }
+
+    onCorner();
+    await press(tester, GamepadButton.dpadRight);
+    onCorner();
+    await press(tester, GamepadButton.dpadDown);
+    onCorner();
+  });
+
+  testWidgets('i titoli molto lunghi restano nello schermo', (tester) async {
+    await start(tester, title: 'Il lunghissimo e straordinario viaggio del cavaliere senza nome: edizione definitiva del decennale');
+    await press(tester, GamepadButton.x);
+    expect(tester.takeException(), isNull);
+    for (final title in find.byType(Titolo).evaluate()) {
+      final box = title.renderObject! as RenderBox;
+      expect(box.localToGlobal(box.size.bottomRight(Offset.zero)).dx, lessThan(2560));
+    }
+  });
+
+  testWidgets('il numero di abbinamento si legge tutto', (tester) async {
+    await start(tester, paired: false);
+    state
+      ..code = '482913'
+      ..link = Link.confirming;
+    // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+    state.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(tester.renderObject<RenderParagraph>(find.descendant(of: find.text('482 913'), matching: find.byType(RichText))).didExceedMaxLines, isFalse);
   });
 }

@@ -265,7 +265,27 @@ Dopo l'installazione la stessa pagina mostra il codice per l'abbinamento, da con
 | Sviluppatore, editore, generi, uscita, descrizione, Metacritic | `store.steampowered.com/api/appdetails`, senza chiave | Risponde **[V]**; non è documentato e può cambiare |
 
 - Le richieste a Steam partono solo dal trasmettitore e contengono solo il numero del gioco. Le risposte vanno conservate sul PC, per non ripeterle a ogni avvio.
-- La locandina può essere di soli 300x450 punti: va bene nella griglia. Il gioco in primo piano usa sfondo e logo.
+- La locandina può essere di soli 300x450 punti: va bene nella griglia. Il gioco in primo piano usa lo sfondo; il titolo è scritto con il carattere di SuperExp, non con il logo del gioco (vedi sezione 22).
 - Se Metacritic manca, la riga non compare. Capita anche con giochi molto noti.
 - Epic, Xbox e altri: serve una seconda fonte, per esempio IGDB o RAWG, che chiede una chiave personale. La chiave la inserisce chi installa il trasmettitore e non entra mai nel repository. Fuori dalla prima versione.
 - Da prevedere: correzione a mano di titolo e locandina, per gli abbinamenti sbagliati.
+
+## 22. Aspetto: la luce **[D]**
+
+Il punto acceso del marchio è l'unico segno grafico, e significa sempre la stessa cosa: dove sta la luce, lì c'è la console.
+
+| Il punto | Significa |
+| --- | --- |
+| Vuoto | Il PC non risponde |
+| Pulsa | Si cerca il PC |
+| Acceso accanto a una voce | È la voce scelta. Vola da una all'altra e si ferma in alto a destra, come un esponente |
+| Si apre in un cerchio | Si entra in una schermata, oppure il gioco sta partendo |
+
+- **La voce scelta è piena di luce**, con testo scuro. Si riconosce da lontano e senza distinguere i colori.
+- **Ogni gioco colora la stanza.** Fondo, piano e luce si ricavano dalla locandina: la tinta più presente tra gli scuri e la più viva tra i chiari. Luminosità e saturazione sono fissate in OKLCH, così il testo si legge con qualsiasi gioco; i test provano i casi estremi. Con il PC spento la stanza perde i colori.
+- **I titoli si allargano fino a riempire lo spazio.** Carattere Anybody (licenza OFL, nel repository), con asse di larghezza variabile. Per questo in Home non si usa il logo del gioco: ha forme e margini diversi per ogni titolo, spesso manca, e la schermata cambierebbe equilibrio a ogni gioco. Il titolo sostituisce anche le locandine mancanti.
+- **Il menu è un pannello**: la schermata da cui si arriva resta visibile, scurita.
+
+**Prestazioni.** Lo sfondo sfocato e sfumato si prepara una volta per gioco e resta un'immagine sola; se ne conservano otto. Durante la partita la schermata di avvio resta dietro al gioco: dopo l'apertura è ferma, senza animazioni continue. L'unica animazione senza fine è la ricerca del PC al primo avvio. Se il sistema chiede meno movimento, le schermate cambiano senza animazioni.
+
+**Verificato:** ogni voce si raggiunge dal controller (test automatico su Home, menu, libreria, qualità e scheda), le schermate a 1920x1080 e 1280x800, l'avvio su Linux. **Da provare [P]:** fluidità in 4K su grafica integrata, lettura dal divano, controller fisico.

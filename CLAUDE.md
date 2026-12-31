@@ -22,7 +22,7 @@ Console da salotto: ricevitore (Ubuntu, Windows, Android) e trasmettitore (PC da
 
 ## Ricevitore
 
-- `ricevitore/`: Flutter. `lib/src/aspetto/` contiene colori, caratteri e componenti; `lib/src/schermate/` le schermate; il resto è logica.
+- `ricevitore/`: Flutter. `lib/src/aspetto/` contiene colori, caratteri e componenti (regole nella sezione 22 di `docs/architettura.md`); `lib/src/schermate/` le schermate; il resto è logica.
 - Test: `cd ricevitore && flutter analyze && flutter test`. Con il PC finto acceso: `flutter test --run-skipped -t pc`
 - In finestra e da tastiera: `flutter run -d linux -- --finestra`. Frecce, Invio (A), Esc (B), X, Y, Q ed E (L1 e R1).
 - Pacchetto Linux: `bash ricevitore/pacchetto-linux.sh`

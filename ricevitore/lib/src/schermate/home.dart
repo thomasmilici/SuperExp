@@ -4,6 +4,7 @@ import '../aspetto/componenti.dart';
 import '../aspetto/tema.dart';
 import '../comandi.dart';
 import '../modello.dart';
+import '../stato.dart';
 import 'comuni.dart';
 import 'libreria.dart';
 import 'menu.dart';
@@ -18,6 +19,8 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   static const _labels = ['Gioca dopo', 'Tutti', 'Preferiti'];
   int? _tab;
+
+  /// Gioco selezionato nella fila. Se manca, comanda l'ultimo giocato.
   Game? _selected;
 
   @override
@@ -33,118 +36,114 @@ class _HomeScreenState extends State<HomeScreen> {
     return PadScreen(
       menuLabel: state.update == null ? 'Menu' : 'Menu: aggiornamento disponibile',
       on: {
-        Pad.menu: () => open(context, const MenuScreen()),
+        Pad.menu: () => openPanel(context, const MenuScreen()),
         Pad.left: () => go(-1),
         Pad.right: () => go(1),
         if (selected != null) Pad.x: () => open(context, GameScreen(selected.id)),
         if (selected != null) Pad.y: () => state.toggleLater(selected),
       },
       hints: [('A', 'Gioca'), if (selected != null) ('X', 'Scheda'), if (selected != null) ('Y', state.shelf.later.contains(selected.id) ? 'Togli da Gioca dopo' : 'Gioca dopo')],
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const StatusBar(),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Tema.margine),
-          child: featured == null ? const _Empty() : _Featured(featured, onSelected: () => setState(() => _selected = featured)),
-        ),
-        const SizedBox(height: 32),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Tema.margine),
-          child: Schede(labels: _labels, active: tab, onChanged: (i) => setState(() => _tab = i)),
-        ),
-        const SizedBox(height: 14),
-        SizedBox(
-          height: 322,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(Tema.margine, 11, Tema.margine, 11),
-            children: [
-              for (final (i, game) in games.indexed)
-                Padding(
-                  key: ValueKey(game.id),
-                  padding: const EdgeInsets.only(right: 24),
-                  child: Selezionabile(
-                    onSelected: () => setState(() => _selected = game),
-                    onPressed: () => play(context, game),
-                    child: Locandina(title: game.title, image: state.image(game.cover), width: 200, height: 300, position: tab == 0 ? i + 1 : null),
-                  ),
-                ),
-              if (tab != 1)
-                Selezionabile(
-                  onPressed: () => open(context, LibraryScreen(purpose: tab == 0 ? Purpose.later : Purpose.favorites)),
-                  child: Container(
-                    width: 200,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(color: Tema.superficie, borderRadius: BorderRadius.circular(Tema.raggio)),
-                    child: Text('Aggiungi\nun gioco', textAlign: TextAlign.center, style: Tema.tenue),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ]),
-    );
-  }
-}
-
-class _Featured extends StatelessWidget {
-  const _Featured(this.game, {required this.onSelected});
-  final Game game;
-  final VoidCallback onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final state = StateScope.of(context);
-    final open_ = state.running == game.id;
-    final logo = state.image(game.logo);
-    final studio = [game.info?.developers.firstOrNull, year(game.info?.releaseDate)].nonNulls.join(', ');
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(Tema.raggioGrande),
-      child: SizedBox(
-        height: 450,
-        width: double.infinity,
-        child: Stack(children: [
-          Positioned.fill(child: SfondoGioco(image: state.image(game.hero))),
-          Positioned(
-            left: 52, top: 40, bottom: 52, width: 900,
-            child: Focus(
-              canRequestFocus: false,
-              skipTraversal: true,
-              onFocusChange: (inside) => inside ? onSelected() : null,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(open_ ? 'Aperto sul PC' : 'Ultimo gioco', style: Tema.tenue),
-                const SizedBox(height: 8),
-                if (logo != null)
-                  Semantics(label: game.title, child: SizedBox(height: 120, width: 560, child: Image.file(logo, fit: BoxFit.contain, alignment: Alignment.centerLeft)))
-                else
-                  Text(game.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Tema.titolone),
-                const SizedBox(height: 12),
-                Text([whenPlayed(game.lastPlayed, DateTime.now()), if (studio.isNotEmpty) studio].join('\n'), style: Tema.tenue),
-                const Spacer(),
-                Row(children: [
-                  Pulsante(open_ ? 'Riprendi' : 'Gioca', primary: true, autofocus: true, onPressed: () => play(context, game)),
-                  const SizedBox(width: 28),
-                  Pulsante('Scheda', onPressed: () => open(context, GameScreen(game.id))),
-                ]),
-              ]),
+      child: GameRoom(
+        game: selected,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const StatusBar(),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Tema.margine),
+              child: featured == null
+                  ? const _Empty()
+                  : Focus(
+                      canRequestFocus: false,
+                      skipTraversal: true,
+                      onFocusChange: (inside) => inside ? setState(() => _selected = null) : null,
+                      child: _Stage(selected!, featured: featured),
+                    ),
             ),
           ),
+          const SizedBox(height: 26),
+          Padding(
+            padding: const EdgeInsets.only(left: Tema.margine - 14),
+            child: Schede(labels: _labels, active: tab, onChanged: (i) => setState(() => _tab = i)),
+          ),
+          const SizedBox(height: 28),
+          SizedBox(
+            height: 330,
+            child: ListView(
+              key: ValueKey(tab),
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              padding: const EdgeInsets.symmetric(horizontal: Tema.margine),
+              children: [
+                for (final (i, game) in games.indexed)
+                  Padding(
+                    key: ValueKey(game.id),
+                    padding: const EdgeInsets.only(right: 28),
+                    child: Locandina(
+                      title: game.title, image: state.image(game.cover), width: 220, position: tab == 0 ? i + 1 : null, spenta: state.link == Link.offline,
+                      onSelected: () => setState(() => _selected = game),
+                      onPressed: () => play(context, game),
+                    ),
+                  ),
+                if (tab != 1) Aggiungi(onPressed: () => open(context, LibraryScreen(purpose: tab == 0 ? Purpose.later : Purpose.favorites))),
+              ],
+            ),
+          ),
+          const SizedBox(height: 110),
         ]),
       ),
     );
   }
 }
 
+/// Titolo del gioco selezionato e comandi dell'ultimo giocato.
+class _Stage extends StatelessWidget {
+  const _Stage(this.game, {required this.featured});
+  final Game game, featured;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = StateScope.of(context);
+    final running = state.running == game.id, main = game.id == featured.id;
+    final about = [game.info?.genres.firstOrNull, game.info?.developers.firstOrNull, year(game.info?.releaseDate)].nonNulls.join(', ');
+    final line = running
+        ? 'Aperto sul PC, fermo dove l’hai lasciato'
+        : main && game.lastPlayed != null
+            ? 'Ultimo gioco, ${whenPlayed(game.lastPlayed, DateTime.now()).toLowerCase()}'
+            : about.isEmpty ? playedLine(game) : about;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.end, children: [
+      AnimatedSwitcher(
+        duration: Tema.media,
+        reverseDuration: const Duration(milliseconds: 120),
+        switchInCurve: Tema.entrata,
+        layoutBuilder: (current, previous) => Stack(alignment: Alignment.bottomLeft, children: [...previous, ?current]),
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: AnimatedBuilder(animation: animation, builder: (_, child) => Transform.translate(offset: Offset(-24 * (1 - animation.value), 0), child: child), child: child),
+        ),
+        child: Column(key: ValueKey(game.id), crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Titolo(game.title, larghezza: 900),
+          const SizedBox(height: 22),
+          Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: Tema.base.copyWith(fontSize: 29)),
+        ]),
+      ),
+      const SizedBox(height: 30),
+      Row(children: [
+        Pulsante(state.running == featured.id ? 'Riprendi' : 'Gioca', gioca: true, autofocus: true, onPressed: () => play(context, featured)),
+        const SizedBox(width: 26),
+        Pulsante('Scheda', onPressed: () => open(context, GameScreen(featured.id))),
+      ]),
+    ]);
+  }
+}
+
 class _Empty extends StatelessWidget {
   const _Empty();
   @override
-  Widget build(BuildContext context) => SizedBox(
-        height: 450,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-          Text('Nessun gioco, per ora', style: Tema.titolo),
-          const SizedBox(height: 12),
-          Text('I giochi installati sul PC compaiono qui da soli.', style: Tema.tenue),
-          const SizedBox(height: 36),
-          Pulsante('Aggiorna', primary: true, autofocus: true, onPressed: StateScope.of(context).refresh),
-        ]),
-      );
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.end, children: [
+        const Titolo('Nessun gioco, per ora', larghezza: 1100, corpo: 104),
+        const SizedBox(height: 22),
+        Text('I giochi installati sul PC compaiono qui da soli.', style: Tema.base.copyWith(fontSize: 29)),
+        const SizedBox(height: 30),
+        Pulsante('Aggiorna', autofocus: true, onPressed: StateScope.of(context).refresh),
+      ]);
 }
