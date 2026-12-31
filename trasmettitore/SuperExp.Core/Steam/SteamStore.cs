@@ -35,35 +35,22 @@ public sealed partial class SteamStore(HttpClient web)
         try
         {
             using var document = JsonDocument.Parse(json);
-            if (Get(document.RootElement, appId.ToString()) is not { } entry
-                || Get(entry, "success") is not { ValueKind: JsonValueKind.True }
-                || Get(entry, "data") is not { ValueKind: JsonValueKind.Object } data)
-                return null;
+            var entry = ((JsonElement?)document.RootElement).Get(appId.ToString());
+            if (entry.Get("success") is not { ValueKind: JsonValueKind.True } || entry.Get("data") is not { ValueKind: JsonValueKind.Object } found) return null;
+            JsonElement? data = found;
 
             return new GameInfo(
-                PlainText(Text(Get(data, "short_description"))),
-                Texts(Get(data, "developers")),
-                Texts(Get(data, "publishers")),
-                [.. Items(Get(data, "genres")).Select(g => Text(Get(g, "description"))).OfType<string>()],
-                Text(Get(Get(data, "release_date"), "date")),
-                Score(Get(Get(data, "metacritic"), "score")));
+                PlainText(data.Get("short_description").Text()),
+                Texts(data.Get("developers")),
+                Texts(data.Get("publishers")),
+                [.. data.Get("genres").Items().Select(g => g.Get("description").Text()).OfType<string>()],
+                data.Get("release_date").Get("date").Text(),
+                data.Get("metacritic").Get("score").Number() is >= 1 and <= 100 and var score ? score : null);
         }
         catch (JsonException) { return null; }
     }
 
-    private static JsonElement? Get(JsonElement? parent, string name) =>
-        parent is { ValueKind: JsonValueKind.Object } p && p.TryGetProperty(name, out var value) ? value : null;
-
-    private static IEnumerable<JsonElement> Items(JsonElement? list) =>
-        list is { ValueKind: JsonValueKind.Array } l ? l.EnumerateArray() : [];
-
-    private static string? Text(JsonElement? value) =>
-        value is { ValueKind: JsonValueKind.String } v && v.GetString()?.Trim() is { Length: > 0 } text ? text : null;
-
-    private static IReadOnlyList<string> Texts(JsonElement? list) => [.. Items(list).Select(i => Text(i)).OfType<string>()];
-
-    private static int? Score(JsonElement? value) =>
-        value is { ValueKind: JsonValueKind.Number } v && v.TryGetInt32(out var score) && score is >= 1 and <= 100 ? score : null;
+    private static IReadOnlyList<string> Texts(JsonElement? list) => [.. list.Items().Select(i => i.Text()).OfType<string>()];
 
     private static string? PlainText(string? html) =>
         html is null ? null : WebUtility.HtmlDecode(Tags().Replace(html, ""));

@@ -259,15 +259,20 @@ Dopo l'installazione la stessa pagina mostra il codice per l'abbinamento, da con
 
 **Sincronizzazione.** Prima arrivano i titoli, subito utilizzabili, poi le locandine una alla volta. Finché la locandina manca si vede un riquadro con il titolo. Il ricevitore conserva tutto e lo mostra anche a PC spento.
 
-| Dato | Fonte per Steam | Stato |
+| Dato | Steam | App Xbox |
 | --- | --- | --- |
-| Locandina, sfondo e logo | Immagini già sul PC, in `appcache/librarycache` | Nomi e cartelle cambiano tra le versioni di Steam: gestite quelle viste su un PC reale **[V]**; il formato non è documentato |
-| Sviluppatore, editore, generi, uscita, descrizione, Metacritic | `store.steampowered.com/api/appdetails`, senza chiave | Risponde **[V]**; non è documentato e può cambiare |
+| Locandina e sfondo | Subito le immagini già sul PC, in `appcache/librarycache`; poi quelle grandi del negozio (`IStoreBrowseService/GetItems`, 600x900 e 3840x1240) | Catalogo Microsoft (`displaycatalog.mp.microsoft.com`), cercato con la famiglia del pacchetto: fino a 1200x1800 e 2560x1440 |
+| Logo | Solo quello già sul PC | Nessuno |
+| Sviluppatore, editore, generi, uscita, descrizione | `store.steampowered.com/api/appdetails` | Lo stesso catalogo; i generi sono in inglese e si traducono qui |
+| Metacritic | `appdetails` | Il catalogo non lo ha: la riga non compare |
 
-- Le richieste a Steam partono solo dal trasmettitore e contengono solo il numero del gioco. Le risposte vanno conservate sul PC, per non ripeterle a ogni avvio.
-- La locandina può essere di soli 300x450 punti: va bene nella griglia. Il gioco in primo piano usa lo sfondo; il titolo è scritto con il carattere di SuperExp, non con il logo del gioco (vedi sezione 22).
+- Nessuna di queste fonti chiede una chiave **[V]**. Nessuna è documentata: può cambiare, e ogni problema vale "dato mancante". Il gioco resta visibile e avviabile.
+- Il gioco si cerca con il suo identificativo, mai con il titolo: niente locandine di un gioco sbagliato.
+- Le richieste partono solo dal trasmettitore e contengono solo l'identificativo del gioco. Schede e immagini restano sul PC: si richiedono dopo 30 giorni, oppure il giorno dopo se manca qualcosa. Una risposta incompleta non cancella quello che c'era.
+- Le immagini si scaricano solo dai server dei due negozi, solo se sono davvero JPEG o PNG e fino a 20 MB. Quelle dei giochi disinstallati si tolgono.
+- Il gioco in primo piano usa lo sfondo; il titolo è scritto con il carattere di SuperExp, non con il logo del gioco (vedi sezione 22).
 - Se Metacritic manca, la riga non compare. Capita anche con giochi molto noti.
-- Epic, Xbox e altri: serve una seconda fonte, per esempio IGDB o RAWG, che chiede una chiave personale. La chiave la inserisce chi installa il trasmettitore e non entra mai nel repository. Fuori dalla prima versione.
+- Epic e altri: fonte da scegliere. IGDB e RAWG chiedono una chiave personale, che non deve mai entrare nel repository. Fuori dalla prima versione.
 - Da prevedere: correzione a mano di titolo e locandina, per gli abbinamenti sbagliati.
 
 ## 22. Aspetto: la luce **[D]**

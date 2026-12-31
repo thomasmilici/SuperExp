@@ -12,8 +12,8 @@ internal sealed record BridgeTarget(string Id, string Title, string? Hero, Func<
         () => new ProcessStartInfo($"steam://rungameid/{game.AppId}") { UseShellExecute = true },
         pid => GameProbe.RunsFrom(pid, game.InstallPath));
 
-    public static BridgeTarget From(XboxGame game) => new(
-        game.Id, game.Title, null,
+    public static BridgeTarget From(XboxGame game, GameArtwork art) => new(
+        game.Id, game.Title, art.Hero,
         () => new ProcessStartInfo("explorer.exe") { ArgumentList = { game.LaunchTarget } },
         pid => GameProbe.BelongsTo(pid, game.PackageFamily));
 }
