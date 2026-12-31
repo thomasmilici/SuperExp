@@ -40,6 +40,12 @@ function disegna() {
   $('versione').textContent = s.versione;
   $('quanti').textContent = giochi || '';
 
+  $('avviso').hidden = !s.aggiornamento;
+  $('testo-avviso').textContent = s.inAggiornamento ? `Scarico SuperExp ${s.aggiornamento}. La finestra si riaprirà da sola.`
+    : s.aggiornamentoFallito ? 'Aggiornamento non riuscito. Chiudi il gioco aperto, controlla la rete e riprova.'
+    : `È disponibile SuperExp ${s.aggiornamento}.`;
+  $('aggiorna').hidden = s.inAggiornamento;
+
   const pronto = s.attivo && s.preparato && s.apollo.attivo;
   $('titolo-pc').textContent = s.inCorso ? `In gioco: ${s.inCorso}` : pronto ? 'Questo PC è pronto' : s.problema ? 'Qualcosa non va' : 'Manca un passaggio';
   $('sotto-pc').textContent = s.problema
@@ -108,6 +114,7 @@ document.addEventListener('click', e => {
   }
 });
 $('prepara').onclick = () => chiedi('prepara');
+$('aggiorna').onclick = () => chiedi('aggiorna');
 $('cerca').onclick = () => chiedi('cerca');
 $('conferma').onclick = () => { chiedi('conferma', { id: stato.richiesta.id }); $('richiesta').hidden = true; };
 $('rifiuta').onclick = () => chiedi('rifiuta', { id: stato.richiesta.id });

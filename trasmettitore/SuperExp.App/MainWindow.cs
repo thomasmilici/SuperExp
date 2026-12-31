@@ -19,7 +19,7 @@ internal sealed class MainWindow : Form
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(15, 20, 27) };
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 500 };
     private string? _sent;
-    private bool _ready, _preparing, _apolloRunning, _prepared;
+    private bool _ready, _preparing, _updating, _updateFailed, _apolloRunning, _prepared;
 
     public MainWindow(Agent agent)
     {
@@ -113,8 +113,19 @@ internal sealed class MainWindow : Form
             case "avvio": Autostart.Enabled = root.TryGetProperty("attivo", out var on) && on.ValueKind == JsonValueKind.True; break;
             case "cerca": _agent.Rescan(); break;
             case "prepara": Prepare(); break;
+            case "aggiorna": InstallUpdate(); break;
         }
         Push();
+    }
+
+    private async void InstallUpdate()
+    {
+        if (_updating) return;
+        (_updating, _updateFailed) = (true, false);
+        Push();
+        var ok = await _agent.InstallUpdateAsync();
+        (_updating, _updateFailed) = (ok, !ok);
+        if (!IsDisposed) Push();
     }
 
     private async void Prepare()
@@ -139,12 +150,15 @@ internal sealed class MainWindow : Form
         var state = JsonSerializer.Serialize(new
         {
             pc = Environment.MachineName,
-            versione = typeof(MainWindow).Assembly.GetName().Version!.ToString(3),
+            versione = Agent.Version,
             attivo = host is not null,
             problema = _agent.Trouble,
             apollo = new { installato = installed, attivo = _apolloRunning },
             preparato = _prepared,
             preparazione = _preparing,
+            aggiornamento = _agent.Update,
+            inAggiornamento = _updating,
+            aggiornamentoFallito = _updateFailed,
             avvio = Autostart.Enabled,
             inCorso = _agent.PlayingTitle,
             giochi = host?.Catalog.Library.Games.Select(g => new { titolo = g.Title, locandina = g.Cover, fonte = g.Id.Split(':')[0] }) ?? [],

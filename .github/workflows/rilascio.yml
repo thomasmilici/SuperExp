@@ -27,7 +27,7 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >>"$GITHUB_PATH"
       - run: flutter analyze && flutter test
         working-directory: ricevitore
-      - run: bash ricevitore/pacchetto-linux.sh
+      - run: VERSIONE="${TAG#v}" bash ricevitore/pacchetto-linux.sh
       - uses: actions/upload-artifact@v7
         with:
           name: linux
@@ -48,9 +48,9 @@ jobs:
         working-directory: trasmettitore
       - run: dotnet test SuperExp.Servizio.Tests -c Release
         working-directory: trasmettitore
-      - run: dotnet publish SuperExp.App -c Release -o pubblicato
+      - run: dotnet publish SuperExp.App -c Release -o pubblicato "-p:Version=$($env:TAG.TrimStart('v'))"
         working-directory: trasmettitore
-      - run: flutter build windows --release
+      - run: flutter build windows --release "--dart-define=VERSIONE=$($env:TAG.TrimStart('v'))"
         working-directory: ricevitore
       - shell: pwsh
         run: |

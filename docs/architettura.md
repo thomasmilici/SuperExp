@@ -158,9 +158,9 @@ Moonlight è un processo figlio sorvegliato: se si chiude, il ricevitore torna d
 
 ## 13. Aggiornamenti
 
-1. Dalla pagina Actions, "Rilascio", si scrive il numero di versione: GitHub compila installer Windows, pacchetto Linux e APK, li firma e li mette in una Release pubblica con `SHA256SUMS`.
+1. Dalla pagina Actions, "Rilascio", si scrive il numero di versione: GitHub compila gli installer Windows e il pacchetto Linux e li mette in una Release pubblica con `SHA256SUMS`. Le versioni con un trattino, come `0.1.0-prova.1`, sono prove: le app non le propongono.
 2. Ogni app controlla le Release all'avvio e una volta al giorno, senza chiavi di accesso, e avvisa con un numero di versione e le novità.
-3. Prima di installare verifica la firma del pacchetto con la chiave pubblica contenuta nell'app. La chiave privata sta solo nei segreti di GitHub Actions.
+3. Prima di installare controlla l'impronta in `SHA256SUMS`, scaricata da GitHub in HTTPS. **Da aggiungere:** firma dei pacchetti con una chiave conservata solo nei segreti di GitHub Actions; fino ad allora chi controlla il repository controlla anche gli aggiornamenti.
 4. Trasmettitore e ricevitori propongono di aggiornarsi insieme. Mai con un gioco aperto.
 5. Si conserva la versione precedente per tornare indietro.
 

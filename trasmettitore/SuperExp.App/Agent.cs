@@ -1,4 +1,7 @@
 using System.Net;
+using System.Diagnostics;
+using System.Reflection;
+using SuperExp.Core.Updates;
 using SuperExp.Servizio;
 
 namespace SuperExp.App;
@@ -19,6 +22,9 @@ internal sealed class Agent : ApplicationContext
     private BridgeServer? _bridge;
     private Cover? _cover;
     private CancellationTokenSource? _watching;
+    private readonly HttpClient _web = new() { Timeout = TimeSpan.FromMinutes(10) };
+    private readonly Updates _updates;
+    private readonly System.Windows.Forms.Timer _daily = new() { Interval = 24 * 60 * 60 * 1000 };
 
     public Agent(EventWaitHandle show, bool visible)
     {
@@ -30,9 +36,19 @@ internal sealed class Agent : ApplicationContext
         _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenWindow(); };
         _show = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => _ui.BeginInvoke(OpenWindow), null, Timeout.Infinite, false);
         _rescan.Tick += (_, _) => Rescan();
+        _updates = new Updates(_web, Version);
+        _daily.Tick += (_, _) => CheckUpdate();
+        _daily.Start();
+        CheckUpdate();
         Start();
         if (visible) OpenWindow();
     }
+
+    public static string Version { get; } =
+        typeof(Agent).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
+
+    /// <summary>Versione più nuova da installare, se c'è.</summary>
+    public string? Update { get; private set; }
 
     public Host? Host => _host;
     /// <summary>Problema da spiegare nella finestra, se il servizio non è partito.</summary>
@@ -67,6 +83,29 @@ internal sealed class Agent : ApplicationContext
         catch (OperationCanceledException) { }
         catch (Exception e) { Log.Write($"Ricerca dei giochi non riuscita: {e}"); }
         _window?.Push();
+    }
+
+    private async void CheckUpdate()
+    {
+        var found = await _updates.CheckAsync(_stop.Token).ContinueWith(t => t.IsCompletedSuccessfully ? t.Result : null, TaskScheduler.Default);
+        if (found is null || found == Update) return;
+        Update = found;
+        _ui.BeginInvoke(() =>
+        {
+            _tray.ShowBalloonTip(10_000, "SuperExp", $"È disponibile la versione {found}.", ToolTipIcon.Info);
+            _window?.Push();
+        });
+    }
+
+    /// <summary>Scarica l'installer, ne controlla l'impronta e lascia che sostituisca questa copia. Mai durante una partita.</summary>
+    public async Task<bool> InstallUpdateAsync()
+    {
+        if (Update is not { } version || _host?.Launches.Running is not null) return false;
+        var folder = Directory.CreateTempSubdirectory("superexp-").FullName;
+        if (await _updates.DownloadAsync(version, "superexp-trasmettitore-windows-x64.exe", folder, _stop.Token) is not { } installer) return false;
+        Process.Start(new ProcessStartInfo(installer) { ArgumentList = { "/SILENT", "/NORESTART" } })?.Dispose();
+        ExitThread();
+        return true;
     }
 
     private async Task<int> PlayAsync(CancellationToken stop)
@@ -148,6 +187,8 @@ internal sealed class Agent : ApplicationContext
         {
             _show.Unregister(null);
             _rescan.Dispose();
+            _daily.Dispose();
+            _web.Dispose();
             _tray.Dispose();
             _discovery?.Dispose();
             _ui.Dispose();

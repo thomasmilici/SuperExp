@@ -181,4 +181,16 @@ void main() {
     expect(find.text('Riprova'), findsOneWidget);
     expect(FocusManager.instance.primaryFocus!.context!.findAncestorWidgetOfExactType<FocusableActionDetector>(), isNotNull);
   });
+
+  testWidgets('un aggiornamento si vede dalla Home e si installa dal menu', (tester) async {
+    await start(tester);
+    expect(find.text('Aggiorna SuperExp'), findsNothing);
+    state.update = '0.2.0';
+    state.clearProblem(); // avvisa le schermate
+    await tester.pumpAndSettle();
+    expect(find.text('Menu: aggiornamento disponibile'), findsOneWidget);
+    await press(tester, GamepadButton.start);
+    expect(find.text('Aggiorna SuperExp'), findsOneWidget);
+    expect(find.text('Versione 0.2.0'), findsOneWidget);
+  });
 }

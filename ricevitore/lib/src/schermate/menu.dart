@@ -19,6 +19,8 @@ class MenuScreen extends StatelessWidget {
       Voce('Libreria', note: '${state.games.length} giochi', autofocus: true, onPressed: () => open(context, const LibraryScreen())),
       Voce('Qualità dello streaming', note: state.quality.label, onPressed: () => open(context, const QualityScreen())),
       Voce('Aggiorna la libreria', note: state.link == Link.connected ? 'Collegato a ${state.pcName}' : '${state.pcName} non risponde', onPressed: state.refresh),
+      if (state.update != null)
+        Voce(state.updating ? 'Aggiornamento in corso' : 'Aggiorna SuperExp', note: 'Versione ${state.update}', onPressed: state.installNow),
       Voce('Esci da SuperExp', onPressed: SystemNavigator.pop),
     ]);
   }

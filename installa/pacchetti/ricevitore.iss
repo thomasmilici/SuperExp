@@ -24,5 +24,6 @@ WizardStyle=modern
 Name: it; MessagesFile: "compiler:Languages\Italian.isl"
 [Files]
 Source: "..\..\ricevitore\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+Source: "..\windows.ps1"; DestDir: "{app}"; DestName: "installa.ps1"; Flags: ignoreversion
 [Icons]
 Name: "{autoprograms}\SuperExp Console"; Filename: "{app}\superexp-ricevitore.exe"

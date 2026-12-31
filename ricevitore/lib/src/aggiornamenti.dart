@@ -1,0 +1,66 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+
+/// Versione di questa copia, scritta quando si crea il pacchetto. Vuota per chi compila da sé.
+const appVersion = String.fromEnvironment('VERSIONE');
+
+const _latest = 'https://api.github.com/repos/thomasmilici/SuperExp/releases/latest';
+
+// Letto prima di sostituire i file: dopo, il sistema direbbe dov'è finita la copia vecchia.
+final _executable = Platform.resolvedExecutable;
+
+final _version = RegExp(r'^(\d+)\.(\d+)\.(\d+)(-.+)?$');
+
+bool isNewer(String candidate, String current) {
+  final a = _version.firstMatch(candidate), b = _version.firstMatch(current);
+  if (a == null || b == null) return false;
+  for (var i = 1; i <= 3; i++) {
+    final difference = int.parse(a[i]!) - int.parse(b[i]!);
+    if (difference != 0) return difference > 0;
+  }
+  return a[4] == null && b[4] != null;
+}
+
+String? updateFrom(Map<String, dynamic> release, String current) {
+  final tag = release['tag_name'];
+  if (tag is! String || !tag.startsWith('v')) return null;
+  final version = tag.substring(1);
+  return isNewer(version, current) ? version : null;
+}
+
+/// Chiede a GitHub l'ultima versione pubblicata. Senza rete non succede nulla: si riprova il giorno dopo.
+Future<String?> checkUpdate() async {
+  if (appVersion.isEmpty) return null;
+  final web = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+  try {
+    final request = await web.getUrl(Uri.parse(_latest));
+    request.headers.set('Accept', 'application/vnd.github+json');
+    final reply = await request.close().timeout(const Duration(seconds: 15));
+    return updateFrom(jsonDecode(await utf8.decodeStream(reply)) as Map<String, dynamic>, appVersion);
+  } on Exception {
+    return null;
+  } finally {
+    web.close(force: true);
+  }
+}
+
+/// Lo stesso script dell'installazione, contenuto nel pacchetto: scarica, controlla l'impronta e sostituisce.
+Future<bool> installUpdate() async {
+  final folder = p.dirname(_executable);
+  try {
+    final result = Platform.isWindows
+        ? await Process.run('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', p.join(folder, 'installa.ps1')])
+        : await Process.run('bash', [p.join(folder, 'installa.sh')]);
+    return result.exitCode == 0;
+  } on ProcessException {
+    return false;
+  }
+}
+
+/// Riapre SuperExp nella versione appena installata.
+Future<void> restart() async {
+  await Process.start(_executable, const [], mode: ProcessStartMode.detached);
+  exit(0);
+}

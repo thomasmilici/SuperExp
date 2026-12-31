@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import 'aggiornamenti.dart';
 import 'archivio.dart';
 import 'modello.dart';
 import 'pc.dart';
@@ -27,7 +28,7 @@ class AppState extends ChangeNotifier {
   final Archive archive;
   PairedPc? _pc;
   String? _revision;
-  Timer? _timer;
+  Timer? _timer, _daily;
   bool _busy = false;
 
   Link link = Link.searching;
@@ -47,6 +48,10 @@ class AppState extends ChangeNotifier {
   /// Ultimo problema da spiegare a chi gioca.
   String? problem;
 
+  /// Versione più nuova da installare.
+  String? update;
+  bool updating = false;
+
   bool get paired => _pc != null;
   String get pcName => _pc?.name ?? 'PC';
   List<Game> get later => shelf.laterFrom(games);
@@ -64,11 +69,30 @@ class AppState extends ChangeNotifier {
   void start() {
     _timer = Timer.periodic(const Duration(seconds: 15), (_) => refresh());
     paired ? refresh() : search();
+    _daily = Timer.periodic(const Duration(days: 1), (_) => _checkUpdate());
+    _checkUpdate();
+  }
+
+  Future<void> _checkUpdate() async {
+    update = await checkUpdate() ?? update;
+    if (update != null) notifyListeners();
+  }
+
+  /// Installa la versione nuova e riapre SuperExp. Mai durante una partita.
+  Future<void> installNow() async {
+    if (updating || launching != null) return;
+    updating = true;
+    notifyListeners();
+    if (await installUpdate()) return restart();
+    updating = false;
+    problem = 'Aggiornamento non riuscito. La versione che stai usando resta al suo posto.';
+    notifyListeners();
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _daily?.cancel();
     super.dispose();
   }
 

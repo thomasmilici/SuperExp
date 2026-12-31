@@ -110,7 +110,7 @@ class _OverlayState extends State<_Overlay> {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: Tema.margine),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                Text('Non è partito', style: Tema.titolone),
+                Text('Qualcosa non va', style: Tema.titolone),
                 const SizedBox(height: 16),
                 SizedBox(width: 1200, child: Text(problem, style: Tema.tenue.copyWith(fontSize: 30))),
                 const SizedBox(height: 48),

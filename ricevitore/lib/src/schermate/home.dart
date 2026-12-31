@@ -31,6 +31,7 @@ class _HomeScreenState extends State<HomeScreen> {
     void go(int step) => setState(() => _tab = (tab + step) % _labels.length);
 
     return PadScreen(
+      menuLabel: state.update == null ? 'Menu' : 'Menu: aggiornamento disponibile',
       on: {
         Pad.menu: () => open(context, const MenuScreen()),
         Pad.left: () => go(-1),
