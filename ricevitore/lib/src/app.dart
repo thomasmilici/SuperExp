@@ -2,7 +2,6 @@ import 'dart:math';
 
 import 'package:flutter/widgets.dart';
 
-import 'aspetto/luce.dart';
 import 'aspetto/tema.dart';
 import 'schermate/avvio.dart';
 import 'schermate/collega.dart';
@@ -92,7 +91,6 @@ class _OverlayState extends State<_Overlay> {
         LaunchScreen(launching)
       else if (problem != null)
         ProblemScreen(problem),
-      const Positioned.fill(child: Luce()),
     ]);
   }
 }

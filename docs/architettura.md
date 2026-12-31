@@ -278,16 +278,16 @@ Dopo l'installazione la stessa pagina mostra il codice per l'abbinamento, da con
 
 ## 22. Aspetto: la luce **[D]**
 
-Il punto acceso del marchio è l'unico segno grafico, e significa sempre la stessa cosa: dove sta la luce, lì c'è la console.
+Il punto acceso del marchio dice se il PC è pronto. La luce dice che cosa stai scegliendo.
 
 | Il punto | Significa |
 | --- | --- |
 | Vuoto | Il PC non risponde |
 | Pulsa | Si cerca il PC |
-| Acceso accanto a una voce | È la voce scelta. Vola da una all'altra e si ferma in alto a destra, come un esponente |
-| Si apre in un cerchio | Si entra in una schermata, oppure il gioco sta partendo |
+| Pieno | Il PC è pronto |
 
-- **La voce scelta è piena di luce**, con testo scuro. Si riconosce da lontano e senza distinguere i colori.
+- **La voce scelta è piena di luce**, con testo scuro. Le locandine crescono e prendono un bordo chiaro. Si riconosce da lontano e senza distinguere i colori. Accanto alla selezione non c'è nessun altro segno: il punto che la seguiva è stato tolto su richiesta.
+- **Una schermata nuova si apre in un cerchio dalla voce scelta**, e così anche l'avvio di un gioco.
 - **Ogni gioco colora la stanza.** Fondo, piano e luce si ricavano dalla locandina: la tinta più presente tra gli scuri e la più viva tra i chiari. Luminosità e saturazione sono fissate in OKLCH, così il testo si legge con qualsiasi gioco; i test provano i casi estremi. Con il PC spento la stanza perde i colori.
 - **La scheda proietta la copertina del gioco**, alta quanto lo schermo, sul lato destro; Home e libreria usano lo sfondo largo. Se una delle due immagini manca si usa l'altra. Le informazioni stanno a sinistra e non coprono la copertina.
 - **I titoli si allargano fino a riempire lo spazio.** Carattere Anybody (licenza OFL, nel repository), con asse di larghezza variabile. Per questo in Home non si usa il logo del gioco: ha forme e margini diversi per ogni titolo, spesso manca, e la schermata cambierebbe equilibrio a ogni gioco. Il titolo sostituisce anche le locandine mancanti.
