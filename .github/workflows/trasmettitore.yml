@@ -1,0 +1,29 @@
+name: Trasmettitore
+on:
+  push:
+    branches: [main]
+    paths: ["trasmettitore/**", ".github/workflows/trasmettitore.yml"]
+  pull_request:
+    paths: ["trasmettitore/**", ".github/workflows/trasmettitore.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prove:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: trasmettitore
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test SuperExp.Core.Tests -c Release
+      - run: dotnet publish SuperExp.Prova -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o pubblicato
+      - uses: actions/upload-artifact@v7
+        with:
+          name: superexp-prova
+          path: trasmettitore/pubblicato/superexp-prova.exe
+          retention-days: 7

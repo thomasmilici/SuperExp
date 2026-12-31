@@ -1,0 +1,224 @@
+# SuperExp: architettura
+
+Versione 0.3, 31/12/2026.
+Legenda: **[V]** verificato nelle fonti, **[P]** da provare sull'hardware, **[D]** decisione proposta.
+
+## 1. Sintesi
+
+SuperExp è fatto di due app. Il **ricevitore** (Ubuntu, Windows, Android) è la console: gira in locale, mostra la libreria e risponde subito anche a PC spento. Il **trasmettitore** (Windows) sta sul PC da gioco: legge i giochi installati, li avvia e prepara Apollo. In streaming passa solo il gioco, con Moonlight.
+
+Il punto delicato è l'avvio. Si registra in Apollo **una sola app, "SuperExp"**, che esegue un piccolo programma ponte. Il ponte chiede al trasmettitore quale gioco avviare e resta vivo finché il gioco è aperto: così Apollo sa quando la sessione è finita, anche se il gioco parte da un launcher.
+
+## 2. Componenti e flusso
+
+```mermaid
+sequenceDiagram
+  participant R as Ricevitore
+  participant T as Trasmettitore
+  participant A as Apollo
+  participant P as Ponte
+  R->>T: avvia gioco (ID noto)
+  T->>T: controlla ID, prenota l'avvio
+  T-->>R: pronto per lo streaming
+  R->>A: Moonlight apre l'app "SuperExp"
+  A->>P: crea lo schermo virtuale e lancia il ponte
+  P->>T: quale gioco?
+  T->>T: copre lo schermo con l'attesa SuperExp, avvia il gioco
+  T-->>R: gioco in primo piano
+  Note over P: resta vivo finché il gioco è aperto
+  P-->>A: gioco chiuso, il ponte termina
+  A-->>R: sessione finita, si torna alla Home
+```
+
+Lo schermo virtuale nasce quando parte lo streaming **[V]**, quindi il gioco si avvia dopo il collegamento. Per non mostrare il desktop, il trasmettitore tiene una schermata di attesa sopra a tutto finché il gioco non è davanti **[P]**.
+
+## 3. Tecnologie **[D]**
+
+| Parte | Scelta | Perché | Scartate |
+| --- | --- | --- | --- |
+| Ricevitore | Flutter | Un solo codice per Ubuntu, Windows e Android; disegna da sé, senza browser | Tauri: la libreria per controller su cui si appoggia non copre Android **[V]**. Electron: niente Android, più memoria |
+| Controller | Pacchetto Flutter con supporto ai tre sistemi | Ne esistono diversi **[V]**; la qualità su Linux va misurata **[P]** | Codice nativo per ogni sistema: solo come riserva |
+| Trasmettitore | C# / .NET LTS | Accesso diretto a sessioni, energia, processi e servizi di Windows | Node, Python: più fragili per servizi e sessioni |
+| Streaming | Moonlight e Apollo installati a parte, usati come processi esterni | Meno codice da mantenere, aggiornamenti indipendenti | Incorporare Moonlight: troppo per la prima versione |
+
+## 4. Struttura interna
+
+**Ricevitore:** interfaccia · stato (una sola macchina a stati) · cache (catalogo e copertine) · rete · Wake-on-LAN · avvio di Moonlight (un modulo per sistema) · aggiornamenti.
+
+**Trasmettitore:**
+
+- *Agente*, nella sessione utente, senza privilegi elevati: rete, catalogo, avvio giochi, blocco sessione, icona e finestra.
+- *Ponte*, lanciato da Apollo.
+- *Aiutante con privilegi*, solo per installare, scrivere la voce in Apollo e aggiornare.
+- *Adattatori*, uno per launcher e uno per lo streaming (Apollo oggi, Sunshine domani).
+
+## 5. Protocollo
+
+HTTPS e WebSocket sulla rete locale, porta configurabile, certificato del trasmettitore fissato al momento dell'abbinamento. Versione nel percorso (`/v1`). Scoperta con mDNS, IP manuale come riserva.
+
+**Abbinamento:** il PC mostra un codice di 6 cifre, valido 2 minuti e per 5 tentativi. Il ricevitore lo invia e riceve un token casuale di 256 bit, legato al dispositivo e revocabile. Il codice deve autenticare anche il certificato, per evitare che un terzo si metta in mezzo: si usa uno scambio PAKE con una libreria esistente, da scegliere in Fase 0.
+
+Ogni comando porta `requestId` (UUID) e `sentAt`. Lo stesso `requestId` restituisce la stessa risposta per 10 minuti; oltre 60 secondi di scarto la richiesta è rifiutata, dopo aver riallineato l'orologio con `/health`.
+
+| Metodo | Percorso | Richiesta | Risposta | Tempo massimo |
+| --- | --- | --- | --- | --- |
+| GET | `/v1/health` | nessuna, senza token | `{app, protocol, time}` | 2 s |
+| POST | `/v1/pair` | messaggi di abbinamento | `{deviceId, token}` | 10 s |
+| POST | `/v1/handshake` | `{deviceId, appVersion}` | `{state, inUse, protocol}` | 3 s |
+| POST | `/v1/library/sync` | `{sinceRevision}` | `{revision, full, upserts[], removedIds[]}` | 30 s |
+| GET | `/v1/artwork/{hash}` | nessuna | immagine | 10 s |
+| POST | `/v1/games/{id}/launch` | `{display:{w,h,fps,hdr}, confirmInUse}` | `{sessionId, streamApp}` | 5 s |
+| POST | `/v1/games/current/stop` | `{sessionId, force:false}` | `{state}` | 15 s |
+| POST | `/v1/stream/disconnect` | `{sessionId}` | `{state}` | 5 s |
+| POST | `/v1/power/{suspend,hibernate,shutdown}` | `{confirmGameOpen}` | `{accepted}` | 5 s |
+
+**Eventi:** `host.ready`, `library.sync.started`, `library.sync.completed`, `game.launching`, `game.needsAttention`, `game.ready`, `game.exited {reason: normal|crash}`, `host.error`, `host.shuttingDown`, `update.available`. Heartbeat ogni 5 s; tre mancati significano scollegato.
+
+**Errori:** `{code, message, retryable}` con codici `unauthorized`, `unknown_game`, `already_running`, `pc_in_use`, `launcher_attention`, `launch_timeout`, `stream_unavailable`, `protocol_mismatch`.
+
+## 6. Dati di un gioco
+
+`id`, `launcher`, `launcherGameId`, `title`, `sortTitle`, `installed`, `artwork[] {kind, hash}`, `lastPlayedAt`, `playtimeMinutes`, `addedAt`, `updatedAt`, `revision`.
+
+`installPath` e `launchTarget` restano sul PC e non escono mai. `favorite` e `hidden` appartengono al ricevitore. L'`id` deriva da launcher più identificativo del launcher, quindi resta uguale dopo una reinstallazione.
+
+## 7. Launcher
+
+Fonti da confermare una per una **[P]**.
+
+| Launcher | Fonte | Avvio | Punto debole |
+| --- | --- | --- | --- |
+| Steam (prima versione) | `libraryfolders.vdf`, `appmanifest_*.acf` | `steam://rungameid/ID` | Aggiornamenti in attesa, finestre di scelta |
+| Epic | manifest `.item` in ProgramData | URI `com.epicgames.launcher://` | Launcher non collegato |
+| Xbox | pacchetti installati e `MicrosoftGame.config` | attivazione del pacchetto | Cartelle protette, processo reale difficile da seguire |
+| GOG | registro di Windows | Galaxy o eseguibile | Dati di gioco parziali |
+| Manuali | elenco scritto sul PC | eseguibile scelto sul PC | Nessuno dal ricevitore |
+
+## 8. Moonlight e Apollo
+
+- **PC e Ubuntu:** `moonlight stream <host> SuperExp` con risoluzione, fps, bitrate e HDR **[V]**. **Non** si usa `--quit-after`, perché chiuderebbe il gioco a ogni uscita.
+- **Android:** Moonlight espone un'attività richiamabile da altre app con identificativo del PC e dell'app **[V]**. Il ritorno automatico alla nostra app va provato **[P]**.
+- **Uscita:** Start + Select + L1 + R1 è già in Moonlight **[V]**; il gioco resta aperto e riaprendo la stessa app si riprende **[P]**.
+- **Fine sessione:** Apollo segue il processo avviato e ne ha le opzioni (`auto-detach`, `wait-all`, `exit-timeout`) **[V]**. Il ponte deve vivere più di 5 secondi, altrimenti Apollo lo considera staccato **[V]**. La voce "SuperExp" va registrata con `wait-all: false`: se Steam venisse aperto dal ponte, Apollo aspetterebbe anche la sua chiusura **[P]**.
+- **Scarto rispetto alle alternative:** una voce per ogni gioco obbliga a riscrivere `apps.json` a ogni sincronizzazione; avviare il gioco prima dello streaming lo fa nascere sullo schermo sbagliato.
+
+## 9. Accensione, accesso e blocco
+
+Il Wake-on-LAN richiede Ethernet, funzione attiva nel BIOS e avvio rapido di Windows disattivato. Dal PC spento dipende dall'hardware **[P]**.
+
+L'accesso automatico è facoltativo e lo attiva l'utente con lo strumento Microsoft Autologon: SuperExp non vede e non salva la password. **Compromesso:** chi ha in mano il PC può arrivare alla sessione per i secondi prima del blocco, e la password è conservata in Windows in forma recuperabile da un amministratore. L'alternativa è lasciare il PC in sospensione, con la sessione già aperta e senza richiesta di password al risveglio.
+
+Blocco: 15 secondi dall'inizio della sessione, regolabili da 10 a 120. Vale solo dopo un avvio o un risveglio, mai a sessione già in uso. Dopo uno sblocco con PIN non riparte. Se l'agente si interrompe, un'attività di Windows blocca la sessione comunque.
+
+## 10. Stati
+
+**Ricevitore:** `avvio → home (cache) → sveglia → attesa → stretta di mano → sincronizzazione → pronto → preparazione → streaming → ritorno → pronto`.
+
+| Stato | Tempo massimo | Se fallisce |
+| --- | --- | --- |
+| sveglia + attesa | 90 s, pacchetto ripetuto ogni 5 s | `non raggiungibile`, libreria consultabile, "Riprova" |
+| stretta di mano | 3 s, 3 tentativi | nuovo abbinamento se il token è revocato |
+| sincronizzazione | 30 s | si resta sulla cache |
+| preparazione | 120 s | `serve attenzione` o annulla |
+| streaming | nessuno | si chiede al PC se il gioco è vivo: riprendi oppure Home |
+
+**PC:** `avvio → attesa console → (bloccato) → pronto → prenotato → avvio gioco → in gioco → scollegato (gioco aperto) → chiusura → pronto`. La prenotazione scade dopo 60 secondi.
+
+## 11. Sicurezza
+
+Ascolto solo sulla rete privata, regola firewall limitata alla sottorete. Nessun percorso o comando accettato dalla rete, solo ID presenti nel catalogo. Token conservati con DPAPI su Windows, Keystore su Android, Secret Service su Ubuntu. Log senza token, codici o password. Un interruttore spegne in un colpo il controllo remoto.
+
+## 12. Errori e recupero
+
+Moonlight è un processo figlio sorvegliato: se si chiude, il ricevitore torna davanti in ogni caso. Al riavvio entrambe le app ricostruiscono lo stato da ciò che trovano (gioco in esecuzione, sessione aperta), non da ciò che ricordano. Ogni messaggio dice cosa è successo e cosa fare.
+
+## 13. Aggiornamenti
+
+1. Un tag `vX.Y.Z` fa partire GitHub Actions, che compila installer Windows, pacchetto `.deb` e APK, li firma e li mette in una Release pubblica con `SHA256SUMS`.
+2. Ogni app controlla le Release all'avvio e una volta al giorno, senza chiavi di accesso, e avvisa con un numero di versione e le novità.
+3. Prima di installare verifica la firma del pacchetto con la chiave pubblica contenuta nell'app. La chiave privata sta solo nei segreti di GitHub Actions.
+4. Trasmettitore e ricevitori propongono di aggiornarsi insieme. Mai con un gioco aperto.
+5. Si conserva la versione precedente per tornare indietro.
+
+Android chiede sempre conferma per installare fuori dal Play Store. Su Ubuntu serve un piccolo servizio con privilegi che accetta solo pacchetti firmati. Senza certificato a pagamento, Windows può mostrare l'avviso SmartScreen alla prima installazione.
+
+Le due app dichiarano la versione del protocollo: con versioni diverse ma compatibili funzionano, altrimenti propongono l'aggiornamento.
+
+## 14. Fasi
+
+- **Fase 0, prove:** ponte in Apollo, uscita e ripresa, schermata di attesa, risveglio, controller in Flutter su Ubuntu, ritorno da Moonlight su Android.
+- **Fase 1, prima versione:** ricevitore Windows e Ubuntu, trasmettitore, Steam, abbinamento, cache, avvio, ritorno, energia, avviso aggiornamenti.
+- **Fase 2:** Android, Epic, Xbox, GOG, giochi manuali, preferiti e ricerca completi.
+- **Fase 3:** avvio diretto in console su Ubuntu, impostazioni per gioco, più controller, Sunshine.
+
+## 15. Prove sull'hardware
+
+| Prova | Riesce se |
+| --- | --- |
+| Risveglio da sospensione, ibernazione, spento | Il PC risponde entro 90 s, 5 volte su 5 |
+| Ponte con un gioco Steam | Chiudendo il gioco, Moonlight si chiude da solo entro 5 s |
+| Schermata di attesa | Il desktop non si vede mai, 10 avvii su 10 |
+| Uscita e ripresa | Stesso gioco nello stesso punto |
+| Blocco sessione | Senza console, la sessione si blocca entro il tempo scelto |
+
+Con ricevitore e trasmettitore sullo stesso PC si provano abbinamento, libreria e comandi. Lo streaming vero richiede un secondo dispositivo.
+
+## 16. Rischi
+
+- **Apollo:** l'autore annuncia che col tempo non sarà più compatibile con Moonlight e Sunshine originali **[V]**. Risposta: adattatore separato, versione tenuta ferma finché funziona, Sunshine come uscita.
+- **Schermata di attesa sopra al gioco:** può interferire con giochi a schermo intero esclusivo. Riserva: mostrarla solo finché esiste una finestra del gioco.
+- **Anti-cheat:** SuperExp non entra mai nei processi dei giochi, li osserva soltanto.
+- **Audio:** mixer virtuali come SteelSeries Sonar possono spostare il suono lontano dall'uscita catturata da Apollo. La prima versione non li gestisce.
+
+## 17. Tutto da controller
+
+Dopo l'installazione, il ricevitore si usa dall'inizio alla fine senza mouse e tastiera.
+
+- Ogni schermata ha un elemento selezionato sempre visibile. Croce e levetta sinistra muovono, **A** conferma, **B** torna indietro, **X** e **Y** sono scritti in basso, **Menu** apre il menu, **LB/RB** cambiano zona.
+- Testo e codici si inseriscono con la tastiera su schermo di SuperExp, compreso il codice di abbinamento.
+- Se il controller si scollega durante l'uso, la console lo dice e riprende dallo stesso punto quando torna.
+- Se un launcher chiede qualcosa, "Mostra sulla TV" lascia muovere il puntatore con il controller: Moonlight offre già questa modalità **[V]**, la comodità va provata **[P]**.
+- **Restano fuori:** prima installazione, consensi di amministratore di Windows e blocco con PIN del PC. Windows li protegge apposta.
+
+Verifica: un test automatico percorre ogni schermata usando solo eventi del controller e fallisce se un comando non è raggiungibile.
+
+## 18. Sulla TV solo il gioco
+
+Apollo trasmette uno schermo, non una singola finestra **[V]**. Il risultato si ottiene così:
+
+1. Il gioco gira su uno schermo virtuale dedicato, creato per la sessione.
+2. Una copertura SuperExp nasconde tutto finché il gioco non è davanti, e torna dopo un secondo se davanti compare altro.
+3. La copertura si toglie solo con "Mostra sulla TV", scelto da chi gioca.
+4. Durante la sessione si attiva "Non disturbare" di Windows, se esiste un modo supportato per farlo **[P]**. Una notifica può comparire sopra il gioco: è il limite noto.
+5. **Audio:** Apollo cattura un'uscita audio intera, quindi si sentirebbero anche altri programmi, come Discord. Il trasmettitore li silenzia per la durata della sessione e poi ripristina i volumi **[P]**. Si può disattivare per chi vuole la chat vocale.
+
+## 19. Qualità dello streaming
+
+Un menu con quattro profili e una pagina Avanzate. Si salva per dispositivo e vale dal gioco successivo.
+
+| Profilo | Risoluzione | Fps | Banda | Quando |
+| --- | --- | --- | --- | --- |
+| Automatica | come lo schermo, fino a 4K | 60 | calcolata, entro il 70% della rete misurata | Predefinito |
+| Reattiva | 1080p | 120 | 28 Mbps | Sparatutto, corse |
+| Bilanciata | 1440p | 60 | 40 Mbps | Uso generale |
+| Massima | 4K | 60 | 80 Mbps | Giochi lenti e scenografici |
+
+Le bande seguono la formula predefinita di Moonlight **[V]**. Un profilo oltre le capacità dello schermo si riduce da solo e lo dice.
+
+**Come fa da tramite.** Risoluzione, fps, banda, codec, HDR e audio li chiede il ricevitore a ogni sessione, tramite Moonlight, sia con Apollo sia con Sunshine **[V]**. La differenza è lo schermo:
+
+- **Apollo** crea lo schermo virtuale alla misura richiesta.
+- **Sunshine** adatta uno schermo esistente con le opzioni `dd_*` **[V]**, che l'adattatore imposta una volta sola.
+
+Le impostazioni interne dell'encoder (preset NVENC) restano quelle consigliate e non compaiono nel menu: sono comuni a tutti i dispositivi. **"Prova la rete"** misura la velocità tra PC e console e propone il profilo adatto.
+
+## 20. Aggiungere un dispositivo
+
+Il trasmettitore ha una pagina "Aggiungi un dispositivo" con tre schede.
+
+- **Android:** un codice QR porta all'APK dell'ultima Release. Il telefono chiede una volta il permesso di installare da fuori Play Store.
+- **Windows** e **Linux:** un comando da copiare, con i passaggi numerati. Gli script sono in `installa/`: scaricano l'ultima Release, ne controllano l'impronta con `SHA256SUMS` e installano Moonlight se manca.
+
+Dopo l'installazione la stessa pagina mostra il codice per l'abbinamento. L'impronta protegge da download rovinati; chi controlla il repository controlla anche gli script, quindi l'accesso a GitHub va protetto con la verifica in due passaggi.
+
+**iPhone e iPad** non sono previsti nella prima versione: Apple non permette di installare da un QR senza App Store o TestFlight, che richiedono un account sviluppatore a pagamento.

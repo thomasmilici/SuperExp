@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="SuperExp.Core.Tests/SuperExp.Core.Tests.csproj" />
+  <Project Path="SuperExp.Core/SuperExp.Core.csproj" />
+  <Project Path="SuperExp.Prova/SuperExp.Prova.csproj" />
+</Solution>

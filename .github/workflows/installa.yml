@@ -1,0 +1,28 @@
+name: Script di installazione
+on:
+  push:
+    branches: [main]
+    paths: ["installa/**", ".github/workflows/installa.yml"]
+  pull_request:
+    paths: ["installa/**", ".github/workflows/installa.yml"]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: shellcheck installa/linux.sh
+      - run: bash installa/prove/linux_test.sh
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Controllo sintassi
+        shell: pwsh
+        run: |
+          $errori = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/installa/windows.ps1", [ref]$null, [ref]$errori)
+          if ($errori) { $errori; exit 1 }
