@@ -39,6 +39,10 @@ public class ApolloAppsTests
     }
 
     [Fact]
+    public void La_voce_ha_un_identificativo_altrimenti_Apollo_rifiuta_l_elenco() =>
+        Assert.True(Guid.TryParse((string?)Entry(ApolloApps.AddSuperExp(Existing, Bridge)!)["uuid"], out _));
+
+    [Fact]
     public void Se_la_voce_e_gia_giusta_non_cambia_nulla() =>
         Assert.Null(ApolloApps.AddSuperExp(ApolloApps.AddSuperExp(Existing, Bridge)!, Bridge));
 

@@ -21,6 +21,8 @@ public static class ApolloApps
         var before = entry?.DeepClone();
         if (entry is null) apps.Add((JsonNode)(entry = new JsonObject { ["name"] = EntryName }));
 
+        // Senza identificativo Apollo scarta l'elenco e lo riscrive da capo.
+        entry["uuid"] ??= Guid.NewGuid().ToString().ToUpperInvariant();
         entry["cmd"] = bridgeCommand;
         // La sessione finisce quando finisce il ponte, senza aspettare i programmi che ha aperto.
         entry["auto-detach"] = false;
