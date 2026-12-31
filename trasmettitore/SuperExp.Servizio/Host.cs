@@ -1,0 +1,130 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace SuperExp.Servizio;
+
+/// <param name="DataFolder">Cartella dell'utente con certificato e dispositivi abbinati.</param>
+public sealed record HostOptions(string DataFolder, int Port, IPAddress Address);
+
+/// <summary>Servizio in HTTPS a cui si collegano i ricevitori.</summary>
+public sealed class Host : IAsyncDisposable
+{
+    public const int Protocol = 1;
+
+    private readonly WebApplication _app;
+
+    public Catalog Catalog { get; } = new();
+    public DeviceRegistry Devices { get; }
+    public Pairing Pairing { get; }
+    /// <summary>Impronta SHA-256 del certificato: il ricevitore accetta solo questa.</summary>
+    public byte[] Fingerprint { get; }
+    public Uri Address => new(_app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single());
+
+    private Host(HostOptions options)
+    {
+        Directory.CreateDirectory(options.DataFolder);
+        var certificate = LoadOrCreate(Path.Combine(options.DataFolder, "certificato.pfx"));
+        Fingerprint = SHA256.HashData(certificate.RawData);
+        Devices = new DeviceRegistry(Path.Combine(options.DataFolder, "dispositivi.json"));
+        Pairing = new Pairing(Fingerprint, Devices);
+
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseKestrelHttpsConfiguration();
+        builder.WebHost.ConfigureKestrel(k =>
+        {
+            k.AddServerHeader = false;
+            k.Limits.MaxRequestBodySize = 64 * 1024;
+            k.Listen(options.Address, options.Port, l => l.UseHttps(certificate));
+        });
+        _app = builder.Build();
+        _app.Use(Guard);
+        Map(_app);
+    }
+
+    public static async Task<Host> StartAsync(HostOptions options)
+    {
+        var host = new Host(options);
+        await host._app.StartAsync();
+        return host;
+    }
+
+    public ValueTask DisposeAsync() => _app.DisposeAsync();
+
+    // Tutto è chiuso tranne ciò che serve per presentarsi e abbinarsi.
+    private Task Guard(HttpContext context, RequestDelegate next)
+    {
+        if (!HomeNetwork.Contains(context.Connection.RemoteIpAddress))
+        {
+            context.Abort();
+            return Task.CompletedTask;
+        }
+        var path = context.Request.Path;
+        var bearer = context.Request.Headers.Authorization.ToString();
+        if (path == "/v1/health" || path.StartsWithSegments("/v1/pair")
+            || bearer.StartsWith("Bearer ", StringComparison.Ordinal) && Devices.Find(bearer["Bearer ".Length..]) is not null)
+            return next(context);
+        return TypedResults.Json(new Problem("unauthorized", "Dispositivo non abbinato."), statusCode: 401).ExecuteAsync(context);
+    }
+
+    private void Map(WebApplication app)
+    {
+        app.MapGet("/v1/health", () => new { app = "superexp", protocol = Protocol });
+
+        app.MapPost("/v1/pair/start", Results<Ok<PairingStart>, JsonHttpResult<Problem>> (PairStart body) =>
+            Pairing.Start(body.Name, body.Commitment) is { } start
+                ? TypedResults.Ok(start)
+                : TypedResults.Json(new Problem("pairing_closed", "Apri \"Aggiungi un dispositivo\" sul PC e riprova."), statusCode: 409));
+        app.MapPost("/v1/pair/reveal", Results<NoContent, JsonHttpResult<Problem>> (PairReveal body) =>
+            Pairing.Reveal(body.Id, body.Nonce) ? TypedResults.NoContent() : PairingFailed());
+        app.MapPost("/v1/pair/collect", Results<Ok<PairToken>, Accepted, JsonHttpResult<Problem>> (PairCollect body) =>
+            Pairing.Collect(body.Id) is { } token ? TypedResults.Ok(new PairToken(token))
+            : Pairing.IsWaiting(body.Id) ? TypedResults.Accepted((string?)null)
+            : PairingFailed());
+
+        app.MapPost("/v1/library/sync", (SyncRequest body) =>
+        {
+            var library = Catalog.Library;
+            return new { revision = library.Revision, games = body.Revision == library.Revision ? null : library.Games };
+        });
+        app.MapGet("/v1/artwork/{hash}", Results<PhysicalFileHttpResult, NotFound> (string hash) =>
+            Catalog.FileOf(hash) is { } file && File.Exists(file)
+                ? TypedResults.PhysicalFile(file, file.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg")
+                : TypedResults.NotFound());
+    }
+
+    private static JsonHttpResult<Problem> PairingFailed() =>
+        TypedResults.Json(new Problem("pairing_failed", "Abbinamento annullato o scaduto. Riprova."), statusCode: 410);
+
+    private static X509Certificate2 LoadOrCreate(string file)
+    {
+        if (!File.Exists(file))
+        {
+            using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var request = new CertificateRequest("CN=SuperExp", key, HashAlgorithmName.SHA256);
+            using var created = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(20));
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+            // Su Windows la cartella dell'utente è già riservata a lui.
+            if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            using var stream = new FileStream(file, options);
+            stream.Write(created.Export(X509ContentType.Pfx));
+        }
+        return X509CertificateLoader.LoadPkcs12FromFile(file, null);
+    }
+
+    private sealed record Problem(string Code, string Message);
+    private sealed record PairStart(string Name, byte[] Commitment);
+    private sealed record PairReveal(string Id, byte[] Nonce);
+    private sealed record PairCollect(string Id);
+    private sealed record PairToken(string Token);
+    private sealed record SyncRequest(string? Revision);
+}

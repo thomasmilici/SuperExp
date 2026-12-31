@@ -10,15 +10,13 @@ namespace SuperExp.Prova;
 internal sealed class Cover : Form
 {
     private static readonly TimeSpan GiveUpAfter = TimeSpan.FromMinutes(10);
-    // Un cambio di finestra brevissimo non deve far lampeggiare la copertura.
-    private static readonly TimeSpan HideDesktopAfter = TimeSpan.FromSeconds(1);
 
     private readonly BridgeTarget _game;
     private readonly DateTimeOffset _startedAt = DateTimeOffset.UtcNow;
     private readonly GameSession _session;
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 250 };
-    private DateTimeOffset _lastInFront;
-    private bool _dismissed, _sampling;
+    private readonly ForegroundWatcher _foreground;
+    private bool _dismissed, _sampling, _again;
 
     public int ExitCode { get; private set; }
 
@@ -33,7 +31,9 @@ internal sealed class Cover : Form
         BackColor = Color.FromArgb(15, 20, 27);
         Bounds = Screen.PrimaryScreen!.Bounds;
         DoubleClick += (_, _) => { _dismissed = true; Hide(); Log.Write("Copertura tolta a mano."); };
-        _timer.Tick += OnTick;
+        _timer.Tick += (_, _) => Check();
+        // Il timer da solo lascerebbe vedere il desktop fino al controllo successivo.
+        _foreground = new ForegroundWatcher(Check);
     }
 
     protected override bool ShowWithoutActivation => true;
@@ -71,13 +71,23 @@ internal sealed class Cover : Form
         }
     }
 
-    private async void OnTick(object? sender, EventArgs e)
+    private async void Check()
     {
-        if (_sampling) return;
+        if (!_timer.Enabled) return;
+        if (_sampling)
+        {
+            _again = true;
+            return;
+        }
         _sampling = true;
         try
         {
-            Apply(await Task.Run(() => GameProbe.Sample(_game.Owns)));
+            do
+            {
+                _again = false;
+                Apply(await Task.Run(() => GameProbe.Sample(_game.Owns)));
+            }
+            while (_again && _timer.Enabled);
         }
         catch (Exception error)
         {
@@ -107,10 +117,8 @@ internal sealed class Cover : Form
             return;
         }
 
-        if (sample.GameInFront) _lastInFront = sample.At;
         // Se serve attenzione la finestra del launcher deve potersi vedere.
-        var show = !_dismissed && state != SessionState.NeedsAttention && sample.At - _lastInFront >= HideDesktopAfter;
-        if (sample.GameInFront) show = false;
+        var show = !_dismissed && state != SessionState.NeedsAttention && !sample.GameInFront;
         if (show == Visible) return;
         if (show)
         {
@@ -127,6 +135,7 @@ internal sealed class Cover : Form
     private void Finish(int code, string message)
     {
         _timer.Stop();
+        _foreground.Dispose();
         ExitCode = code;
         Log.Write(message);
         Close();

@@ -1,0 +1,144 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text.Json;
+using SuperExp.Core.Steam;
+using SuperExp.Servizio;
+
+namespace SuperExp.Servizio.Tests;
+
+/// <summary>Prove con il servizio vero, in HTTPS, sull'indirizzo locale.</summary>
+public sealed class ApiTests : IAsyncLifetime
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("superexp").FullName;
+    private Host _host = null!;
+    private HttpClient _web = null!;
+    private byte[]? _seen;
+
+    public async Task InitializeAsync()
+    {
+        _host = await Host.StartAsync(new HostOptions(_root, Port: 0, IPAddress.Loopback));
+        var handler = new HttpClientHandler
+        {
+            ServerCertificateCustomValidationCallback = (_, cert, _, _) => { _seen = SHA256.HashData(cert!.RawData); return true; },
+        };
+        _web = new HttpClient(handler) { BaseAddress = _host.Address };
+    }
+
+    public async Task DisposeAsync()
+    {
+        _web.Dispose();
+        await _host.DisposeAsync();
+        Directory.Delete(_root, true);
+    }
+
+    private void SignIn() => _web.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _host.Devices.Add("TV"));
+
+    private string Image(string content)
+    {
+        var file = Path.Combine(_root, "library_capsule.jpg");
+        File.WriteAllText(file, content);
+        return file;
+    }
+
+    private void Library(string? cover = null) => _host.Catalog.Replace([
+        new CatalogEntry("steam:620", "Portal 2", DateTimeOffset.UnixEpoch, new GameArtwork(cover, null, null), new GameInfo(null, ["Valve"], [], [], null, 95)),
+    ]);
+
+    private async Task<JsonElement> Sync(string? revision = null)
+    {
+        var reply = await _web.PostAsJsonAsync("/v1/library/sync", new { revision });
+        reply.EnsureSuccessStatusCode();
+        return await reply.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    [Fact]
+    public async Task Senza_token_si_vede_solo_che_e_SuperExp()
+    {
+        var health = await _web.GetFromJsonAsync<JsonElement>("/v1/health");
+        Assert.Equal("superexp", health.GetProperty("app").GetString());
+        Assert.Equal(1, health.GetProperty("protocol").GetInt32());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _web.PostAsJsonAsync("/v1/library/sync", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _web.GetAsync("/v1/artwork/" + new string('0', 64))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _web.GetAsync("/v1/inesistente")).StatusCode);
+    }
+
+    [Fact]
+    public async Task L_abbinamento_completo_porta_alla_libreria()
+    {
+        _host.Pairing.Open();
+        var nonce = RandomNumberGenerator.GetBytes(32);
+        var start = await (await _web.PostAsJsonAsync("/v1/pair/start", new { name = "TV", commitment = SHA256.HashData(nonce) })).Content.ReadFromJsonAsync<JsonElement>();
+        var id = start.GetProperty("id").GetString();
+        (await _web.PostAsJsonAsync("/v1/pair/reveal", new { id, nonce })).EnsureSuccessStatusCode();
+        Assert.Equal(_host.Pairing.Pending!.Code, Pairing.Code(_seen!, nonce, start.GetProperty("nonce").GetBytesFromBase64()));
+
+        Assert.Equal(HttpStatusCode.Accepted, (await _web.PostAsJsonAsync("/v1/pair/collect", new { id })).StatusCode);
+        _host.Pairing.Confirm(id!);
+        var token = (await (await _web.PostAsJsonAsync("/v1/pair/collect", new { id })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString();
+        _web.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        Library();
+        Assert.Equal(1, (await Sync()).GetProperty("games").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task La_libreria_contiene_schede_e_locandine_ma_mai_percorsi()
+    {
+        SignIn();
+        Library(Image("locandina"));
+        var reply = await Sync();
+        var game = reply.GetProperty("games")[0];
+        Assert.Equal("steam:620", game.GetProperty("id").GetString());
+        Assert.Equal(95, game.GetProperty("info").GetProperty("metacritic").GetInt32());
+        Assert.DoesNotContain("library_capsule", reply.GetRawText());
+
+        var image = await _web.GetAsync("/v1/artwork/" + game.GetProperty("cover").GetString());
+        Assert.Equal("locandina", await image.Content.ReadAsStringAsync());
+        Assert.Equal("image/jpeg", image.Content.Headers.ContentType!.MediaType);
+    }
+
+    [Fact]
+    public async Task Se_nulla_e_cambiato_la_libreria_non_viene_rimandata()
+    {
+        SignIn();
+        Library();
+        var revision = (await Sync()).GetProperty("revision").GetString();
+        Library();
+        Assert.Equal(JsonValueKind.Null, (await Sync(revision)).GetProperty("games").ValueKind);
+        Library(Image("nuova"));
+        Assert.Equal(1, (await Sync(revision)).GetProperty("games").GetArrayLength());
+    }
+
+    [Theory]
+    [InlineData("0000000000000000000000000000000000000000000000000000000000000000")]
+    [InlineData("..%2f..%2fdispositivi.json")]
+    public async Task Si_scaricano_solo_le_immagini_del_catalogo(string hash)
+    {
+        SignIn();
+        Library(Image("locandina"));
+        Assert.Equal(HttpStatusCode.NotFound, (await _web.GetAsync("/v1/artwork/" + hash)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Il_certificato_resta_lo_stesso_dopo_il_riavvio()
+    {
+        await _web.GetAsync("/v1/health");
+        await using var second = await Host.StartAsync(new HostOptions(_root, Port: 0, IPAddress.Loopback));
+        Assert.Equal(_seen, second.Fingerprint);
+    }
+
+    [Theory]
+    [InlineData("192.168.1.20", true)]
+    [InlineData("10.0.0.5", true)]
+    [InlineData("172.16.0.1", true)]
+    [InlineData("172.32.0.1", false)]
+    [InlineData("127.0.0.1", true)]
+    [InlineData("::ffff:192.168.1.20", true)]
+    [InlineData("fe80::1", true)]
+    [InlineData("fd00::1", true)]
+    [InlineData("8.8.8.8", false)]
+    [InlineData("2001:4860:4860::8888", false)]
+    public void Si_risponde_solo_alla_rete_di_casa(string address, bool allowed) =>
+        Assert.Equal(allowed, HomeNetwork.Contains(IPAddress.Parse(address)));
+}

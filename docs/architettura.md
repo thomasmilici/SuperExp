@@ -56,21 +56,32 @@ Lo schermo virtuale nasce quando parte lo streaming **[V]**, quindi il gioco si 
 
 HTTPS e WebSocket sulla rete locale, porta configurabile, certificato del trasmettitore fissato al momento dell'abbinamento. Versione nel percorso (`/v1`). Scoperta con mDNS, IP manuale come riserva.
 
-**Abbinamento:** il PC mostra un codice di 6 cifre, valido 2 minuti e per 5 tentativi. Il ricevitore lo invia e riceve un token casuale di 256 bit, legato al dispositivo e revocabile. Il codice deve autenticare anche il certificato, per evitare che un terzo si metta in mezzo: si usa uno scambio PAKE con una libreria esistente, da scegliere in Fase 0.
+**Abbinamento:** ricevitore e PC mostrano lo stesso codice di 6 cifre; l'utente controlla che sia uguale e conferma sul PC. Non c'è nulla da scrivere, quindi basta il controller. È il confronto numerico già usato dal Bluetooth:
 
-Ogni comando porta `requestId` (UUID) e `sentAt`. Lo stesso `requestId` restituisce la stessa risposta per 10 minuti; oltre 60 secondi di scarto la richiesta è rifiutata, dopo aver riallineato l'orologio con `/health`.
+1. il ricevitore invia l'impronta di un proprio numero casuale, senza mostrarlo;
+2. il PC risponde con il suo numero casuale;
+3. il ricevitore mostra il proprio, il PC controlla che corrisponda all'impronta;
+4. entrambi calcolano il codice dai due numeri e dal certificato del PC.
+
+Chi si mettesse in mezzo avrebbe un certificato diverso e i due codici non coinciderebbero: gli resta una possibilità su un milione. Si accettano richieste solo con la pagina "Aggiungi un dispositivo" aperta, una alla volta, per 2 minuti. Alla conferma il ricevitore ritira un token casuale di 256 bit, revocabile; il PC ne conserva solo l'impronta. Rispetto a uno scambio PAKE **[D]**: stessa protezione senza una libreria crittografica in più da trovare sia per .NET sia per Dart.
+
+La connessione è cifrata, con certificato fissato e token, quindi non servono altri controlli contro le ripetizioni.
 
 | Metodo | Percorso | Richiesta | Risposta | Tempo massimo |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/health` | nessuna, senza token | `{app, protocol, time}` | 2 s |
-| POST | `/v1/pair` | messaggi di abbinamento | `{deviceId, token}` | 10 s |
+| GET | `/v1/health` | nessuna, senza token | `{app, protocol}` | 2 s |
+| POST | `/v1/pair/start` | `{name, commitment}`, senza token | `{id, nonce}` | 5 s |
+| POST | `/v1/pair/reveal` | `{id, nonce}`, senza token | nessuna | 5 s |
+| POST | `/v1/pair/collect` | `{id}`, senza token | `{token}`, oppure 202 finché manca la conferma | 5 s |
 | POST | `/v1/handshake` | `{deviceId, appVersion}` | `{state, inUse, protocol}` | 3 s |
-| POST | `/v1/library/sync` | `{sinceRevision}` | `{revision, full, upserts[], removedIds[]}` | 30 s |
+| POST | `/v1/library/sync` | `{revision}` | `{revision, games[]}`; `games` è vuoto se nulla è cambiato | 30 s |
 | GET | `/v1/artwork/{hash}` | nessuna | immagine | 10 s |
 | POST | `/v1/games/{id}/launch` | `{display:{w,h,fps,hdr}, confirmInUse}` | `{sessionId, streamApp}` | 5 s |
 | POST | `/v1/games/current/stop` | `{sessionId, force:false}` | `{state}` | 15 s |
 | POST | `/v1/stream/disconnect` | `{sessionId}` | `{state}` | 5 s |
 | POST | `/v1/power/{suspend,hibernate,shutdown}` | `{confirmGameOpen}` | `{accepted}` | 5 s |
+
+La libreria viaggia sempre intera: anche con centinaia di giochi sono poche centinaia di KB, e un gioco rimosso sparisce da sé. La revisione è l'impronta del contenuto. Le immagini si chiedono una volta sola, perché il nome è l'impronta del file.
 
 **Eventi:** `host.ready`, `library.sync.started`, `library.sync.completed`, `game.launching`, `game.needsAttention`, `game.ready`, `game.exited {reason: normal|crash}`, `host.error`, `host.shuttingDown`, `update.available`. Heartbeat ogni 5 s; tre mancati significano scollegato.
 
@@ -164,6 +175,10 @@ Le due app dichiarano la versione del protocollo: con versioni diverse ma compat
 | Blocco sessione | Senza console, la sessione si blocca entro il tempo scelto |
 
 Con ricevitore e trasmettitore sullo stesso PC si provano abbinamento, libreria e comandi. Lo streaming vero richiede un secondo dispositivo.
+
+Prima prova riuscita, senza streaming, con un gioco Xbox: avvio, attesa coperta, riconoscimento e chiusura **[V]**. Dal vivo la finestra dei servizi Xbox e quella di caricamento restano sotto la copertura. Il gioco lascia il primo piano circa un secondo prima di chiudersi: la copertura deve quindi tornare appena succede, non dopo un'attesa.
+
+Da risolvere con lo streaming: quando il ponte termina, la copertura deve restare finché Apollo non ha chiuso la sessione. Per questo passerà all'agente.
 
 ## 16. Rischi
 
