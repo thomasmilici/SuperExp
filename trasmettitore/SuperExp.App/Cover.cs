@@ -145,8 +145,9 @@ internal sealed class Cover : Form
         var covered = _rule.Covers(sample.At, streaming) && !_dismissed;
         if (_raise.Raises(sample.At, covered, behind != 0)) Raise(behind);
 
-        // Se serve attenzione la finestra del launcher deve potersi vedere.
-        SetCover(covered && state != SessionState.NeedsAttention && !sample.GameInFront);
+        // Se serve attenzione la finestra del launcher deve potersi vedere. Se invece il gioco c'è ed è solo rimasto dietro, il desktop resta coperto.
+        var showLauncher = state == SessionState.NeedsAttention && behind == 0;
+        SetCover(covered && !showLauncher && !sample.GameInFront);
     }
 
     private void Raise(nint window)
