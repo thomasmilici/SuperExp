@@ -264,12 +264,13 @@ Dopo l'installazione la stessa pagina mostra il codice per l'abbinamento, da con
 | Locandina e sfondo | Subito le immagini già sul PC, in `appcache/librarycache`; poi quelle grandi del negozio (`IStoreBrowseService/GetItems`, 600x900 e 3840x1240) | Catalogo Microsoft (`displaycatalog.mp.microsoft.com`), cercato con la famiglia del pacchetto: fino a 1200x1800 e 2560x1440 |
 | Logo | Solo quello già sul PC | Nessuno |
 | Sviluppatore, editore, generi, uscita, descrizione | `store.steampowered.com/api/appdetails` | Lo stesso catalogo; i generi sono in inglese e si traducono qui |
-| Metacritic | `appdetails` | Il catalogo non lo ha: la riga non compare |
+| Metacritic | `appdetails` | Il catalogo non lo ha: si prende da Steam se c'è lo stesso gioco, altrimenti la riga non compare |
 
 - Nessuna di queste fonti chiede una chiave **[V]**. Nessuna è documentata: può cambiare, e ogni problema vale "dato mancante". Il gioco resta visibile e avviabile.
-- Il gioco si cerca con il suo identificativo, mai con il titolo: niente locandine di un gioco sbagliato.
+- Il gioco si cerca con il suo identificativo: niente locandine di un gioco sbagliato. Unica eccezione: un gioco Xbox si completa con Steam (Metacritic e locandina di riserva) solo se il titolo nei due negozi è identico, a parte maiuscole e segni.
+- La locandina di riserva si usa se la prima manca o è quasi vuota, per esempio un logo su fondo nero. Si riconosce dal peso del file rispetto alla misura **[V]** su sette giochi.
 - Le richieste partono solo dal trasmettitore e contengono solo l'identificativo del gioco. Schede e immagini restano sul PC: si richiedono dopo 30 giorni, oppure il giorno dopo se manca qualcosa. Una risposta incompleta non cancella quello che c'era.
-- Le immagini si scaricano solo dai server dei due negozi, solo se sono davvero JPEG o PNG e fino a 20 MB. Quelle dei giochi disinstallati si tolgono.
+- Le immagini si scaricano solo dai server dei due negozi, solo se sono davvero JPEG o PNG e fino a 20 MB. Quelle che non servono più si tolgono, sul PC e sul ricevitore.
 - Il gioco in primo piano usa lo sfondo; il titolo è scritto con il carattere di SuperExp, non con il logo del gioco (vedi sezione 22).
 - Se Metacritic manca, la riga non compare. Capita anche con giochi molto noti.
 - Epic e altri: fonte da scegliere. IGDB e RAWG chiedono una chiave personale, che non deve mai entrare nel repository. Fuori dalla prima versione.

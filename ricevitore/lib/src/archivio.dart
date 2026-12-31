@@ -44,4 +44,11 @@ class Archive {
       ..writeAsBytesSync(bytes, flush: true)
       ..renameSync(file.path);
   }
+
+  /// Toglie le immagini di giochi disinstallati o sostituite da altre più grandi.
+  void keepImages(Set<String> hashes) {
+    for (final file in Directory(p.join(folder, 'immagini')).listSync().whereType<File>()) {
+      if (!hashes.contains(p.basename(file.path))) file.deleteSync();
+    }
+  }
 }

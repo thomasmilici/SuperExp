@@ -63,4 +63,32 @@ public sealed class ImageStoreTests : IDisposable
         Assert.Null(_store.Find(Good));
         Assert.NotNull(_store.Find(other));
     }
+
+    // Intestazione JPEG con le misure, seguita da tanti byte quanti ne servono alla prova.
+    private static byte[] Sized(int width, int height, int length)
+    {
+        byte[] head = [0xFF, 0xD8, 0xFF, 0xE0, 0, 4, 0, 0, 0xFF, 0xC0, 0, 17, 8, (byte)(height >> 8), (byte)height, (byte)(width >> 8), (byte)width];
+        return [.. head, .. new byte[length - head.Length]];
+    }
+
+    [Theory]
+    [InlineData(130_000, true)] // un logo su fondo nero
+    [InlineData(400_000, false)]
+    public async Task Una_locandina_quasi_vuota_lascia_il_posto_alla_riserva(int length, bool replaced)
+    {
+        const string spare = "https://shared.steamstatic.com/b.jpg";
+        _content = Sized(1200, 1800, length);
+        await _store.DownloadAsync(Good);
+        Assert.Equal(_store.Find(Good), _store.Best(Good, spare)); // finché la riserva non c'è, meglio questa
+        _content = Sized(600, 900, 180_000);
+        await _store.DownloadAsync(spare);
+        Assert.Equal(_store.Find(replaced ? spare : Good), _store.Best(Good, spare));
+    }
+
+    [Fact]
+    public async Task Senza_locandina_vale_la_riserva()
+    {
+        await _store.DownloadAsync(Good);
+        Assert.Equal(_store.Find(Good), _store.Best(null, Good));
+    }
 }

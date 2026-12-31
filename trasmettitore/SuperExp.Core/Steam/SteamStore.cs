@@ -30,6 +30,32 @@ public sealed partial class SteamStore(HttpClient web)
         catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { return null; } // tempo scaduto
     }
 
+    /// <summary>Lo stesso gioco su Steam, solo se il titolo è identico: un gioco simile darebbe dati sbagliati.</summary>
+    public async Task<uint?> FindAsync(string title, CancellationToken cancel = default)
+    {
+        try
+        {
+            return ParseSearch(await web.GetStringAsync($"https://store.steampowered.com/api/storesearch/?term={Uri.EscapeDataString(title)}&l=italian&cc=IT", cancel), title);
+        }
+        catch (HttpRequestException) { return null; }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { return null; }
+    }
+
+    public static uint? ParseSearch(string json, string title)
+    {
+        var wanted = Letters(title);
+        if (wanted.Length == 0) return null;
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return (uint?)((JsonElement?)document.RootElement).Get("items").Items()
+                .FirstOrDefault(i => i.Get("name").Text() is { } name && Letters(name) == wanted).Get("id").Number();
+        }
+        catch (JsonException) { return null; }
+    }
+
+    private static string Letters(string title) => string.Concat(title.Where(char.IsLetterOrDigit)).ToUpperInvariant();
+
     public static GameInfo? Parse(string json, uint appId)
     {
         try

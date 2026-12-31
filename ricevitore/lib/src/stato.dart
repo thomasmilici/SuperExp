@@ -177,12 +177,17 @@ class AppState extends ChangeNotifier {
   // Prima le locandine, che si vedono tutte insieme; poi sfondi e loghi.
   Future<void> _loadImages(PcClient client) async {
     final wanted = {...games.map((g) => g.cover).nonNulls, ...games.expand((g) => g.images)};
+    var complete = true;
     for (final hash in wanted.where((h) => !archive.image(h).existsSync())) {
       final bytes = await client.image(hash);
-      if (bytes == null) continue;
+      if (bytes == null) {
+        complete = false;
+        continue;
+      }
       archive.saveImage(hash, bytes);
       notifyListeners();
     }
+    if (complete && wanted.isNotEmpty) archive.keepImages(wanted);
   }
 
   void toggleLater(Game game) => _shelf(shelf.toggleLater(game.id));

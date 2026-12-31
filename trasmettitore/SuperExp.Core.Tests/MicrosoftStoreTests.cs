@@ -6,7 +6,7 @@ public class MicrosoftStoreTests
 {
     private static string Page(string images, string date = "2015-07-14T18:40:34.4904286Z") => $$"""
         {"Products":[{
-          "LocalizedProperties":[{"DeveloperName":"Nevaio","PublisherName":"Studio Perielio","ShortDescription":"","ProductDescription":"Guida il branco.\r\nPoi il resto.","Images":[{{images}}]}],
+          "LocalizedProperties":[{"ProductTitle":"Rotta polare","DeveloperName":"Nevaio","PublisherName":"Studio Perielio","ShortDescription":"","ProductDescription":"Guida il branco.\r\nPoi il resto.","Images":[{{images}}]}],
           "MarketProperties":[{"OriginalReleaseDate":"{{date}}"}],
           "Properties":{"Categories":["Racing & flying","Nuova categoria"]}
         }]}
@@ -18,7 +18,9 @@ public class MicrosoftStoreTests
     [Fact]
     public void Legge_la_scheda_in_italiano()
     {
-        var info = MicrosoftStore.Parse(Page(""))!.Info!;
+        var data = MicrosoftStore.Parse(Page(""))!;
+        var info = data.Info!;
+        Assert.Equal("Rotta polare", data.StoreTitle);
         Assert.Equal(["Nevaio"], info.Developers);
         Assert.Equal(["Studio Perielio"], info.Publishers);
         Assert.Equal(["Corse e volo", "Nuova categoria"], info.Genres);

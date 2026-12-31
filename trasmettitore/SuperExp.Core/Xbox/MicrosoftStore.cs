@@ -49,7 +49,8 @@ public sealed class MicrosoftStore(HttpClient web)
                 [.. product.Get("Properties").Get("Categories").Items().Select(c => c.Text()).OfType<string>().Select(c => Genres.GetValueOrDefault(c, c))],
                 Date(product.Get("MarketProperties").Items().FirstOrDefault().Get("OriginalReleaseDate").Text()),
                 null);
-            return new GameData(info, Pick(images, 1200, "Poster", "BrandedKeyArt", "BoxArt"), Pick(images, 2560, "SuperHeroArt", "TitledHeroArt", "Screenshot"));
+            return new GameData(info, Pick(images, 1200, "Poster", "BrandedKeyArt", "BoxArt"), Pick(images, 2560, "SuperHeroArt", "TitledHeroArt", "Screenshot"),
+                StoreTitle: texts.Get("ProductTitle").Text());
         }
         catch (JsonException) { return null; }
     }

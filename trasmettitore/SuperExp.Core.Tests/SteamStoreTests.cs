@@ -81,4 +81,15 @@ public sealed class SteamStoreTests
                 : throw new HttpRequestException("rete assente");
         }
     }
+
+    private const string Results = """{"items":[{"id":3365650,"name":"FINAL FANTASY VII REMAKE Original Soundtrack"},{"id":1462040,"name":"Final Fantasy® VII Remake Intergrade™"}]}""";
+
+    [Theory]
+    [InlineData("FINAL FANTASY VII REMAKE INTERGRADE", 1462040u)]
+    [InlineData("FINAL FANTASY VII REMAKE", null)]
+    [InlineData("®", null)]
+    public void Trova_lo_stesso_gioco_solo_se_il_titolo_e_identico(string title, uint? expected) => Assert.Equal(expected, SteamStore.ParseSearch(Results, title));
+
+    [Fact]
+    public void Una_ricerca_rotta_non_trova_niente() => Assert.Null(SteamStore.ParseSearch("rotto", "x"));
 }

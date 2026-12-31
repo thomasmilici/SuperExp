@@ -20,6 +20,32 @@ public sealed class ImageStore
 
     public string? Find(string? url) => url is not null && FileOf(url) is var file && File.Exists(file) ? file : null;
 
+    /// <summary>La prima immagine, a meno che manchi o sia quasi vuota (un logo su fondo nero) e ci sia la riserva.</summary>
+    public string? Best(string? url, string? spare)
+    {
+        var first = Find(url);
+        return first is null || IsAlmostEmpty(first) ? Find(spare) ?? first : first;
+    }
+
+    // Un JPEG quasi tutto di un colore pesa pochissimo per la sua misura: circa 0,06 byte per punto contro gli 0,2 di una locandina normale.
+    private static bool IsAlmostEmpty(string file)
+    {
+        try
+        {
+            var content = File.ReadAllBytes(file);
+            return JpegPixels(content) is > 0 and var pixels && content.Length < pixels * 0.1;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private static long JpegPixels(byte[] c)
+    {
+        for (var i = 2; i + 8 < c.Length && c[i] == 0xFF; i += 2 + (c[i + 2] << 8 | c[i + 3]))
+            if (c[i + 1] is >= 0xC0 and <= 0xCF and not (0xC4 or 0xC8 or 0xCC))
+                return (long)(c[i + 5] << 8 | c[i + 6]) * (c[i + 7] << 8 | c[i + 8]);
+        return 0;
+    }
+
     /// <returns>Vero se è arrivata un'immagine nuova.</returns>
     public async Task<bool> DownloadAsync(string? url, CancellationToken cancel = default)
     {
