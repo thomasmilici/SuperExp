@@ -51,7 +51,7 @@ function disegna() {
   $('prepara').textContent = s.preparazione ? 'Preparazione in corso' : 'Prepara questo PC';
   $('controlli').replaceChildren(
     controllo('Streaming', s.apollo.attivo && s.preparato, !s.apollo.installato ? 'Apollo non trovato' : !s.apollo.attivo ? 'Apollo è fermo' : s.preparato ? 'Apollo collegato' : 'Apollo da collegare'),
-    controllo('Rete di casa', s.attivo, s.attivo ? 'In ascolto' : 'Non attiva'),
+    controllo('Rete di casa', s.attivo && s.preparato, !s.attivo ? 'Non attiva' : s.preparato ? 'Raggiungibile' : 'Firewall da aprire'),
     controllo('Giochi', giochi > 0, giochi === 1 ? '1 trovato' : giochi ? `${giochi} trovati` : 'Nessuno trovato'));
 
   $('dispositivi').replaceChildren(...s.dispositivi.map(d => {
@@ -72,7 +72,8 @@ function disegna() {
       img.alt = '';
       figura.append(img);
     } else figura.append(crea('p', g.titolo));
-    const nome = crea('p', g.titolo);
+    // Senza locandina il titolo è già nel riquadro.
+    const nome = crea('p', g.locandina ? g.titolo : '');
     nome.append(crea('small', g.fonte === 'xbox' ? 'Xbox' : 'Steam'));
     li.append(figura, nome);
     return li;
