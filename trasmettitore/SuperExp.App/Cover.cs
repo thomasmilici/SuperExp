@@ -18,11 +18,13 @@ internal sealed class Cover : Form
     private readonly DateTimeOffset _startedAt = DateTimeOffset.UtcNow;
     private readonly GameSession _session;
     private readonly CoverRule _rule;
+    private readonly RaiseRule _raise = new();
     private readonly TaskCompletionSource<int> _outcome = new();
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 250 };
     private readonly ForegroundWatcher _foreground;
     private readonly Image? _art;
     private DateTimeOffset? _finishedAt;
+    private string? _lastRaise;
     private bool _dismissed, _sampling, _again;
 
     public Cover(BridgeTarget game)
@@ -37,6 +39,7 @@ internal sealed class Cover : Form
         DoubleBuffered = true;
         BackColor = Color.FromArgb(15, 20, 27);
         Bounds = Screen.PrimaryScreen!.Bounds;
+        using (var empty = new Bitmap(32, 32)) Cursor = new Cursor(empty.GetHicon()); // sulla TV il puntatore non serve
         DoubleClick += (_, _) => { _dismissed = true; Hide(); Log.Write("Copertura tolta a mano."); };
         _timer.Tick += (_, _) => Check();
         // Il timer da solo lascerebbe vedere il desktop fino al controllo successivo.
@@ -104,9 +107,9 @@ internal sealed class Cover : Form
             do
             {
                 _again = false;
-                var (sample, streaming) = await Task.Run(() => (GameProbe.Sample(_game.Owns), Apollo.IsStreaming));
+                var ((sample, behind), streaming) = await Task.Run(() => (GameProbe.Look(_game.Owns), Apollo.IsStreaming));
                 if (IsDisposed) return;
-                Apply(sample, streaming);
+                Apply(sample, behind, streaming);
             }
             while (_again && !IsDisposed);
         }
@@ -120,7 +123,7 @@ internal sealed class Cover : Form
         }
     }
 
-    private void Apply(SessionSample sample, bool streaming)
+    private void Apply(SessionSample sample, nint behind, bool streaming)
     {
         if (_finishedAt is { } finished)
         {
@@ -139,8 +142,19 @@ internal sealed class Cover : Form
             return;
         }
 
+        var covered = _rule.Covers(sample.At, streaming) && !_dismissed;
+        if (_raise.Raises(sample.At, covered, behind != 0)) Raise(behind);
+
         // Se serve attenzione la finestra del launcher deve potersi vedere.
-        SetCover(_rule.Covers(sample.At, streaming) && !_dismissed && state != SessionState.NeedsAttention && !sample.GameInFront);
+        SetCover(covered && state != SessionState.NeedsAttention && !sample.GameInFront);
+    }
+
+    private void Raise(nint window)
+    {
+        var front = GameProbe.InFront();
+        var outcome = GameProbe.Raise(window) ? $"Gioco portato davanti a {front}." : $"Il gioco resta dietro a {front}.";
+        if (outcome != _lastRaise) Log.Write(outcome); // si riprova ogni secondo: nel registro basta una volta
+        _lastRaise = outcome;
     }
 
     private void SetCover(bool show)

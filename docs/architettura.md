@@ -189,7 +189,9 @@ Con ricevitore e trasmettitore sullo stesso PC si provano abbinamento, libreria 
 
 Prima prova riuscita, senza streaming, con un gioco Xbox: avvio, attesa coperta, riconoscimento e chiusura **[V]**. Dal vivo la finestra dei servizi Xbox e quella di caricamento restano sotto la copertura. Il gioco lascia il primo piano circa un secondo prima di chiudersi: la copertura deve quindi tornare appena succede, non dopo un'attesa.
 
-Quando il gioco finisce la copertura resta finché Apollo non ha chiuso la sessione, al massimo 15 s. SuperExp capisce se qualcuno sta guardando dalle porte UDP che Apollo apre solo durante lo streaming **[P]**. Se la TV si scollega e il gioco resta aperto, la copertura sparisce: chi torna alla scrivania ritrova il suo PC.
+Quando il gioco finisce la copertura resta finché Apollo non ha chiuso la sessione, al massimo 15 s. SuperExp capisce se qualcuno sta guardando dalle porte UDP che Apollo apre solo durante lo streaming **[V]**. Se la TV si scollega e il gioco resta aperto, la copertura sparisce: chi torna alla scrivania ritrova il suo PC.
+
+**Il gioco va portato davanti.** Windows non dà il primo piano a un programma che nessuno ha aperto dalla scrivania: nella prima prova in streaming il gioco era pieno schermo ma dietro a un'altra finestra, e la TV restava sulla copertura **[V]**. Finché qualcuno guarda dalla TV, SuperExp porta davanti il gioco e riprova ogni secondo. Per averne il permesso invia un evento di input vuoto, che non muove e non preme nulla. Se la TV non sta guardando non tocca le finestre.
 
 ## 16. Rischi
 

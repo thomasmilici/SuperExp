@@ -9,15 +9,41 @@ internal static partial class GameProbe
 {
     private const uint QueryLimitedInformation = 0x1000;
     private const uint MonitorNearest = 2;
+    private const uint Next = 2;
+    private const int Restore = 9;
 
-    public static SessionSample Sample(Func<uint, bool> owns)
+    public static SessionSample Sample(Func<uint, bool> owns) => Look(owns).Sample;
+
+    /// <returns>Lo stato del gioco e, se è rimasta dietro ad altro, la sua finestra.</returns>
+    public static (SessionSample Sample, nint Behind) Look(Func<uint, bool> owns)
     {
         var pids = new HashSet<uint>();
         foreach (var process in Process.GetProcesses())
             using (process)
                 if (owns((uint)process.Id))
                     pids.Add((uint)process.Id);
-        return new SessionSample(DateTimeOffset.UtcNow, pids.Count > 0, pids.Count > 0 && FillsScreen(pids));
+        var front = pids.Count > 0 && Belongs(GetForegroundWindow(), pids) && FillsScreen(GetForegroundWindow());
+        return (new SessionSample(DateTimeOffset.UtcNow, pids.Count > 0, front), pids.Count > 0 && !front ? FindWindow(pids) : 0);
+    }
+
+    /// <summary>Porta avanti una finestra del gioco.</summary>
+    /// <returns>Falso se Windows non l'ha permesso.</returns>
+    public static bool Raise(nint window)
+    {
+        if (IsIconic(window)) ShowWindow(window, Restore);
+        // Windows concede il primo piano solo a chi ha ricevuto l'ultimo evento di input: questo è vuoto, non muove e non preme nulla.
+        var nothing = new Input();
+        SendInput(1, ref nothing, Marshal.SizeOf<Input>());
+        SetForegroundWindow(window);
+        return GetForegroundWindow() == window;
+    }
+
+    /// <summary>Nome del programma in primo piano, per il registro. Mai il titolo: può contenere dati personali.</summary>
+    public static string InFront()
+    {
+        GetWindowThreadProcessId(GetForegroundWindow(), out var pid);
+        try { using var process = Process.GetProcessById((int)pid); return process.ProcessName; }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return "nessuno"; }
     }
 
     public static bool RunsFrom(uint pid, string installPath) => PathRules.IsInside(ExecutablePath(pid), installPath);
@@ -25,14 +51,24 @@ internal static partial class GameProbe
     public static bool BelongsTo(uint pid, string packageFamily) =>
         string.Equals(PackageFamily(pid), packageFamily, StringComparison.OrdinalIgnoreCase);
 
+    private static bool Belongs(nint window, HashSet<uint> pids) =>
+        window != 0 && GetWindowThreadProcessId(window, out var pid) != 0 && pids.Contains(pid);
+
     // Le finestrelle di avvio e i launcher propri del gioco non contano come "gioco pronto".
-    private static bool FillsScreen(HashSet<uint> pids)
+    private static bool FillsScreen(nint window)
     {
-        var window = GetForegroundWindow();
-        if (window == 0 || GetWindowThreadProcessId(window, out var pid) == 0 || !pids.Contains(pid)) return false;
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
         if (!GetWindowRect(window, out var rect) || !GetMonitorInfoW(MonitorFromWindow(window, MonitorNearest), ref info)) return false;
         return rect.Area >= info.Monitor.Area * 0.8;
+    }
+
+    // Un gioco a schermo intero che perde il primo piano spesso si riduce a icona.
+    private static nint FindWindow(HashSet<uint> pids)
+    {
+        for (var window = GetTopWindow(0); window != 0; window = GetWindow(window, Next))
+            if (Belongs(window, pids) && IsWindowVisible(window) && (IsIconic(window) || FillsScreen(window)))
+                return window;
+        return 0;
     }
 
     private static string? ExecutablePath(uint pid) => Query(pid, handle =>
@@ -73,6 +109,17 @@ internal static partial class GameProbe
         public uint Flags;
     }
 
+    // INPUT di tipo mouse, tutto a zero: 40 byte a 64 bit.
+    [StructLayout(LayoutKind.Sequential, Size = 40)]
+    private struct Input;
+
+    [LibraryImport("user32.dll")] private static partial uint SendInput(uint count, ref Input inputs, int size);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool SetForegroundWindow(nint window);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool ShowWindow(nint window, int how);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool IsIconic(nint window);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool IsWindowVisible(nint window);
+    [LibraryImport("user32.dll")] private static partial nint GetTopWindow(nint parent);
+    [LibraryImport("user32.dll")] private static partial nint GetWindow(nint window, uint which);
     [LibraryImport("user32.dll")] private static partial nint GetForegroundWindow();
     [LibraryImport("user32.dll")] private static partial uint GetWindowThreadProcessId(nint window, out uint processId);
     [LibraryImport("user32.dll")] private static partial nint MonitorFromWindow(nint window, uint flags);
