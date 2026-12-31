@@ -18,6 +18,15 @@ Console da salotto: ricevitore (Ubuntu, Windows, Android) e trasmettitore (PC da
 - Test: `cd trasmettitore && dotnet test`
 - Compilazione per Windows: `dotnet publish SuperExp.Prova -c Release -r win-x64 --self-contained -p:PublishSingleFile=true`
 
+- PC finto con giochi inventati: `dotnet run --project SuperExp.Simulatore -- --conferma`
+
+## Ricevitore
+
+- `ricevitore/`: Flutter. `lib/src/aspetto/` contiene colori, caratteri e componenti; `lib/src/schermate/` le schermate; il resto è logica.
+- Test: `cd ricevitore && flutter analyze && flutter test`. Con il PC finto acceso: `flutter test --run-skipped -t pc`
+- In finestra e da tastiera: `flutter run -d linux -- --finestra`. Frecce, Invio (A), Esc (B), X, Y, Q ed E (L1 e R1).
+- Pacchetto Linux: `bash ricevitore/pacchetto-linux.sh`
+
 ## Installazione
 
 - `installa/`: script pubblici per Windows e Linux. Prova: `bash installa/prove/linux_test.sh`

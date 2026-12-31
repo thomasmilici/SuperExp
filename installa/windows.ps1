@@ -41,7 +41,7 @@
         } else {
             Write-Warning 'Installa anche Moonlight da https://moonlight-stream.org'
         }
-        Write-Host 'Fatto. Apri SuperExp e scrivi il codice mostrato sul PC da gioco.'
+        Write-Host 'Fatto. Apri SuperExp e controlla che il codice sia uguale a quello sul PC da gioco.'
     } catch {
         Write-Host "Errore: $($_.Exception.Message)" -ForegroundColor Red
     } finally {

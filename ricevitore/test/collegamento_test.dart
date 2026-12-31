@@ -1,0 +1,41 @@
+@Tags(['pc'])
+library;
+
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:superexp/src/archivio.dart';
+import 'package:superexp/src/pc.dart';
+import 'package:superexp/src/stato.dart';
+
+/// Prova vera contro il PC finto: dotnet run --project ../trasmettitore/SuperExp.Simulatore -- --conferma
+void main() {
+  late Directory folder;
+  setUp(() => folder = Directory.systemTemp.createTempSync('superexp'));
+  tearDown(() => folder.deleteSync(recursive: true));
+
+  test('trova il PC, si abbina, scarica libreria e immagini e le ricorda', () async {
+    final state = AppState(Archive(folder.path));
+    await state.search();
+    expect(state.paired, isTrue, reason: state.problem);
+    for (var i = 0; i < 50 && (state.games.isEmpty || state.imagesReady < state.imagesTotal); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect(state.link, Link.connected);
+    expect(state.games.length, 8);
+    expect(state.imagesReady, 8);
+    expect(state.featured!.title, 'Orbita Nord');
+
+    final again = AppState(Archive(folder.path));
+    expect(again.games.length, 8);
+    expect(again.paired, isTrue);
+    if (!Platform.isWindows) expect(File('${folder.path}/pc.json').statSync().mode & 0x3f, 0);
+  });
+
+  test('rifiuta un PC con un certificato diverso', () async {
+    final found = (await findPcs()).single;
+    final client = PcClient(found.address, found.port, fingerprint: '0' * 64, token: 'x');
+    await expectLater(client.sync(null), throwsA(isA<HandshakeException>()));
+    client.close();
+  });
+}

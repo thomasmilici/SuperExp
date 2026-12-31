@@ -1,0 +1,168 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
+
+import 'abbinamento.dart';
+import 'modello.dart';
+
+/// PC trovato sulla rete. Non è ancora fidato: lo diventa con l'abbinamento.
+class FoundPc {
+  const FoundPc(this.address, this.port, this.name);
+  final String address, name;
+  final int port;
+}
+
+/// PC abbinato. L'impronta del certificato e il token arrivano dall'abbinamento.
+class PairedPc {
+  const PairedPc({required this.address, required this.port, required this.name, required this.fingerprint, required this.token});
+  final String address, name, fingerprint, token;
+  final int port;
+
+  PairedPc at(String address, int port) => PairedPc(address: address, port: port, name: name, fingerprint: fingerprint, token: token);
+
+  factory PairedPc.fromJson(Map<String, dynamic> j) => PairedPc(
+      address: j['address'] as String, port: j['port'] as int, name: j['name'] as String,
+      fingerprint: j['fingerprint'] as String, token: j['token'] as String);
+
+  Map<String, dynamic> toJson() => {'address': address, 'port': port, 'name': name, 'fingerprint': fingerprint, 'token': token};
+}
+
+/// Il PC ha risposto con un errore che si può spiegare a chi gioca.
+class PcProblem implements Exception {
+  const PcProblem(this.code, this.message);
+  final String code, message;
+  bool get notPaired => code == 'unauthorized';
+  @override
+  String toString() => message;
+}
+
+const _discoveryPort = 47810;
+
+/// Cerca i PC con SuperExp sulla rete di casa.
+Future<List<FoundPc>> findPcs({Duration wait = const Duration(seconds: 2)}) async {
+  final found = <String, FoundPc>{};
+  final socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+  try {
+    socket.broadcastEnabled = true;
+    socket.listen((event) {
+      if (event != RawSocketEvent.read) return;
+      final packet = socket.receive();
+      if (packet == null) return;
+      try {
+        final j = jsonDecode(utf8.decode(packet.data));
+        if (j case {'app': 'superexp', 'port': final int port, 'name': final String name}) {
+          found.putIfAbsent(name, () => FoundPc(packet.address.address, port, name));
+        }
+      } on FormatException {
+        // Un altro programma sulla stessa porta: si ignora.
+      }
+    });
+    final question = utf8.encode('superexp?1');
+    final targets = {'255.255.255.255', '127.0.0.1'};
+    for (final card in await NetworkInterface.list(type: InternetAddressType.IPv4)) {
+      for (final a in card.addresses) {
+        // Alcune schede non inoltrano il messaggio generale: si aggiunge quello della sottorete più comune.
+        targets.add('${a.address.substring(0, a.address.lastIndexOf('.'))}.255');
+      }
+    }
+    for (var i = 0; i < 2; i++) {
+      for (final t in targets) {
+        try {
+          socket.send(question, InternetAddress(t), _discoveryPort);
+        } on SocketException {
+          // Rete non raggiungibile da questa scheda.
+        }
+      }
+      await Future<void>.delayed(wait ~/ 2);
+    }
+  } finally {
+    socket.close();
+  }
+  return [...found.values];
+}
+
+class PcClient {
+  PcClient(this.address, this.port, {this._fingerprint, this.token}) {
+    _http = HttpClient(context: SecurityContext(withTrustedRoots: false))
+      ..connectionTimeout = const Duration(seconds: 3)
+      ..badCertificateCallback = _check;
+  }
+
+  factory PcClient.of(PairedPc pc) => PcClient(pc.address, pc.port, fingerprint: pc.fingerprint, token: pc.token);
+
+  final String address;
+  final int port;
+  final String? token;
+  String? _fingerprint;
+  late final HttpClient _http;
+
+  void close() => _http.close(force: true);
+
+  // Durante l'abbinamento si fissa il primo certificato visto: è quello che entra nel codice da confrontare.
+  bool _check(X509Certificate certificate, String host, int port) {
+    final seen = sha256.convert(certificate.der).toString();
+    return (_fingerprint ??= seen) == seen;
+  }
+
+  /// Avvia l'abbinamento. [onCode] riceve il codice da mostrare; il risultato arriva dopo la conferma sul PC.
+  Future<PairedPc> pair(String deviceName, String pcName, void Function(String code) onCode) async {
+    final random = Random.secure();
+    final nonce = [for (var i = 0; i < 32; i++) random.nextInt(256)];
+    final start = await _post('/v1/pair/start', {'name': deviceName, 'commitment': base64Encode(sha256.convert(nonce).bytes)});
+    final id = start!['id'] as String;
+    await _post('/v1/pair/reveal', {'id': id, 'nonce': base64Encode(nonce)});
+    final seen = [for (var i = 0; i < 64; i += 2) int.parse(_fingerprint!.substring(i, i + 2), radix: 16)];
+    onCode(pairingCode(seen, nonce, base64Decode(start['nonce'] as String)));
+    while (true) {
+      final reply = await _post('/v1/pair/collect', {'id': id});
+      if (reply != null) {
+        return PairedPc(address: address, port: port, name: pcName, fingerprint: _fingerprint!, token: reply['token'] as String);
+      }
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+  }
+
+  /// Libreria aggiornata, oppure null se non è cambiata dalla [revision].
+  Future<(String, List<Game>)?> sync(String? revision) async {
+    final j = (await _post('/v1/library/sync', {'revision': revision}))!;
+    final games = j['games'] as List?;
+    return games == null ? null : (j['revision'] as String, [for (final g in games) Game.fromJson(g as Map<String, dynamic>)]);
+  }
+
+  Future<String?> runningGame() async => (await _send('GET', '/v1/status'))!['running'] as String?;
+
+  Future<void> launch(String gameId) => _post('/v1/launch', {'id': gameId});
+
+  Future<List<int>?> image(String hash) async {
+    final reply = await _open('GET', '/v1/artwork/$hash', null);
+    final bytes = [for (final part in await reply.toList()) ...part];
+    return reply.statusCode == 200 && sha256.convert(bytes).toString() == hash ? bytes : null;
+  }
+
+  Future<Map<String, dynamic>?> _post(String path, Object body) => _send('POST', path, body);
+
+  Future<Map<String, dynamic>?> _send(String method, String path, [Object? body]) async {
+    final reply = await _open(method, path, body);
+    final text = await utf8.decodeStream(reply);
+    final json = text.isEmpty ? null : jsonDecode(text) as Map<String, dynamic>;
+    if (reply.statusCode >= 400) {
+      throw PcProblem(json?['code'] as String? ?? 'host_error', json?['message'] as String? ?? 'Il PC ha risposto con un errore.');
+    }
+    return json;
+  }
+
+  Future<HttpClientResponse> _open(String method, String path, Object? body) async {
+    final request = await _http.openUrl(method, Uri(scheme: 'https', host: address, port: port, path: path));
+    if (token != null) request.headers.set('Authorization', 'Bearer $token');
+    if (body != null) {
+      final bytes = utf8.encode(jsonEncode(body));
+      request.headers.contentType = ContentType.json;
+      request.contentLength = bytes.length;
+      request.add(bytes);
+    }
+    return request.close().timeout(const Duration(seconds: 10));
+  }
+}

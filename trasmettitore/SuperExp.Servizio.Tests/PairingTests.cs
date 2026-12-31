@@ -40,6 +40,11 @@ public sealed class PairingTests : IDisposable
         Assert.Equal("TV", _devices.Find(token)!.Name);
     }
 
+    // Stesso valore nei test del ricevitore: le due app devono calcolare lo stesso codice.
+    [Fact]
+    public void Il_codice_e_quello_concordato_con_il_ricevitore() =>
+        Assert.Equal("303274", Pairing.Code([.. Enumerable.Repeat((byte)1, 32)], [.. Enumerable.Repeat((byte)2, 32)], [.. Enumerable.Repeat((byte)3, 32)]));
+
     [Fact]
     public void Con_un_intermediario_il_codice_cambia()
     {

@@ -23,6 +23,7 @@ public sealed class Host : IAsyncDisposable
     private readonly WebApplication _app;
 
     public Catalog Catalog { get; } = new();
+    public LaunchDesk Launches { get; }
     public DeviceRegistry Devices { get; }
     public Pairing Pairing { get; }
     /// <summary>Impronta SHA-256 del certificato: il ricevitore accetta solo questa.</summary>
@@ -36,6 +37,7 @@ public sealed class Host : IAsyncDisposable
         Fingerprint = SHA256.HashData(certificate.RawData);
         Devices = new DeviceRegistry(Path.Combine(options.DataFolder, "dispositivi.json"));
         Pairing = new Pairing(Fingerprint, Devices);
+        Launches = new LaunchDesk(Catalog);
 
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -96,6 +98,13 @@ public sealed class Host : IAsyncDisposable
             var library = Catalog.Library;
             return new { revision = library.Revision, games = body.Revision == library.Revision ? null : library.Games };
         });
+        app.MapGet("/v1/status", () => new { running = Launches.Running });
+        app.MapPost("/v1/launch", Results<NoContent, JsonHttpResult<Problem>> (LaunchRequest body) => Launches.Reserve(body.Id) switch
+        {
+            LaunchResult.Reserved => TypedResults.NoContent(),
+            LaunchResult.OtherGameRunning => TypedResults.Json(new Problem("already_running", "Sul PC è aperto un altro gioco."), statusCode: 409),
+            _ => TypedResults.Json(new Problem("unknown_game", "Il gioco non è più sul PC."), statusCode: 404),
+        });
         app.MapGet("/v1/artwork/{hash}", Results<PhysicalFileHttpResult, NotFound> (string hash) =>
             Catalog.FileOf(hash) is { } file && File.Exists(file)
                 ? TypedResults.PhysicalFile(file, file.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg")
@@ -126,5 +135,6 @@ public sealed class Host : IAsyncDisposable
     private sealed record PairReveal(string Id, byte[] Nonce);
     private sealed record PairCollect(string Id);
     private sealed record PairToken(string Token);
+    private sealed record LaunchRequest(string Id);
     private sealed record SyncRequest(string? Revision);
 }

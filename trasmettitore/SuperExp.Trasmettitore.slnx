@@ -4,4 +4,5 @@
   <Project Path="SuperExp.Prova/SuperExp.Prova.csproj" />
   <Project Path="SuperExp.Servizio.Tests/SuperExp.Servizio.Tests.csproj" />
   <Project Path="SuperExp.Servizio/SuperExp.Servizio.csproj" />
+  <Project Path="SuperExp.Simulatore/SuperExp.Simulatore.csproj" />
 </Solution>

@@ -110,6 +110,19 @@ public sealed class ApiTests : IAsyncLifetime
         Assert.Equal(1, (await Sync(revision)).GetProperty("games").GetArrayLength());
     }
 
+    [Fact]
+    public async Task Avvia_solo_un_gioco_del_catalogo()
+    {
+        SignIn();
+        Library();
+        Assert.Equal(HttpStatusCode.NotFound, (await _web.PostAsJsonAsync("/v1/launch", new { id = "steam:1" })).StatusCode);
+        Assert.Null(_host.Launches.Take());
+        (await _web.PostAsJsonAsync("/v1/launch", new { id = "steam:620" })).EnsureSuccessStatusCode();
+        Assert.Equal("steam:620", _host.Launches.Take());
+        _host.Launches.Running = "steam:620";
+        Assert.Equal("steam:620", (await _web.GetFromJsonAsync<JsonElement>("/v1/status")).GetProperty("running").GetString());
+    }
+
     [Theory]
     [InlineData("0000000000000000000000000000000000000000000000000000000000000000")]
     [InlineData("..%2f..%2fdispositivi.json")]

@@ -54,7 +54,9 @@ Lo schermo virtuale nasce quando parte lo streaming **[V]**, quindi il gioco si 
 
 ## 5. Protocollo
 
-HTTPS e WebSocket sulla rete locale, porta configurabile, certificato del trasmettitore fissato al momento dell'abbinamento. Versione nel percorso (`/v1`). Scoperta con mDNS, IP manuale come riserva.
+HTTPS sulla rete locale, porta 47811, certificato del trasmettitore fissato al momento dell'abbinamento. Versione nel percorso (`/v1`). Si accettano solo indirizzi di rete privata.
+
+**Scoperta:** il ricevitore manda in broadcast UDP `superexp?1` alla porta 47810 e il PC risponde `{app, port, name}`. Rispetto a mDNS **[D]**: niente librerie e niente conflitti con i servizi già attivi sulle due macchine. La risposta non prova l'identità del PC: quella la dà il certificato. Riserva da aggiungere: indirizzo scritto a mano.
 
 **Abbinamento:** ricevitore e PC mostrano lo stesso codice di 6 cifre; l'utente controlla che sia uguale e conferma sul PC. Non c'è nulla da scrivere, quindi basta il controller. È il confronto numerico già usato dal Bluetooth:
 
@@ -73,17 +75,18 @@ La connessione è cifrata, con certificato fissato e token, quindi non servono a
 | POST | `/v1/pair/start` | `{name, commitment}`, senza token | `{id, nonce}` | 5 s |
 | POST | `/v1/pair/reveal` | `{id, nonce}`, senza token | nessuna | 5 s |
 | POST | `/v1/pair/collect` | `{id}`, senza token | `{token}`, oppure 202 finché manca la conferma | 5 s |
-| POST | `/v1/handshake` | `{deviceId, appVersion}` | `{state, inUse, protocol}` | 3 s |
-| POST | `/v1/library/sync` | `{revision}` | `{revision, games[]}`; `games` è vuoto se nulla è cambiato | 30 s |
+| GET | `/v1/status` | nessuna | `{running}`: gioco aperto sul PC, se c'è | 10 s |
+| POST | `/v1/library/sync` | `{revision}` | `{revision, games[]}`; `games` è `null` se nulla è cambiato | 10 s |
 | GET | `/v1/artwork/{hash}` | nessuna | immagine | 10 s |
-| POST | `/v1/games/{id}/launch` | `{display:{w,h,fps,hdr}, confirmInUse}` | `{sessionId, streamApp}` | 5 s |
-| POST | `/v1/games/current/stop` | `{sessionId, force:false}` | `{state}` | 15 s |
-| POST | `/v1/stream/disconnect` | `{sessionId}` | `{state}` | 5 s |
-| POST | `/v1/power/{suspend,hibernate,shutdown}` | `{confirmGameOpen}` | `{accepted}` | 5 s |
+| POST | `/v1/launch` | `{id}` | nessuna: il gioco è prenotato per 60 s | 10 s |
+
+**Avvio.** Apollo ha una sola voce, "SuperExp", che lancia il ponte. Il ricevitore prenota il gioco e apre lo streaming; Apollo avvia il ponte, il ponte ritira la prenotazione dall'agente e apre il gioco. Così le voci di Apollo non vanno riscritte a ogni gioco e dalla rete non arriva mai un comando.
+
+Da aggiungere: chiusura del gioco e comandi di energia.
 
 La libreria viaggia sempre intera: anche con centinaia di giochi sono poche centinaia di KB, e un gioco rimosso sparisce da sé. La revisione è l'impronta del contenuto. Le immagini si chiedono una volta sola, perché il nome è l'impronta del file.
 
-**Eventi:** `host.ready`, `library.sync.started`, `library.sync.completed`, `game.launching`, `game.needsAttention`, `game.ready`, `game.exited {reason: normal|crash}`, `host.error`, `host.shuttingDown`, `update.available`. Heartbeat ogni 5 s; tre mancati significano scollegato.
+**Eventi** (non ancora presenti, per ora il ricevitore chiede `/v1/status`): `host.ready`, `library.sync.started`, `library.sync.completed`, `game.launching`, `game.needsAttention`, `game.ready`, `game.exited {reason: normal|crash}`, `host.error`, `host.shuttingDown`, `update.available`. Heartbeat ogni 5 s; tre mancati significano scollegato.
 
 **Errori:** `{code, message, retryable}` con codici `unauthorized`, `unknown_game`, `already_running`, `pc_in_use`, `launcher_attention`, `launch_timeout`, `stream_unavailable`, `protocol_mismatch`.
 
@@ -141,19 +144,21 @@ Blocco: 15 secondi dall'inizio della sessione, regolabili da 10 a 120. Vale solo
 
 Ascolto solo sulla rete privata, regola firewall limitata alla sottorete. Nessun percorso o comando accettato dalla rete, solo ID presenti nel catalogo. Token conservati con DPAPI su Windows, Keystore su Android, Secret Service su Ubuntu. Log senza token, codici o password. Un interruttore spegne in un colpo il controllo remoto.
 
+Il ricevitore conserva il token in un file leggibile solo dal suo utente. Il portachiavi di sistema **[D]** non va bene su una console che entra da sola: chiederebbe la password a ogni avvio. Il token vale solo per questo PC, solo in rete locale, e si revoca dal trasmettitore.
+
 ## 12. Errori e recupero
 
 Moonlight è un processo figlio sorvegliato: se si chiude, il ricevitore torna davanti in ogni caso. Al riavvio entrambe le app ricostruiscono lo stato da ciò che trovano (gioco in esecuzione, sessione aperta), non da ciò che ricordano. Ogni messaggio dice cosa è successo e cosa fare.
 
 ## 13. Aggiornamenti
 
-1. Un tag `vX.Y.Z` fa partire GitHub Actions, che compila installer Windows, pacchetto `.deb` e APK, li firma e li mette in una Release pubblica con `SHA256SUMS`.
+1. Un tag `vX.Y.Z` fa partire GitHub Actions, che compila installer Windows, pacchetto Linux e APK, li firma e li mette in una Release pubblica con `SHA256SUMS`.
 2. Ogni app controlla le Release all'avvio e una volta al giorno, senza chiavi di accesso, e avvisa con un numero di versione e le novità.
 3. Prima di installare verifica la firma del pacchetto con la chiave pubblica contenuta nell'app. La chiave privata sta solo nei segreti di GitHub Actions.
 4. Trasmettitore e ricevitori propongono di aggiornarsi insieme. Mai con un gioco aperto.
 5. Si conserva la versione precedente per tornare indietro.
 
-Android chiede sempre conferma per installare fuori dal Play Store. Su Ubuntu serve un piccolo servizio con privilegi che accetta solo pacchetti firmati. Senza certificato a pagamento, Windows può mostrare l'avviso SmartScreen alla prima installazione.
+Android chiede sempre conferma per installare fuori dal Play Store. Su Linux il ricevitore si installa nella cartella dell'utente **[D]**: non chiede password né all'installazione né agli aggiornamenti, e la versione precedente resta accanto. Senza certificato a pagamento, Windows può mostrare l'avviso SmartScreen alla prima installazione.
 
 Le due app dichiarano la versione del protocollo: con versioni diverse ma compatibili funzionano, altrimenti propongono l'aggiornamento.
 
@@ -236,7 +241,7 @@ Il trasmettitore ha una pagina "Aggiungi un dispositivo" con tre schede.
 - **Android:** un codice QR porta all'APK dell'ultima Release. Il telefono chiede una volta il permesso di installare da fuori Play Store.
 - **Windows** e **Linux:** un comando da copiare, con i passaggi numerati. Gli script sono in `installa/`: scaricano l'ultima Release, ne controllano l'impronta con `SHA256SUMS` e installano Moonlight se manca.
 
-Dopo l'installazione la stessa pagina mostra il codice per l'abbinamento. L'impronta protegge da download rovinati; chi controlla il repository controlla anche gli script, quindi l'accesso a GitHub va protetto con la verifica in due passaggi.
+Dopo l'installazione la stessa pagina mostra il codice per l'abbinamento, da confrontare con quello sulla TV. L'impronta protegge da download rovinati; chi controlla il repository controlla anche gli script, quindi l'accesso a GitHub va protetto con la verifica in due passaggi.
 
 **iPhone e iPad** non sono previsti nella prima versione: Apple non permette di installare da un QR senza App Store o TestFlight, che richiedono un account sviluppatore a pagamento.
 

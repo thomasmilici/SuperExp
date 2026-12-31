@@ -1,0 +1,3 @@
+tags:
+  pc:
+    skip: "serve il PC finto: flutter test --run-skipped -t pc"
