@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using SuperExp.Core.Sessions;
-using SuperExp.Core.Steam;
 
 namespace SuperExp.Prova;
 
@@ -14,7 +13,7 @@ internal sealed class Cover : Form
     // Un cambio di finestra brevissimo non deve far lampeggiare la copertura.
     private static readonly TimeSpan HideDesktopAfter = TimeSpan.FromSeconds(1);
 
-    private readonly SteamGame _game;
+    private readonly BridgeTarget _game;
     private readonly DateTimeOffset _startedAt = DateTimeOffset.UtcNow;
     private readonly GameSession _session;
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 250 };
@@ -23,7 +22,7 @@ internal sealed class Cover : Form
 
     public int ExitCode { get; private set; }
 
-    public Cover(SteamGame game)
+    public Cover(BridgeTarget game)
     {
         _game = game;
         _session = new GameSession(_startedAt);
@@ -55,14 +54,14 @@ internal sealed class Cover : Form
         base.OnLoad(e);
         try
         {
-            if ((await Task.Run(() => GameProbe.Sample(_game.InstallPath))).GameRunning)
+            if ((await Task.Run(() => GameProbe.Sample(_game.Owns))).GameRunning)
             {
                 Log.Write($"{_game.Title} è già aperto: mi aggancio.");
             }
             else
             {
                 Log.Write($"Avvio {_game.Title}.");
-                Process.Start(new ProcessStartInfo($"steam://rungameid/{_game.AppId}") { UseShellExecute = true })?.Dispose();
+                Process.Start(_game.Launch())?.Dispose();
             }
             _timer.Start();
         }
@@ -78,7 +77,7 @@ internal sealed class Cover : Form
         _sampling = true;
         try
         {
-            Apply(await Task.Run(() => GameProbe.Sample(_game.InstallPath)));
+            Apply(await Task.Run(() => GameProbe.Sample(_game.Owns)));
         }
         catch (Exception error)
         {
@@ -109,7 +108,7 @@ internal sealed class Cover : Form
         }
 
         if (sample.GameInFront) _lastInFront = sample.At;
-        // Se serve attenzione la finestra di Steam deve potersi vedere.
+        // Se serve attenzione la finestra del launcher deve potersi vedere.
         var show = !_dismissed && state != SessionState.NeedsAttention && sample.At - _lastInFront >= HideDesktopAfter;
         if (sample.GameInFront) show = false;
         if (show == Visible) return;

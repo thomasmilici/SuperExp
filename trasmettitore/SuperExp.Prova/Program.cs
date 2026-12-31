@@ -22,7 +22,7 @@ internal static partial class Program
                 ["giochi"] => ListGames(),
                 ["schede"] => ShowCards(),
                 ["ponte", var id] => RunBridge(id),
-                _ => Fail("Uso: superexp-prova giochi | superexp-prova schede | superexp-prova ponte <numero del gioco Steam>"),
+                _ => Fail("Uso: superexp-prova giochi | superexp-prova schede | superexp-prova ponte <identificativo mostrato da giochi>"),
             };
         }
         catch (Exception e)
@@ -33,8 +33,8 @@ internal static partial class Program
 
     private static int ListGames()
     {
-        foreach (var game in Library())
-            Log.Write($"{game.AppId,8}  {game.Title}");
+        foreach (var game in Library()) Log.Write($"{game.Id}  {game.Title}");
+        foreach (var game in XboxLibrary.Scan()) Log.Write($"{game.Id}  {game.Title}");
         return 0;
     }
 
@@ -56,8 +56,11 @@ internal static partial class Program
 
     private static int RunBridge(string id)
     {
-        var game = uint.TryParse(id, out var appId) ? Library().FirstOrDefault(g => g.AppId == appId) : null;
-        if (game is null) return Fail($"Il gioco {id} non è tra quelli installati con Steam.");
+        // Solo giochi trovati adesso su questo PC: l'identificativo non diventa mai un comando.
+        var game = id.StartsWith("xbox:", StringComparison.Ordinal)
+            ? XboxLibrary.Scan().Where(g => g.Id == id).Select(BridgeTarget.From).FirstOrDefault()
+            : Library().Where(g => g.Id == id).Select(BridgeTarget.From).FirstOrDefault();
+        if (game is null) return Fail($"Il gioco {id} non è tra quelli installati.");
         using var cover = new Cover(game);
         Application.Run(cover);
         return cover.ExitCode;

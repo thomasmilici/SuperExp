@@ -92,7 +92,7 @@ Fonti da confermare una per una **[P]**.
 | --- | --- | --- | --- |
 | Steam (prima versione) | `libraryfolders.vdf`, `appmanifest_*.acf` | `steam://rungameid/ID` | Aggiornamenti in attesa, finestre di scelta |
 | Epic | manifest `.item` in ProgramData | URI `com.epicgames.launcher://` | Launcher non collegato |
-| Xbox | pacchetti installati e `MicrosoftGame.config` | attivazione del pacchetto | Cartelle protette, processo reale difficile da seguire |
+| Xbox | pacchetti dell'utente che contengono `MicrosoftGame.config` | `shell:AppsFolder\famiglia!app` | La cartella cambia a ogni aggiornamento: i processi si riconoscono dalla famiglia del pacchetto |
 | GOG | registro di Windows | Galaxy o eseguibile | Dati di gioco parziali |
 | Manuali | elenco scritto sul PC | eseguibile scelto sul PC | Nessuno dal ricevitore |
 
