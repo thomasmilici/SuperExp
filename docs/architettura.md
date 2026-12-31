@@ -158,7 +158,7 @@ Moonlight è un processo figlio sorvegliato: se si chiude, il ricevitore torna d
 
 ## 13. Aggiornamenti
 
-1. Un tag `vX.Y.Z` fa partire GitHub Actions, che compila installer Windows, pacchetto Linux e APK, li firma e li mette in una Release pubblica con `SHA256SUMS`.
+1. Dalla pagina Actions, "Rilascio", si scrive il numero di versione: GitHub compila installer Windows, pacchetto Linux e APK, li firma e li mette in una Release pubblica con `SHA256SUMS`.
 2. Ogni app controlla le Release all'avvio e una volta al giorno, senza chiavi di accesso, e avvisa con un numero di versione e le novità.
 3. Prima di installare verifica la firma del pacchetto con la chiave pubblica contenuta nell'app. La chiave privata sta solo nei segreti di GitHub Actions.
 4. Trasmettitore e ricevitori propongono di aggiornarsi insieme. Mai con un gioco aperto.
