@@ -235,10 +235,11 @@ Dopo l'installazione la stessa pagina mostra il codice per l'abbinamento. L'impr
 
 | Dato | Fonte per Steam | Stato |
 | --- | --- | --- |
-| Locandina e sfondo | Immagini già sul PC, in `appcache/librarycache` | Tre disposizioni gestite; il formato non è documentato **[P]** |
+| Locandina, sfondo e logo | Immagini già sul PC, in `appcache/librarycache` | Nomi e cartelle cambiano tra le versioni di Steam: gestite quelle viste su un PC reale **[V]**; il formato non è documentato |
 | Sviluppatore, editore, generi, uscita, descrizione, Metacritic | `store.steampowered.com/api/appdetails`, senza chiave | Risponde **[V]**; non è documentato e può cambiare |
 
 - Le richieste a Steam partono solo dal trasmettitore e contengono solo il numero del gioco. Le risposte vanno conservate sul PC, per non ripeterle a ogni avvio.
+- La locandina può essere di soli 300x450 punti: va bene nella griglia. Il gioco in primo piano usa sfondo e logo.
 - Se Metacritic manca, la riga non compare. Capita anche con giochi molto noti.
 - Epic, Xbox e altri: serve una seconda fonte, per esempio IGDB o RAWG, che chiede una chiave personale. La chiave la inserisce chi installa il trasmettitore e non entra mai nel repository. Fuori dalla prima versione.
 - Da prevedere: correzione a mano di titolo e locandina, per gli abbinamenti sbagliati.

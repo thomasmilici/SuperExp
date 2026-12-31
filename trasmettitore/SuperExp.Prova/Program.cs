@@ -46,7 +46,7 @@ internal static partial class Program
         foreach (var game in SteamLibrary.Scan(root))
         {
             var art = SteamArtwork.Find(root, game.AppId);
-            Log.Write($"{game.Title}: locandina {(art.Cover is null ? "assente" : "trovata")}, sfondo {(art.Hero is null ? "assente" : "trovato")}");
+            Log.Write($"{game.Title}: locandina {(art.Cover is null ? "assente" : "trovata")}, sfondo {(art.Hero is null ? "assente" : "trovato")}, logo {(art.Logo is null ? "assente" : "trovato")}");
             Log.Write(store.GetAsync(game.AppId).GetAwaiter().GetResult() is { } info
                 ? $"    {string.Join(", ", info.Developers)} | {info.ReleaseDate} | {string.Join(", ", info.Genres)} | Metacritic {info.Metacritic?.ToString() ?? "assente"}"
                 : "    scheda non disponibile");
