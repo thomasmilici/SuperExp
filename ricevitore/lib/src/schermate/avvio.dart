@@ -26,7 +26,7 @@ class LaunchScreen extends StatelessWidget {
     final partenza = Luce.ultima;
     return GameRoom(
       game: game,
-      glowOnly: true,
+      show: Proiezione.alone,
       child: Stack(children: [
         TweenAnimationBuilder(
           tween: Tween<double>(begin: 0, end: 1),

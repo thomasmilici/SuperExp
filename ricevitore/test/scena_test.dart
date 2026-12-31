@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,4 +27,30 @@ void main() {
   });
 
   test('una locandina in bianco e nero lascia la luce di SuperExp', () => expect(from([for (var i = 0; i < 20; i++) [i * 12, i * 12, i * 12]]).luce, Tinte.neutre.luce));
+
+  testWidgets('la scheda proietta la copertina, la Home lo sfondo; se una manca si usa l\'altra', (tester) async {
+    await tester.runAsync(() async {
+      final cartella = await Directory.systemTemp.createTemp('scena');
+      addTearDown(() => cartella.delete(recursive: true));
+      Future<File> image(String name, Color color, int w, int h) async {
+        final recorder = ui.PictureRecorder();
+        Canvas(recorder).drawColor(color, BlendMode.src);
+        final png = await (await recorder.endRecording().toImage(w, h)).toByteData(format: ui.ImageByteFormat.png);
+        return File('${cartella.path}/$name.png').writeAsBytes(png!.buffer.asUint8List());
+      }
+
+      final cover = await image('copertina', const Color(0xFFFF0000), 300, 450), hero = await image('sfondo', const Color(0xFF0000FF), 1920, 620);
+      // Un punto a destra, dove l'immagine si vede piena.
+      Future<bool> showsCover(File? copertina, File? sfondo, Proiezione proiezione) async {
+        final data = (await (await Scena.di(copertina, sfondo, proiezione)).immagine!.toByteData())!;
+        final at = (300 * 1920 + 1700) * 4;
+        return data.getUint8(at) > data.getUint8(at + 2);
+      }
+
+      expect(await showsCover(cover, hero, Proiezione.copertina), isTrue);
+      expect(await showsCover(cover, hero, Proiezione.sfondo), isFalse);
+      expect(await showsCover(null, hero, Proiezione.copertina), isFalse);
+      expect(await showsCover(cover, null, Proiezione.sfondo), isTrue);
+    });
+  });
 }
