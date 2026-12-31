@@ -80,7 +80,9 @@ Ogni comando porta `requestId` (UUID) e `sentAt`. Lo stesso `requestId` restitui
 
 `id`, `launcher`, `launcherGameId`, `title`, `sortTitle`, `installed`, `artwork[] {kind, hash}`, `lastPlayedAt`, `playtimeMinutes`, `addedAt`, `updatedAt`, `revision`.
 
-`installPath` e `launchTarget` restano sul PC e non escono mai. `favorite` e `hidden` appartengono al ricevitore. L'`id` deriva da launcher più identificativo del launcher, quindi resta uguale dopo una reinstallazione.
+`info` (facoltativo): `description`, `developers[]`, `publishers[]`, `genres[]`, `releaseDate`, `metacritic`. Un dato assente resta assente.
+
+`installPath` e `launchTarget` restano sul PC e non escono mai. `favorite`, `hidden` e la posizione in "Gioca dopo" appartengono al ricevitore. L'`id` deriva da launcher più identificativo del launcher, quindi resta uguale dopo una reinstallazione.
 
 ## 7. Launcher
 
@@ -222,3 +224,21 @@ Il trasmettitore ha una pagina "Aggiungi un dispositivo" con tre schede.
 Dopo l'installazione la stessa pagina mostra il codice per l'abbinamento. L'impronta protegge da download rovinati; chi controlla il repository controlla anche gli script, quindi l'accesso a GitHub va protetto con la verifica in due passaggi.
 
 **iPhone e iPad** non sono previsti nella prima versione: Apple non permette di installare da un QR senza App Store o TestFlight, che richiedono un account sviluppatore a pagamento.
+
+## 21. Home, locandine e schede dei giochi
+
+**Home.** In grande l'ultimo gioco giocato (`lastPlayedAt` più recente), già selezionato: premendo A parte. Il pulsante dice "Gioca"; se il gioco è ancora aperto sul PC dice "Riprendi". Sotto ci sono tre schede, che si cambiano con L1 e R1: "Gioca dopo", "Tutti", "Preferiti". Se "Gioca dopo" è vuota, si parte da "Tutti".
+
+**Gioca dopo.** È una fila ordinata. Y aggiunge o toglie il gioco selezionato, da Opzioni si cambia posizione. Nella prima versione ogni ricevitore tiene la propria fila. Un gioco disinstallato dal PC sparisce dalla fila.
+
+**Sincronizzazione.** Prima arrivano i titoli, subito utilizzabili, poi le locandine una alla volta. Finché la locandina manca si vede un riquadro con il titolo. Il ricevitore conserva tutto e lo mostra anche a PC spento.
+
+| Dato | Fonte per Steam | Stato |
+| --- | --- | --- |
+| Locandina e sfondo | Immagini già sul PC, in `appcache/librarycache` | Tre disposizioni gestite; il formato non è documentato **[P]** |
+| Sviluppatore, editore, generi, uscita, descrizione, Metacritic | `store.steampowered.com/api/appdetails`, senza chiave | Risponde **[V]**; non è documentato e può cambiare |
+
+- Le richieste a Steam partono solo dal trasmettitore e contengono solo il numero del gioco. Le risposte vanno conservate sul PC, per non ripeterle a ogni avvio.
+- Se Metacritic manca, la riga non compare. Capita anche con giochi molto noti.
+- Epic, Xbox e altri: serve una seconda fonte, per esempio IGDB o RAWG, che chiede una chiave personale. La chiave la inserisce chi installa il trasmettitore e non entra mai nel repository. Fuori dalla prima versione.
+- Da prevedere: correzione a mano di titolo e locandina, per gli abbinamenti sbagliati.

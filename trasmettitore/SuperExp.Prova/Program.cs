@@ -20,8 +20,9 @@ internal static partial class Program
             return args switch
             {
                 ["giochi"] => ListGames(),
+                ["schede"] => ShowCards(),
                 ["ponte", var id] => RunBridge(id),
-                _ => Fail("Uso: superexp-prova giochi | superexp-prova ponte <numero del gioco Steam>"),
+                _ => Fail("Uso: superexp-prova giochi | superexp-prova schede | superexp-prova ponte <numero del gioco Steam>"),
             };
         }
         catch (Exception e)
@@ -37,6 +38,22 @@ internal static partial class Program
         return 0;
     }
 
+    private static int ShowCards()
+    {
+        var root = SteamRoot();
+        using var web = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        var store = new SteamStore(web);
+        foreach (var game in SteamLibrary.Scan(root))
+        {
+            var art = SteamArtwork.Find(root, game.AppId);
+            Log.Write($"{game.Title}: locandina {(art.Cover is null ? "assente" : "trovata")}, sfondo {(art.Hero is null ? "assente" : "trovato")}");
+            Log.Write(store.GetAsync(game.AppId).GetAwaiter().GetResult() is { } info
+                ? $"    {string.Join(", ", info.Developers)} | {info.ReleaseDate} | {string.Join(", ", info.Genres)} | Metacritic {info.Metacritic?.ToString() ?? "assente"}"
+                : "    scheda non disponibile");
+        }
+        return 0;
+    }
+
     private static int RunBridge(string id)
     {
         var game = uint.TryParse(id, out var appId) ? Library().FirstOrDefault(g => g.AppId == appId) : null;
@@ -46,11 +63,13 @@ internal static partial class Program
         return cover.ExitCode;
     }
 
-    private static IReadOnlyList<SteamGame> Library()
+    private static IReadOnlyList<SteamGame> Library() => SteamLibrary.Scan(SteamRoot());
+
+    private static string SteamRoot()
     {
         var root = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string
             ?? throw new InvalidOperationException("Steam non risulta installato per questo utente.");
-        return SteamLibrary.Scan(Path.GetFullPath(root));
+        return Path.GetFullPath(root);
     }
 
     private static int Fail(string message)
