@@ -9,14 +9,14 @@ import 'tema.dart';
 
 /// Fondo di una schermata, con l'immagine e i colori del gioco. Chi sta dentro legge i colori con [Stanza.of].
 class Stanza extends StatefulWidget {
-  const Stanza({super.key, required this.child, this.copertina, this.sfondo, this.spenta = false, this.soloAlone = false, this.velo = 0});
+  const Stanza({super.key, required this.child, this.copertina, this.sfondo, this.spenta = false, this.proiezione = Proiezione.sfondo, this.velo = 0});
 
   final Widget child;
   final File? copertina, sfondo;
 
   /// Il PC non risponde: la stanza perde i colori.
   final bool spenta;
-  final bool soloAlone;
+  final Proiezione proiezione;
 
   /// Quanto coprire l'immagine con il colore di fondo, per le schermate piene di locandine.
   final double velo;
@@ -65,7 +65,7 @@ class _StanzaState extends State<Stanza> with TickerProviderStateMixin {
 
   Future<void> _carica() async {
     final copertina = widget.copertina, sfondo = widget.sfondo;
-    final scena = await Scena.di(copertina, sfondo, soloAlone: widget.soloAlone);
+    final scena = await Scena.di(copertina, sfondo, widget.proiezione);
     if (!mounted || copertina?.path != widget.copertina?.path || sfondo?.path != widget.sfondo?.path || identical(scena, _ora)) return;
     setState(() {
       _prima = _ora;

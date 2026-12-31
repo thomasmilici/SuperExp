@@ -7,6 +7,18 @@ import 'package:flutter/widgets.dart';
 
 import 'tema.dart';
 
+/// Che cosa si proietta nella stanza. Se manca un'immagine si usa l'altra.
+enum Proiezione {
+  /// Lo sfondo largo, in alto.
+  sfondo,
+
+  /// La copertina, alta quanto lo schermo, sul lato destro.
+  copertina,
+
+  /// Soltanto la luce dell'immagine, per le schermate che la mostrano già altrove.
+  alone,
+}
+
 /// Colori e immagine di fondo di un gioco, pronti da disegnare.
 ///
 /// Sfocatura, dissolvenze e ombre si calcolano una volta sola: a ogni fotogramma la grafica integrata
@@ -21,29 +33,31 @@ class Scena {
   static const _massimo = 8;
   static final _pronte = <String, Future<Scena>>{};
 
-  /// Con [soloAlone] resta soltanto la luce dell'immagine, per le schermate che la mostrano già altrove.
-  static Future<Scena> di(File? copertina, File? sfondo, {bool soloAlone = false}) {
+  static Future<Scena> di(File? copertina, File? sfondo, [Proiezione proiezione = Proiezione.sfondo]) {
     if (copertina == null && sfondo == null) return Future.value(vuota);
-    final chiave = '${copertina?.path}|${sfondo?.path}|$soloAlone';
-    final scena = _pronte.remove(chiave) ?? _prepara(copertina, sfondo, soloAlone);
+    final chiave = '${copertina?.path}|${sfondo?.path}|${proiezione.name}';
+    final scena = _pronte.remove(chiave) ?? _prepara(copertina, sfondo, proiezione);
     _pronte[chiave] = scena;
     if (_pronte.length > _massimo) _pronte.remove(_pronte.keys.first);
     return scena;
   }
 
-  static Future<Scena> _prepara(File? copertina, File? sfondo, bool soloAlone) async {
+  static Future<Scena> _prepara(File? copertina, File? sfondo, Proiezione proiezione) async {
     try {
       final tinte = tinteDa(await _miniatura(copertina ?? sfondo!, 24, 36));
       final alone = await _daPixel(_sfoca(await _miniatura(sfondo ?? copertina!, 128, 72), 128, 72, 9), 128, 72);
-      final grande = sfondo == null || soloAlone ? null : await _apri(sfondo);
-      return Scena(tinte, await _componi(tinte, alone, grande));
+      if (proiezione == Proiezione.alone) return Scena(tinte, await _componi(tinte, alone));
+      final alta = copertina != null && (proiezione == Proiezione.copertina || sfondo == null);
+      final grande = await _apri(alta ? copertina : sfondo!);
+      return Scena(tinte, await _componi(tinte, alone, grande: grande, alta: alta, intera: alta && proiezione == Proiezione.copertina));
     } on Exception {
       // Immagine rovinata: la stanza resta neutra.
       return vuota;
     }
   }
 
-  static Future<ui.Image> _componi(Tinte tinte, ui.Image alone, ui.Image? grande) {
+  /// [alta]: [grande] è una copertina. [intera]: si vede fino in basso, perché lì davanti non c'è altro.
+  static Future<ui.Image> _componi(Tinte tinte, ui.Image alone, {ui.Image? grande, bool alta = false, bool intera = false}) {
     const tutto = Rect.fromLTWH(0, 0, 1920, 1080);
     final fondo = tinte.fondo;
     final registra = ui.PictureRecorder();
@@ -52,23 +66,29 @@ class Scena {
       ..drawImageRect(alone, Offset.zero & Size(alone.width + .0, alone.height + .0), tutto,
           Paint()..filterQuality = FilterQuality.medium..color = const Color(0x80FFFFFF));
     if (grande != null) {
-      const zona = Rect.fromLTWH(0, 0, 1920, 620);
+      final zona = alta ? const Rect.fromLTWH(1200, 0, 720, 1080) : const Rect.fromLTWH(0, 0, 1920, 620);
       final misura = Size(grande.width + .0, grande.height + .0);
       final taglio = applyBoxFit(BoxFit.cover, misura, zona.size).source;
+      const pieno = Color(0xFF000000), nulla = Color(0x00000000);
+      final dissolvenza = alta
+          ? const LinearGradient(colors: [nulla, Color(0x99000000), pieno], stops: [0, .16, .36])
+          : const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [pieno, pieno, nulla], stops: [0, .58, 1]);
       canvas
         ..saveLayer(zona, Paint())
-        ..drawImageRect(grande, Alignment.topCenter.inscribe(taglio, Offset.zero & misura), zona, Paint()..filterQuality = FilterQuality.medium)
+        // Le copertine sono spesso piccole: ingrandite, con la qualità alta non si vedono i quadretti.
+        ..drawImageRect(grande, Alignment.topCenter.inscribe(taglio, Offset.zero & misura), zona, Paint()..filterQuality = alta ? FilterQuality.high : FilterQuality.medium)
         ..drawRect(zona, Paint()
           ..blendMode = BlendMode.dstIn
-          ..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
-              colors: [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)], stops: [0, .58, 1]).createShader(zona))
+          ..shader = dissolvenza.createShader(zona))
         ..restore();
     }
     Color ombra(double a) => fondo.withValues(alpha: a);
-    canvas
-      ..drawRect(tutto, Paint()..shader = LinearGradient(colors: [ombra(.88), ombra(.55), ombra(0)], stops: const [0, .34, .58]).createShader(tutto))
-      ..drawRect(tutto, Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
-          colors: [ombra(0), ombra(.78), fondo], stops: const [.46, .66, 1]).createShader(tutto));
+    void vela(List<Color> colori, List<double> dove) => canvas.drawRect(tutto,
+        Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: colori, stops: dove).createShader(tutto));
+    canvas.drawRect(tutto, Paint()..shader = LinearGradient(colors: [ombra(.88), ombra(.55), ombra(0)], stops: const [0, .34, .58]).createShader(tutto));
+    // La copertina arriva dietro alla barra in alto e può essere chiara.
+    if (alta) vela([ombra(.8), ombra(.5), ombra(0)], const [0, .08, .2]);
+    vela([ombra(0), ombra(intera ? .86 : .78), fondo], intera ? const [.74, .93, 1] : const [.46, .66, 1]);
     final disegno = registra.endRecording();
     return disegno.toImage(1920, 1080).whenComplete(disegno.dispose);
   }

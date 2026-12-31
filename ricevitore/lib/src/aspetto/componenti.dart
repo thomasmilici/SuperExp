@@ -10,6 +10,7 @@ import 'tema.dart';
 import 'titolo.dart';
 
 export 'luce.dart';
+export 'scena.dart' show Proiezione;
 export 'stanza.dart';
 export 'titolo.dart';
 

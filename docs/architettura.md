@@ -289,6 +289,7 @@ Il punto acceso del marchio è l'unico segno grafico, e significa sempre la stes
 
 - **La voce scelta è piena di luce**, con testo scuro. Si riconosce da lontano e senza distinguere i colori.
 - **Ogni gioco colora la stanza.** Fondo, piano e luce si ricavano dalla locandina: la tinta più presente tra gli scuri e la più viva tra i chiari. Luminosità e saturazione sono fissate in OKLCH, così il testo si legge con qualsiasi gioco; i test provano i casi estremi. Con il PC spento la stanza perde i colori.
+- **La scheda proietta la copertina del gioco**, alta quanto lo schermo, sul lato destro; Home e libreria usano lo sfondo largo. Se una delle due immagini manca si usa l'altra. Le informazioni stanno a sinistra e non coprono la copertina.
 - **I titoli si allargano fino a riempire lo spazio.** Carattere Anybody (licenza OFL, nel repository), con asse di larghezza variabile. Per questo in Home non si usa il logo del gioco: ha forme e margini diversi per ogni titolo, spesso manca, e la schermata cambierebbe equilibrio a ogni gioco. Il titolo sostituisce anche le locandine mancanti.
 - **Il menu è un pannello**: la schermata da cui si arriva resta visibile, scurita.
 

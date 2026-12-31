@@ -57,11 +57,11 @@ void play(BuildContext context, Game game) {
 
 /// Fondo con l'immagine e i colori di un gioco. Con il PC spento perde i colori.
 class GameRoom extends StatelessWidget {
-  const GameRoom({super.key, required this.game, required this.child, this.veil = 0, this.glowOnly = false});
+  const GameRoom({super.key, required this.game, required this.child, this.veil = 0, this.show = Proiezione.sfondo});
   final Game? game;
   final Widget child;
   final double veil;
-  final bool glowOnly;
+  final Proiezione show;
 
   @override
   Widget build(BuildContext context) {
@@ -71,7 +71,7 @@ class GameRoom extends StatelessWidget {
       sfondo: state.image(game?.hero),
       spenta: state.link == Link.offline,
       velo: veil,
-      soloAlone: glowOnly,
+      proiezione: show,
       child: child,
     );
   }

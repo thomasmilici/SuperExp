@@ -46,6 +46,7 @@ class GameScreen extends StatelessWidget {
       hints: [('A', 'Scegli'), ('Y', later ? 'Togli da Gioca dopo' : 'Gioca dopo'), ('B', 'Indietro')],
       child: GameRoom(
         game: game,
+        show: Proiezione.copertina,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const StatusBar(),
           Expanded(
@@ -66,16 +67,25 @@ class GameScreen extends StatelessWidget {
                   Pulsante(favorite ? 'Togli dai preferiti' : 'Aggiungi ai preferiti', onPressed: () => state.toggleFavorite(game)),
                 ]),
                 const SizedBox(height: 60),
-                Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  if (info?.metacritic != null) ...[
-                    _Score(info!.metacritic!),
-                    const SizedBox(width: 22),
-                    const _Fact('Metacritic', 'su 100'),
-                    const SizedBox(width: 54),
-                  ],
-                  // Chi ha nomi lunghi lascia spazio agli altri.
-                  for (final (label, value) in facts) Flexible(child: Padding(padding: const EdgeInsets.only(right: 54), child: _Fact(label, value))),
-                ]),
+                // La colonna si ferma dove comincia la copertina.
+                SizedBox(
+                  width: 1080,
+                  child: Row(children: [
+                    if (info?.metacritic != null) ...[
+                      _Score(info!.metacritic!),
+                      const SizedBox(width: 22),
+                      const _Fact('Metacritic', 'su 100'),
+                      const SizedBox(width: 54),
+                    ],
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        _Facts(facts.take(2)),
+                        const SizedBox(height: 18),
+                        _Facts(facts.skip(2)),
+                      ]),
+                    ),
+                  ]),
+                ),
               ]),
             ),
           ),
@@ -92,6 +102,16 @@ class _Score extends StatelessWidget {
   @override
   // Altezza ridotta: le cifre non hanno discendenti e devono poggiare sulla riga dei dati.
   Widget build(BuildContext context) => Text('$value', style: Tema.titolo(128, larghezza: 88, peso: 700, colore: Stanza.of(context).luce).copyWith(height: .74));
+}
+
+class _Facts extends StatelessWidget {
+  const _Facts(this.facts);
+  final Iterable<(String, String)> facts;
+  @override
+  Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        // Chi ha nomi lunghi lascia spazio agli altri.
+        for (final (label, value) in facts) Flexible(child: Padding(padding: const EdgeInsets.only(right: 48), child: _Fact(label, value))),
+      ]);
 }
 
 class _Fact extends StatelessWidget {
