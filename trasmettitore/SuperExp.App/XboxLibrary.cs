@@ -2,7 +2,7 @@ using SuperExp.Core.Xbox;
 using Windows.ApplicationModel;
 using Windows.Management.Deployment;
 
-namespace SuperExp.Prova;
+namespace SuperExp.App;
 
 /// <summary>Giochi dell'app Xbox: i pacchetti dell'utente che contengono la configurazione da gioco.</summary>
 internal static class XboxLibrary

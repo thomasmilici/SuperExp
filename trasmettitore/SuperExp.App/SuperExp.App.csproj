@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <AssemblyName>SuperExp</AssemblyName>
+    <Product>SuperExp</Product>
+    <Version>0.1.0</Version>
+    <ApplicationIcon>superexp.ico</ApplicationIcon>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Un solo file, che funziona anche dove .NET non c'è. -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <DebugType>none</DebugType>
+    <SatelliteResourceLanguages>it</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\SuperExp.Core\SuperExp.Core.csproj" />
+    <ProjectReference Include="..\SuperExp.Servizio\SuperExp.Servizio.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="superexp.ico" LogicalName="superexp.ico" />
+    <EmbeddedResource Include="pagina\*" LogicalName="pagina/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\ricevitore\caratteri\*.ttf" LogicalName="pagina/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\assets\logo\superexp-marchio.svg" LogicalName="pagina/marchio.svg" />
+  </ItemGroup>
+</Project>

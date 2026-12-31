@@ -29,7 +29,7 @@
         }
 
         Write-Host 'Installo SuperExp...'
-        $esito = Start-Process $installer -Wait -PassThru
+        $esito = Start-Process $installer -ArgumentList '/SILENT', '/NORESTART' -Wait -PassThru
         if ($esito.ExitCode -ne 0) { throw "Installazione interrotta (codice $($esito.ExitCode))." }
 
         if (Test-Path "$env:ProgramFiles\Moonlight Game Streaming\Moonlight.exe") {

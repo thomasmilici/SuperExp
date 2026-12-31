@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self'">
+<meta name="viewport" content="width=device-width">
+<title>SuperExp</title>
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<nav aria-label="Pagine">
+  <p class="marchio"><img src="marchio.svg" alt="">SuperExp</p>
+  <button data-vai="pc">Questo PC</button>
+  <button data-vai="giochi">Giochi <span class="numero" id="quanti"></span></button>
+  <button data-vai="aggiungi">Aggiungi un dispositivo</button>
+  <p class="piede"><span id="nome-pc"></span><span class="numero" id="versione"></span></p>
+</nav>
+
+<main>
+  <section id="pc">
+    <h1 id="titolo-pc">Un momento</h1>
+    <p class="sotto" id="sotto-pc"></p>
+    <button class="primario" id="prepara" hidden>Prepara questo PC</button>
+
+    <ul class="controlli" id="controlli"></ul>
+
+    <h2>Dispositivi abbinati</h2>
+    <ul class="righe" id="dispositivi"></ul>
+    <p class="vuoto" id="nessun-dispositivo">Nessuno, per ora. <button class="testuale" data-vai="aggiungi">Aggiungi il primo</button></p>
+
+    <label class="interruttore"><input type="checkbox" id="avvio"> Avvia SuperExp insieme a Windows</label>
+  </section>
+
+  <section id="giochi" hidden>
+    <div class="testa"><h1>Giochi su questo PC</h1><button id="cerca">Cerca di nuovo</button></div>
+    <ul class="griglia" id="elenco"></ul>
+    <p class="vuoto" id="nessun-gioco">Non ho trovato giochi. Per ora riconosco quelli installati con Steam e con l’app Xbox.</p>
+  </section>
+
+  <section id="aggiungi" hidden>
+    <h1>Aggiungi un dispositivo</h1>
+    <div class="codice" id="richiesta" hidden role="alert">
+      <p><strong id="chi"></strong> vuole collegarsi. Sul suo schermo c’è questo codice?</p>
+      <p class="cifre" id="cifre"></p>
+      <div class="azioni"><button class="primario" id="conferma">Sì, è uguale</button><button id="rifiuta">No, rifiuta</button></div>
+    </div>
+    <div id="istruzioni">
+      <p class="sotto">Installa SuperExp sul dispositivo collegato alla TV, poi aprilo. Tieni aperta questa pagina: il codice comparirà qui.</p>
+      <div class="schede" role="tablist">
+        <button role="tab" data-scheda="linux">Linux</button>
+        <button role="tab" data-scheda="windows">Windows</button>
+        <button role="tab" data-scheda="android">Android</button>
+      </div>
+      <div class="scheda" id="linux">
+        <ol><li>Apri il Terminale sul mini PC.</li><li>Incolla questo comando e premi Invio.</li><li>Apri SuperExp dal menu delle applicazioni.</li></ol>
+        <div class="comando"><code>curl -fsSL https://raw.githubusercontent.com/thomasmilici/SuperExp/main/installa/linux.sh | bash</code><button data-copia>Copia</button></div>
+        <p class="nota">Provato su Ubuntu a 64 bit. Non serve la password. Per aprire SuperExp a ogni accensione aggiungi in fondo <code>-s -- --avvio-automatico</code></p>
+      </div>
+      <div class="scheda" id="windows" hidden>
+        <ol><li>Apri PowerShell sul mini PC.</li><li>Incolla questo comando e premi Invio.</li><li>Apri SuperExp dal menu Start.</li></ol>
+        <div class="comando"><code>irm https://raw.githubusercontent.com/thomasmilici/SuperExp/main/installa/windows.ps1 | iex</code><button data-copia>Copia</button></div>
+        <p class="nota">Per Windows 10 e 11 a 64 bit.</p>
+      </div>
+      <div class="scheda affiancata" id="android" hidden>
+        <img src="android.svg" alt="Codice QR con la pagina da cui scaricare l’app">
+        <div><p>Inquadra il codice con il telefono o il tablet, oppure apri lo stesso indirizzo dalla TV Android.</p>
+        <p class="nota">L’app per Android è in preparazione: finché non esce, la pagina mostra solo le versioni per Windows e Linux.</p></div>
+      </div>
+    </div>
+    <p class="fatto" id="fatto" hidden role="status"></p>
+  </section>
+</main>
+<script src="pagina.js"></script>
+</body>
+</html>

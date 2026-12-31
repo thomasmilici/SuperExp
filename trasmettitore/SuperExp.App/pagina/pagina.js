@@ -1,0 +1,118 @@
+'use strict';
+const pc = window.chrome.webview;
+const $ = id => document.getElementById(id);
+const chiedi = (comando, altro = {}) => pc.postMessage({ comando, ...altro });
+let stato = null, pagina = 'pc', noti = null;
+
+// Nomi di giochi e dispositivi arrivano da fuori: entrano solo come testo.
+function crea(tag, testo, classe) {
+  const e = document.createElement(tag);
+  if (testo) e.textContent = testo;
+  if (classe) e.className = classe;
+  return e;
+}
+
+function vai(nome) {
+  pagina = nome;
+  for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== nome;
+  for (const b of document.querySelectorAll('nav [data-vai]'))
+    b.dataset.vai === nome ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
+  $('fatto').hidden = true;
+  noti = stato && new Set(stato.dispositivi.map(d => d.id));
+  chiedi('pagina', { nome });
+}
+
+function scheda(nome) {
+  for (const b of document.querySelectorAll('[data-scheda]')) b.setAttribute('aria-selected', b.dataset.scheda === nome);
+  for (const s of document.querySelectorAll('.scheda')) s.hidden = s.id !== nome;
+}
+
+function controllo(nome, va, testo) {
+  const li = crea('li', '', va ? '' : 'no'), riga = crea('span');
+  riga.append(crea('i', va ? '✓' : '!'), testo);
+  li.append(crea('b', nome), riga);
+  return li;
+}
+
+function disegna() {
+  const s = stato, giochi = s.giochi.length;
+  $('nome-pc').textContent = s.pc;
+  $('versione').textContent = s.versione;
+  $('quanti').textContent = giochi || '';
+
+  const pronto = s.attivo && s.preparato && s.apollo.attivo;
+  $('titolo-pc').textContent = s.inCorso ? `In gioco: ${s.inCorso}` : pronto ? 'Questo PC è pronto' : s.problema ? 'Qualcosa non va' : 'Manca un passaggio';
+  $('sotto-pc').textContent = s.problema
+    ?? (!s.apollo.installato ? 'Lo streaming usa Apollo, che su questo PC non c’è. Installalo e riapri SuperExp.'
+      : pronto ? 'Puoi chiudere questa finestra: SuperExp resta attivo accanto all’orologio.'
+      : 'Aggiungo SuperExp ad Apollo, lo avvio e apro il firewall solo per la rete di casa. Windows ti chiederà il permesso.');
+  $('prepara').hidden = pronto || !!s.problema || !s.apollo.installato;
+  $('prepara').disabled = s.preparazione;
+  $('prepara').textContent = s.preparazione ? 'Preparazione in corso' : 'Prepara questo PC';
+  $('controlli').replaceChildren(
+    controllo('Streaming', s.apollo.attivo && s.preparato, !s.apollo.installato ? 'Apollo non trovato' : !s.apollo.attivo ? 'Apollo è fermo' : s.preparato ? 'Apollo collegato' : 'Apollo da collegare'),
+    controllo('Rete di casa', s.attivo, s.attivo ? 'In ascolto' : 'Non attiva'),
+    controllo('Giochi', giochi > 0, giochi === 1 ? '1 trovato' : giochi ? `${giochi} trovati` : 'Nessuno trovato'));
+
+  $('dispositivi').replaceChildren(...s.dispositivi.map(d => {
+    const li = crea('li', d.nome), togli = crea('button', 'Togli');
+    togli.setAttribute('aria-label', `Togli ${d.nome}`);
+    togli.onclick = () => chiedi('togli', { id: d.id });
+    li.append(togli);
+    return li;
+  }));
+  $('nessun-dispositivo').hidden = s.dispositivi.length > 0;
+  $('avvio').checked = s.avvio;
+
+  $('elenco').replaceChildren(...s.giochi.map(g => {
+    const li = crea('li'), figura = crea('figure');
+    if (g.locandina) {
+      const img = crea('img');
+      img.src = `locandine/${g.locandina}`;
+      img.alt = '';
+      figura.append(img);
+    } else figura.append(crea('p', g.titolo));
+    const nome = crea('p', g.titolo);
+    nome.append(crea('small', g.fonte === 'xbox' ? 'Xbox' : 'Steam'));
+    li.append(figura, nome);
+    return li;
+  }));
+  $('nessun-gioco').hidden = giochi > 0;
+
+  const r = s.richiesta;
+  $('richiesta').hidden = !r;
+  $('istruzioni').hidden = !!r;
+  if (r) {
+    $('chi').textContent = r.nome;
+    $('cifre').textContent = `${r.codice.slice(0, 3)} ${r.codice.slice(3)}`;
+  }
+  noti ??= new Set(s.dispositivi.map(d => d.id));
+  const nuovo = s.dispositivi.find(d => !noti.has(d.id));
+  if (nuovo && pagina === 'aggiungi') {
+    noti.add(nuovo.id);
+    $('fatto').textContent = `${nuovo.nome} è collegato.`;
+    $('fatto').hidden = false;
+  }
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.vai) vai(b.dataset.vai);
+  if (b.dataset.scheda) scheda(b.dataset.scheda);
+  if ('copia' in b.dataset) {
+    chiedi('copia', { testo: b.previousElementSibling.textContent });
+    b.textContent = 'Copiato';
+    setTimeout(() => b.textContent = 'Copia', 2000);
+  }
+});
+$('prepara').onclick = () => chiedi('prepara');
+$('cerca').onclick = () => chiedi('cerca');
+$('conferma').onclick = () => { chiedi('conferma', { id: stato.richiesta.id }); $('richiesta').hidden = true; };
+$('rifiuta').onclick = () => chiedi('rifiuta', { id: stato.richiesta.id });
+$('avvio').onchange = e => chiedi('avvio', { attivo: e.target.checked });
+
+pc.addEventListener('message', e => { stato = e.data; disegna(); });
+scheda('linux');
+vai('pc');
+chiedi('pronta');

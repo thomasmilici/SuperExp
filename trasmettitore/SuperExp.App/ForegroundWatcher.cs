@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace SuperExp.Prova;
+namespace SuperExp.App;
 
 /// <summary>Avvisa appena cambia la finestra in primo piano. Da creare e usare nel thread della finestra.</summary>
 internal sealed partial class ForegroundWatcher : IDisposable

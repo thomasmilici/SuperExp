@@ -1,7 +1,7 @@
 <Solution>
   <Project Path="SuperExp.Core.Tests/SuperExp.Core.Tests.csproj" />
   <Project Path="SuperExp.Core/SuperExp.Core.csproj" />
-  <Project Path="SuperExp.Prova/SuperExp.Prova.csproj" />
+  <Project Path="SuperExp.App/SuperExp.App.csproj" />
   <Project Path="SuperExp.Servizio.Tests/SuperExp.Servizio.Tests.csproj" />
   <Project Path="SuperExp.Servizio/SuperExp.Servizio.csproj" />
   <Project Path="SuperExp.Simulatore/SuperExp.Simulatore.csproj" />

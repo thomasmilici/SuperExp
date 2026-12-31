@@ -14,10 +14,10 @@ Console da salotto: ricevitore (Ubuntu, Windows, Android) e trasmettitore (PC da
 
 ## Trasmettitore
 
-- `trasmettitore/`: .NET 10. `SuperExp.Core` (giochi e sessioni) e `SuperExp.Servizio` (rete e abbinamento) sono senza Windows e hanno i test. `SuperExp.Prova` è l'eseguibile della Fase 0.
+- `trasmettitore/`: .NET 10. `SuperExp.Core` (giochi e sessioni) e `SuperExp.Servizio` (rete e abbinamento) sono senza Windows e hanno i test. `SuperExp.App` è il programma Windows: agente accanto all'orologio, finestra (pagina web interna in `pagina/`), copertura, ponte per Apollo.
 - Test: `cd trasmettitore && dotnet test`
-- Compilazione per Windows: `dotnet publish SuperExp.Prova -c Release -r win-x64 --self-contained -p:PublishSingleFile=true`
-
+- Compilazione per Windows, anche da Linux: `dotnet publish SuperExp.App -c Release -o pubblicato`
+- Le operazioni da amministratore stanno solo in `Setup.cs`.
 - PC finto con giochi inventati: `dotnet run --project SuperExp.Simulatore -- --conferma`
 
 ## Ricevitore

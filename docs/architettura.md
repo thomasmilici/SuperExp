@@ -82,6 +82,8 @@ La connessione è cifrata, con certificato fissato e token, quindi non servono a
 
 **Avvio.** Apollo ha una sola voce, "SuperExp", che lancia il ponte. Il ricevitore prenota il gioco e apre lo streaming; Apollo avvia il ponte, il ponte ritira la prenotazione dall'agente e apre il gioco. Così le voci di Apollo non vanno riscritte a ogni gioco e dalla rete non arriva mai un comando.
 
+Il ponte e l'agente si parlano su un canale locale riservato allo stesso utente. La partita la conduce l'agente: se Apollo chiude il ponte, il gioco resta aperto e i ricevitori lo vedono ancora in corso.
+
 Da aggiungere: chiusura del gioco e comandi di energia.
 
 La libreria viaggia sempre intera: anche con centinaia di giochi sono poche centinaia di KB, e un gioco rimosso sparisce da sé. La revisione è l'impronta del contenuto. Le immagini si chiedono una volta sola, perché il nome è l'impronta del file.
@@ -146,6 +148,10 @@ Ascolto solo sulla rete privata, regola firewall limitata alla sottorete. Nessun
 
 Il ricevitore conserva il token in un file leggibile solo dal suo utente. Il portachiavi di sistema **[D]** non va bene su una console che entra da sola: chiederebbe la password a ogni avvio. Il token vale solo per questo PC, solo in rete locale, e si revoca dal trasmettitore.
 
+**Permesso di amministratore.** Serve una volta sola, con "Prepara questo PC": regole del firewall limitate alla rete locale (la rete di casa è spesso segnata come pubblica, quindi il limite non può essere il profilo), voce "SuperExp" in Apollo con copia del file precedente, avvio di Apollo.
+
+**Finestra del trasmettitore [D].** È una pagina dentro il programma, mostrata con WebView2: non carica nulla da Internet e può chiedere solo una lista chiusa di comandi. Senza WebView2 il servizio funziona lo stesso.
+
 ## 12. Errori e recupero
 
 Moonlight è un processo figlio sorvegliato: se si chiude, il ricevitore torna davanti in ogni caso. Al riavvio entrambe le app ricostruiscono lo stato da ciò che trovano (gioco in esecuzione, sessione aperta), non da ciò che ricordano. Ogni messaggio dice cosa è successo e cosa fare.
@@ -183,7 +189,7 @@ Con ricevitore e trasmettitore sullo stesso PC si provano abbinamento, libreria 
 
 Prima prova riuscita, senza streaming, con un gioco Xbox: avvio, attesa coperta, riconoscimento e chiusura **[V]**. Dal vivo la finestra dei servizi Xbox e quella di caricamento restano sotto la copertura. Il gioco lascia il primo piano circa un secondo prima di chiudersi: la copertura deve quindi tornare appena succede, non dopo un'attesa.
 
-Da risolvere con lo streaming: quando il ponte termina, la copertura deve restare finché Apollo non ha chiuso la sessione. Per questo passerà all'agente.
+Quando il gioco finisce la copertura resta finché Apollo non ha chiuso la sessione, al massimo 15 s. SuperExp capisce se qualcuno sta guardando dalle porte UDP che Apollo apre solo durante lo streaming **[P]**. Se la TV si scollega e il gioco resta aperto, la copertura sparisce: chi torna alla scrivania ritrova il suo PC.
 
 ## 16. Rischi
 

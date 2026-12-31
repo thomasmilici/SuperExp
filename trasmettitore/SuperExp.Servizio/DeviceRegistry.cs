@@ -1,5 +1,5 @@
 using System.Security.Cryptography;
-using System.Text.Json;
+using SuperExp.Core;
 
 namespace SuperExp.Servizio;
 
@@ -15,7 +15,7 @@ public sealed class DeviceRegistry
     public DeviceRegistry(string file)
     {
         _file = file;
-        _devices = Load(file);
+        _devices = JsonFile.Read<List<Device>>(file); // file rovinato: i dispositivi si riabbinano
     }
 
     public IReadOnlyList<Device> All { get { lock (_lock) return [.. _devices]; } }
@@ -44,15 +44,7 @@ public sealed class DeviceRegistry
 
     private void Save(List<Device> devices)
     {
-        var temporary = _file + ".nuovo";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(devices));
-        File.Move(temporary, _file, true);
+        JsonFile.Write(_file, devices);
         _devices = devices;
-    }
-
-    private static List<Device> Load(string file)
-    {
-        try { return File.Exists(file) ? JsonSerializer.Deserialize<List<Device>>(File.ReadAllText(file)) ?? [] : []; }
-        catch (JsonException) { return []; } // file rovinato: i dispositivi si riabbinano
     }
 }

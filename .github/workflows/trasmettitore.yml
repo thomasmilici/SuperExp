@@ -22,9 +22,9 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet test SuperExp.Core.Tests -c Release
       - run: dotnet test SuperExp.Servizio.Tests -c Release
-      - run: dotnet publish SuperExp.Prova -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o pubblicato
+      - run: dotnet publish SuperExp.App -c Release -o pubblicato
       - uses: actions/upload-artifact@v7
         with:
-          name: superexp-prova
-          path: trasmettitore/pubblicato/superexp-prova.exe
+          name: superexp-trasmettitore
+          path: trasmettitore/pubblicato/SuperExp.exe
           retention-days: 7

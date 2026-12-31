@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "io.github.thomasmilici" "\0"
-            VALUE "FileDescription", "superexp" "\0"
+            VALUE "CompanyName", "SuperExp" "\0"
+            VALUE "FileDescription", "SuperExp" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "superexp" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 io.github.thomasmilici. All rights reserved." "\0"
-            VALUE "OriginalFilename", "superexp.exe" "\0"
-            VALUE "ProductName", "superexp" "\0"
+            VALUE "InternalName", "superexp-ricevitore" "\0"
+            VALUE "LegalCopyright", "SuperExp" "\0"
+            VALUE "OriginalFilename", "superexp-ricevitore.exe" "\0"
+            VALUE "ProductName", "SuperExp" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

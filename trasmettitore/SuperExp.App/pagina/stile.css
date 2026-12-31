@@ -1,0 +1,83 @@
+@font-face { font-family: Manrope; src: url(Manrope.ttf); font-weight: 200 800; }
+@font-face { font-family: "JetBrains Mono"; src: url(JetBrainsMono.ttf); font-weight: 100 800; }
+:root {
+  --fondo: #0f141b; --barra: #080b10; --superficie: #1b212b; --alta: #242a35; --selezionato: #3a4352;
+  --testo: #eef2fb; --tenue: #c3cce0; --su-chiaro: #071022; --accento: #4fd6f7;
+  --buono: #72c995; --attenzione: #e2a95c;
+  --sfumatura: linear-gradient(90deg, #4fd6f7, #6f9bf9, #8b8ff8);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+body { display: grid; grid-template-columns: 264px 1fr; height: 100vh; background: var(--fondo); color: var(--testo);
+  font: 500 15px/1.5 Manrope, sans-serif; user-select: none; }
+ul, ol { list-style: none; }
+button { font: inherit; font-weight: 600; color: inherit; background: var(--alta); border: 0; border-radius: 22px; height: 44px; padding: 0 22px; cursor: pointer; white-space: nowrap; }
+button:hover { background: var(--selezionato); }
+button:active { transform: scale(.98); }
+:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.primario { background: var(--sfumatura); color: var(--su-chiaro); font-weight: 700; }
+.primario:hover { background: var(--sfumatura); filter: brightness(1.08); }
+.primario:disabled { filter: saturate(.3) brightness(.7); cursor: default; }
+.testuale { background: none; height: auto; padding: 0; border-radius: 4px; color: var(--accento); }
+.testuale:hover { background: none; text-decoration: underline; }
+.numero { font-family: "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; }
+
+nav { background: var(--barra); padding: 28px 16px 20px; display: flex; flex-direction: column; gap: 4px; }
+.marchio { display: flex; align-items: center; gap: 12px; font-size: 18px; font-weight: 700; padding: 0 12px 24px; }
+.marchio img { width: 32px; height: 32px; }
+nav button { display: flex; align-items: center; justify-content: space-between; text-align: left; border-radius: 8px; padding: 0 12px; background: none; color: var(--tenue); }
+nav button:hover { background: var(--superficie); }
+nav button[aria-current] { background: var(--selezionato); color: var(--testo); }
+.piede { margin-top: auto; display: flex; justify-content: space-between; gap: 12px; padding: 0 12px; font-size: 13px; color: var(--tenue); }
+.piede span:first-child { overflow: hidden; text-overflow: ellipsis; }
+
+main { overflow-y: auto; padding: 40px 48px 48px; }
+section { max-width: 860px; }
+#giochi { max-width: none; }
+h1 { font-size: 30px; line-height: 1.2; font-weight: 700; letter-spacing: -.02em; }
+h2 { font-size: 18px; font-weight: 700; margin: 40px 0 8px; }
+.sotto { color: var(--tenue); margin: 8px 0 0; max-width: 62ch; }
+#prepara { margin-top: 20px; }
+.controlli { margin-top: 28px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.controlli li { background: var(--superficie); border-radius: 12px; padding: 16px 18px; }
+.controlli b { display: block; font-size: 13px; font-weight: 600; color: var(--tenue); }
+.controlli span { display: flex; gap: 10px; align-items: baseline; margin-top: 4px; font-weight: 600; }
+.controlli i { font-style: normal; color: var(--buono); }
+.controlli .no i { color: var(--attenzione); }
+.righe li { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--alta); padding: 8px 0; }
+.righe button { height: 36px; padding: 0 16px; font-size: 14px; }
+.vuoto { color: var(--tenue); }
+.interruttore { display: inline-flex; gap: 12px; align-items: center; margin-top: 32px; cursor: pointer; }
+.interruttore input { appearance: none; width: 44px; height: 24px; border-radius: 12px; background: var(--selezionato); position: relative; cursor: pointer; transition: background .16s; }
+.interruttore input::after { content: ""; position: absolute; inset: 3px auto 3px 3px; width: 18px; border-radius: 50%; background: #fff; transition: transform .16s cubic-bezier(.2,.8,.2,1); }
+.interruttore input:checked { background: #1f6fe0; }
+.interruttore input:checked::after { transform: translateX(20px); }
+
+.testa { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.griglia { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 20px 16px; margin: 28px 0; }
+.griglia figure { display: grid; aspect-ratio: 2/3; border-radius: 8px; overflow: hidden; background: var(--alta); align-items: end; }
+.griglia img { width: 100%; height: 100%; object-fit: cover; }
+.griglia figure p { padding: 12px; font-weight: 700; line-height: 1.25; }
+.griglia li > p { margin-top: 8px; font-size: 13px; line-height: 1.35; }
+.griglia small { display: block; font-size: 12px; color: var(--tenue); }
+
+.schede { display: flex; gap: 8px; margin: 28px 0 20px; }
+.schede button { height: 36px; padding: 0 16px; background: none; color: var(--tenue); border-radius: 8px; }
+.schede button[aria-selected=true] { background: var(--selezionato); color: var(--testo); }
+.scheda ol { counter-reset: passo; display: grid; gap: 10px; }
+.scheda ol li { counter-increment: passo; display: flex; gap: 14px; }
+.scheda ol li::before { content: counter(passo); font: 600 15px/1.5 "JetBrains Mono", monospace; color: var(--accento); }
+.comando { display: flex; align-items: center; gap: 16px; margin-top: 20px; background: var(--barra); border-radius: 12px; padding: 14px 14px 14px 20px; }
+code { font: 500 14px/1.55 "JetBrains Mono", monospace; overflow-wrap: anywhere; user-select: text; }
+.comando code { flex: 1; }
+.nota { color: var(--tenue); font-size: 14px; margin-top: 14px; max-width: 66ch; }
+.affiancata { display: flex; gap: 32px; align-items: center; }
+.affiancata img { width: 220px; border-radius: 12px; }
+.codice { background: var(--superficie); border-radius: 12px; padding: 28px 32px 32px; margin-top: 28px; }
+.codice p { font-size: 17px; }
+.codice .cifre { font: 700 76px/1.2 "JetBrains Mono", monospace; letter-spacing: .06em; margin: 12px 0 20px; }
+.azioni { display: flex; gap: 12px; }
+.fatto { margin-top: 28px; font-weight: 600; }
+.fatto::before { content: "✓"; color: var(--buono); margin-right: 12px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

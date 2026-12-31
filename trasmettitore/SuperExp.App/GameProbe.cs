@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using SuperExp.Core.Sessions;
 
-namespace SuperExp.Prova;
+namespace SuperExp.App;
 
 /// <summary>Osserva dall'esterno i processi e la finestra in primo piano, senza entrare nel gioco.</summary>
 internal static partial class GameProbe
