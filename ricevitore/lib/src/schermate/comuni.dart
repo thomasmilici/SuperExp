@@ -4,6 +4,7 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/widgets.dart';
 
 import '../aspetto/componenti.dart';
+import '../aspetto/tema.dart';
 import '../modello.dart';
 import '../stato.dart';
 import '../streaming.dart';
@@ -19,16 +20,66 @@ class StateScope extends InheritedNotifier<AppState> {
 Future<void> open(BuildContext context, Widget screen) => Navigator.of(context).push(route(screen));
 void back(BuildContext context) => Navigator.of(context).maybePop();
 
-PageRoute<void> route(Widget screen) => PageRouteBuilder(
-      pageBuilder: (_, _, _) => screen,
-      transitionDuration: const Duration(milliseconds: 180),
+/// Una schermata nuova si apre dal punto di luce e si richiude lì.
+PageRoute<void> route(Widget screen) {
+  final centro = Luce.ultima;
+  return PageRouteBuilder(
+    pageBuilder: (_, _, _) => screen,
+    transitionDuration: Tema.media,
+    reverseTransitionDuration: const Duration(milliseconds: 300),
+    transitionsBuilder: (context, animation, _, child) => MediaQuery.disableAnimationsOf(context)
+        ? child
+        : AnimatedBuilder(
+            animation: animation,
+            builder: (_, child) => ClipPath(
+              clipBehavior: animation.isCompleted ? Clip.none : Clip.antiAlias,
+              clipper: Apertura(centro, Curves.easeInOutCubic.transform(animation.value)),
+              child: child,
+            ),
+            child: child,
+          ),
+  );
+}
+
+/// Un pannello lascia vedere la schermata sotto.
+Future<void> openPanel(BuildContext context, Widget panel) => Navigator.of(context).push(PageRouteBuilder<void>(
+      opaque: false,
+      pageBuilder: (_, _, _) => panel,
+      transitionDuration: Tema.breve,
+      reverseTransitionDuration: Tema.breve,
       transitionsBuilder: (_, animation, _, child) => FadeTransition(opacity: animation, child: child),
-    );
+    ));
 
 void play(BuildContext context, Game game) {
   final display = PlatformDispatcher.instance.views.first.display;
   StateScope.read(context).play(game, Screen(display.size.width.round(), display.size.height.round(), display.refreshRate));
 }
+
+/// Fondo con l'immagine e i colori di un gioco. Con il PC spento perde i colori.
+class GameRoom extends StatelessWidget {
+  const GameRoom({super.key, required this.game, required this.child, this.veil = 0, this.glowOnly = false});
+  final Game? game;
+  final Widget child;
+  final double veil;
+  final bool glowOnly;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = StateScope.of(context);
+    return Stanza(
+      copertina: state.image(game?.cover),
+      sfondo: state.image(game?.hero),
+      spenta: state.link == Link.offline,
+      velo: veil,
+      soloAlone: glowOnly,
+      child: child,
+    );
+  }
+}
+
+/// Quando si è giocato, scritto come una frase.
+String playedLine(Game game) =>
+    game.lastPlayed == null ? 'Non l’hai ancora provato' : 'Giocato ${whenPlayed(game.lastPlayed, DateTime.now()).toLowerCase()}';
 
 /// Anno in fondo a una data scritta da Steam, per esempio "18 apr 2011".
 String? year(String? date) => date == null ? null : RegExp(r'\b(19|20)\d\d\b').firstMatch(date)?.group(0);
@@ -58,11 +109,12 @@ class _StatusBarState extends State<StatusBar> {
   Widget build(BuildContext context) {
     final state = StateScope.of(context);
     final now = DateTime.now();
-    final missing = state.imagesTotal - state.imagesReady;
+    final total = state.imagesTotal, ready = state.imagesReady;
     final ok = state.link == Link.connected;
     return BarraAlta(
       ok: ok,
-      status: !ok ? 'PC non raggiungibile' : missing > 0 ? 'Arrivano $missing immagini' : 'PC pronto',
+      status: !ok ? 'PC non raggiungibile' : ready < total ? 'Immagini dal PC, $ready di $total' : state.running != null ? 'Gioco aperto sul PC' : 'PC pronto',
+      progress: ok && ready < total ? ready / total : null,
       time: '${now.hour}:${now.minute.toString().padLeft(2, '0')}',
     );
   }

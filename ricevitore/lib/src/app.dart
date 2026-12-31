@@ -2,9 +2,9 @@ import 'dart:math';
 
 import 'package:flutter/widgets.dart';
 
-import 'aspetto/componenti.dart';
+import 'aspetto/luce.dart';
 import 'aspetto/tema.dart';
-import 'comandi.dart';
+import 'schermate/avvio.dart';
 import 'schermate/collega.dart';
 import 'schermate/comuni.dart';
 import 'schermate/home.dart';
@@ -19,7 +19,7 @@ class SuperExpApp extends StatelessWidget {
         state: state,
         child: WidgetsApp(
           title: 'SuperExp',
-          color: Tema.fondo,
+          color: Tinte.neutre.fondo,
           debugShowCheckedModeBanner: false,
           textStyle: Tema.base,
           pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(settings: settings, pageBuilder: (context, _, _) => builder(context)),
@@ -86,39 +86,13 @@ class _OverlayState extends State<_Overlay> {
     final launching = state.launching, problem = state.paired ? state.problem : null;
     final covered = launching != null || problem != null;
     _remember(covered);
-    return Stack(children: [
+    return Stack(fit: StackFit.expand, children: [
       ExcludeFocus(excluding: covered, child: child),
       if (launching != null)
-        Positioned.fill(
-          child: Stack(children: [
-            Positioned.fill(child: SfondoGioco(image: state.image(launching.hero), strong: true)),
-            Positioned(
-              left: Tema.margine, top: 380,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Sto preparando', style: Tema.tenue.copyWith(fontSize: 30)),
-                Text(launching.title, style: Tema.titolone),
-              ]),
-            ),
-          ]),
-        )
+        LaunchScreen(launching)
       else if (problem != null)
-        Positioned.fill(
-          child: PadScreen(
-            on: {Pad.b: state.clearProblem},
-            hints: const [('A', 'Ho capito')],
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: Tema.margine),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                Text('Qualcosa non va', style: Tema.titolone),
-                const SizedBox(height: 16),
-                SizedBox(width: 1200, child: Text(problem, style: Tema.tenue.copyWith(fontSize: 30))),
-                const SizedBox(height: 48),
-                Pulsante('Ho capito', primary: true, autofocus: true, onPressed: state.clearProblem),
-              ]),
-            ),
-          ),
-        ),
+        ProblemScreen(problem),
+      const Positioned.fill(child: Luce()),
     ]);
   }
 }

@@ -4,25 +4,62 @@ import 'package:flutter/widgets.dart';
 import '../aspetto/componenti.dart';
 import '../aspetto/tema.dart';
 import '../comandi.dart';
+import '../modello.dart';
 import '../stato.dart';
 import '../streaming.dart';
 import 'comuni.dart';
 import 'libreria.dart';
 
+/// Pannello laterale: la schermata sotto resta visibile, scurita.
 class MenuScreen extends StatelessWidget {
   const MenuScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     final state = StateScope.of(context);
-    return _Elenco(title: 'Menu', closeWithMenu: true, children: [
-      Voce('Libreria', note: '${state.games.length} giochi', autofocus: true, onPressed: () => open(context, const LibraryScreen())),
-      Voce('Qualità dello streaming', note: state.quality.label, onPressed: () => open(context, const QualityScreen())),
-      Voce('Aggiorna la libreria', note: state.link == Link.connected ? 'Collegato a ${state.pcName}' : '${state.pcName} non risponde', onPressed: state.refresh),
-      if (state.update != null)
-        Voce(state.updating ? 'Aggiornamento in corso' : 'Aggiorna SuperExp', note: 'Versione ${state.update}', onPressed: state.installNow),
-      Voce('Esci da SuperExp', onPressed: SystemNavigator.pop),
-    ]);
+    final fondo = Tinte.neutre.fondo;
+    return PadScreen(
+      on: {Pad.b: () => back(context), Pad.menu: () => back(context)},
+      menuLabel: 'Chiudi menu',
+      hints: const [('A', 'Scegli'), ('B', 'Indietro')],
+      child: DecoratedBox(
+        // In basso il velo è pieno, così i comandi della schermata sotto non si confondono con questi.
+        decoration: BoxDecoration(
+          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [fondo.withValues(alpha: .74), fondo.withValues(alpha: .74), fondo, fondo], stops: const [0, .8, .92, 1]),
+        ),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Container(
+            width: 720,
+            height: double.infinity,
+            color: fondo,
+            padding: const EdgeInsets.fromLTRB(60, 44, 60, 0),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Padding(
+                padding: const EdgeInsets.only(left: 36),
+                child: Row(children: [
+                  Marchio(acceso: state.link == Link.connected),
+                  const SizedBox(width: 14),
+                  Text('SuperExp', style: Tema.base.copyWith(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -1)),
+                ]),
+              ),
+              const SizedBox(height: 56),
+              Voce('Libreria', note: state.games.length == 1 ? '1 gioco' : '${state.games.length} giochi', autofocus: true, onPressed: () => open(context, const LibraryScreen())),
+              const SizedBox(height: 10),
+              Voce('Qualità dello streaming', note: state.quality.label, onPressed: () => open(context, const QualityScreen())),
+              const SizedBox(height: 10),
+              Voce('Aggiorna la libreria', note: state.link == Link.connected ? 'Collegato a ${state.pcName}' : '${state.pcName} non risponde', onPressed: state.refresh),
+              const SizedBox(height: 10),
+              if (state.update != null) ...[
+                Voce(state.updating ? 'Aggiornamento in corso' : 'Aggiorna SuperExp', note: 'Versione ${state.update}', onPressed: state.installNow),
+                const SizedBox(height: 10),
+              ],
+              const Voce('Esci da SuperExp', onPressed: SystemNavigator.pop),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -32,36 +69,80 @@ class QualityScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = StateScope.of(context);
-    return _Elenco(title: 'Qualità dello streaming', children: [
-      for (final q in Quality.values)
-        Voce(q.label, note: q.description, selected: q == state.quality, autofocus: q == state.quality, onPressed: () => state.chooseQuality(q)),
-    ]);
-  }
-}
-
-class _Elenco extends StatelessWidget {
-  const _Elenco({required this.title, required this.children, this.closeWithMenu = false});
-  final String title;
-  final List<Widget> children;
-  final bool closeWithMenu;
-
-  @override
-  Widget build(BuildContext context) => PadScreen(
-        on: {Pad.b: () => back(context), if (closeWithMenu) Pad.menu: () => back(context)},
-        menuLabel: 'Chiudi menu',
-        hints: const [('A', 'Scegli'), ('B', 'Indietro')],
+    return PadScreen(
+      on: {Pad.b: () => back(context)},
+      hints: const [('A', 'Usa'), ('B', 'Indietro')],
+      child: Stanza(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const StatusBar(),
-          Padding(padding: const EdgeInsets.fromLTRB(Tema.margine, 0, Tema.margine, 24), child: Text(title, style: Tema.titolo)),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(Tema.margine, 11, Tema.margine, 40),
-              children: [
-                for (final child in children)
-                  Align(alignment: Alignment.centerLeft, child: Padding(padding: const EdgeInsets.only(bottom: 24), child: SizedBox(width: 900, child: child))),
-              ],
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(Tema.margine, 0, Tema.margine, 100),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                const Titolo('Qualità dello streaming', larghezza: 1240, corpo: 84),
+                const SizedBox(height: 18),
+                Text('Vale su questo schermo, dal prossimo gioco che avvii.', style: Tema.base.copyWith(fontSize: 30)),
+                const SizedBox(height: 48),
+                Row(children: [
+                  for (final q in Quality.values) ...[
+                    if (q != Quality.values.first) const SizedBox(width: 28),
+                    Carta(
+                      title: q.label, text: q.description, selected: q == state.quality,
+                      figura: (context, colore) => _Figura(q, colore, state.featured),
+                      onPressed: () => state.chooseQuality(q),
+                    ),
+                  ],
+                ]),
+              ]),
             ),
           ),
         ]),
-      );
+      ),
+    );
+  }
+}
+
+/// Quanto è grande l'immagine rispetto al 4K e quanto è fitta nel tempo.
+class _Figura extends StatelessWidget {
+  const _Figura(this.quality, this.colore, this.game);
+  final Quality quality;
+  final Color colore;
+  final Game? game;
+
+  @override
+  Widget build(BuildContext context) {
+    final (double parte, int tacche) = switch (quality) {
+      Quality.auto => (1, 60),
+      Quality.fast => (.5, 60),
+      Quality.balanced => (2 / 3, 30),
+      Quality.best => (1, 30),
+    };
+    final foto = StateScope.of(context).image(game?.hero);
+    return Column(children: [
+      Container(
+        width: 343, height: 193,
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: colore, width: 2)),
+        child: Align(
+          alignment: Alignment.bottomLeft,
+          child: FractionallySizedBox(
+            widthFactor: parte, heightFactor: parte,
+            child: Opacity(
+              // Automatica cambia da schermo a schermo: si vede in trasparenza.
+              opacity: quality == Quality.auto ? .55 : 1,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: foto == null
+                    ? DecoratedBox(decoration: BoxDecoration(color: Stanza.of(context).luce))
+                    : Image.file(foto, fit: BoxFit.cover, alignment: const Alignment(.42, 0), cacheWidth: 960, filterQuality: FilterQuality.medium),
+              ),
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 18),
+      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        for (var i = 0; i < tacche; i++) Container(width: 3, height: 22, decoration: BoxDecoration(color: colore.withValues(alpha: .75), borderRadius: BorderRadius.circular(2))),
+      ]),
+    ]);
+  }
 }

@@ -103,7 +103,7 @@ class Controller {
   }
 }
 
-/// Struttura comune delle schermate: contenuto, comandi e barra che li spiega.
+/// Struttura comune delle schermate: contenuto a tutto schermo, comandi e barra che li spiega.
 class PadScreen extends StatelessWidget {
   const PadScreen({super.key, required this.child, required this.hints, this.menuLabel = 'Menu', this.on = const {}});
 
@@ -129,12 +129,13 @@ class PadScreen extends StatelessWidget {
           actions: {PadIntent: CallbackAction<PadIntent>(onInvoke: (i) => on[i.pad]?.call())},
           child: FocusScope(
             autofocus: true,
-            child: Sfondo(
-              child: Column(children: [
-                Expanded(child: child),
-                BarraComandi(menu: on.containsKey(Pad.menu) ? menuLabel : null, hints: hints),
-              ]),
-            ),
+            child: Stack(fit: StackFit.expand, children: [
+              child,
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: BarraComandi(menu: on.containsKey(Pad.menu) ? menuLabel : null, hints: hints),
+              ),
+            ]),
           ),
         ),
       );

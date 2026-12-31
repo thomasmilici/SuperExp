@@ -22,6 +22,7 @@ flutter:
   assets:
     - caratteri/Manrope-OFL.txt
     - caratteri/JetBrainsMono-OFL.txt
+    - caratteri/Anybody-OFL.txt
   fonts:
     - family: Manrope
       fonts:
@@ -29,3 +30,6 @@ flutter:
     - family: JetBrains Mono
       fonts:
         - asset: caratteri/JetBrainsMono.ttf
+    - family: Anybody
+      fonts:
+        - asset: caratteri/Anybody.ttf
