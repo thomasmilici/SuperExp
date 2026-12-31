@@ -100,7 +100,6 @@ class Carta extends StatelessWidget {
         onPressed: onPressed,
         autofocus: selected,
         scala: 1.03,
-        distacco: 0,
         builder: (context, acceso) {
           final colore = _tra(Tema.testo, Tema.nero, acceso);
           return Container(
@@ -332,7 +331,6 @@ class Locandina extends StatelessWidget {
         onSelected: onSelected,
         autofocus: autofocus,
         scala: 1.09,
-        distacco: 14,
         builder: (context, acceso) => SizedBox(
           width: width,
           height: height,

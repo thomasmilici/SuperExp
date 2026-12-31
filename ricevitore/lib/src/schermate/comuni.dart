@@ -20,9 +20,9 @@ class StateScope extends InheritedNotifier<AppState> {
 Future<void> open(BuildContext context, Widget screen) => Navigator.of(context).push(route(screen));
 void back(BuildContext context) => Navigator.of(context).maybePop();
 
-/// Una schermata nuova si apre dal punto di luce e si richiude lì.
+/// Una schermata nuova si apre dalla voce scelta e si richiude lì.
 PageRoute<void> route(Widget screen) {
-  final centro = Luce.ultima;
+  final centro = Selezionabile.centro;
   return PageRouteBuilder(
     pageBuilder: (_, _, _) => screen,
     transitionDuration: Tema.media,

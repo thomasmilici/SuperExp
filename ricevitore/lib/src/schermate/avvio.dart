@@ -8,7 +8,7 @@ import '../comandi.dart';
 import '../modello.dart';
 import 'comuni.dart';
 
-/// Mentre il gioco si prepara, il punto di luce si apre e fa entrare la sua immagine.
+/// Mentre il gioco si prepara, una luce si apre dalla voce scelta e fa entrare la sua immagine.
 ///
 /// Dopo l'apertura resta tutto fermo: questa schermata rimane dietro al gioco per tutta la partita
 /// e non deve far lavorare la scheda grafica.
@@ -23,7 +23,7 @@ class LaunchScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = StateScope.of(context);
     final foto = state.image(game.hero) ?? state.image(game.cover);
-    final partenza = Luce.ultima;
+    final partenza = Selezionabile.centro;
     return GameRoom(
       game: game,
       show: Proiezione.alone,

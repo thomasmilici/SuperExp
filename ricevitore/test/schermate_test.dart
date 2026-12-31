@@ -9,6 +9,7 @@ import 'package:gamepads/gamepads.dart';
 import 'package:superexp/src/app.dart';
 import 'package:superexp/src/archivio.dart';
 import 'package:superexp/src/aspetto/luce.dart';
+import 'package:superexp/src/aspetto/tema.dart';
 import 'package:superexp/src/aspetto/titolo.dart';
 import 'package:superexp/src/comandi.dart';
 import 'package:superexp/src/modello.dart';
@@ -239,19 +240,31 @@ void main() {
     await everythingReachable(tester);
   });
 
-  testWidgets('il punto di luce segue la selezione', (tester) async {
+  testWidgets('la voce scelta si accende, senza altri segni accanto', (tester) async {
     await start(tester);
-    Offset light() => tester.getCenter(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is PuntoAcceso));
-    void onCorner() {
-      final box = FocusManager.instance.primaryFocus!.context!.findRenderObject()! as RenderBox;
-      expect((light() - box.localToGlobal(box.size.topRight(Offset.zero))).distance, lessThan(50));
+    void onlyLit() {
+      final lit = <RenderBox>[
+        for (final box in find.byType(DecoratedBox).evaluate())
+          if ((box.widget as DecoratedBox).decoration case BoxDecoration d when d.color == Tema.acceso || (d.border is Border && (d.border! as Border).top.color == Tema.acceso))
+            box.renderObject! as RenderBox,
+      ];
+      expect(lit, hasLength(1));
+      final focused = FocusManager.instance.primaryFocus!.context!.findRenderObject()! as RenderBox;
+      final centre = focused.localToGlobal(focused.size.center(Offset.zero));
+      expect((lit.single.localToGlobal(lit.single.size.center(Offset.zero)) - centre).distance, lessThan(30));
+      final screen = tester.renderObject<RenderBox>(find.byType(Navigator));
+      expect((screen.localToGlobal(Selezionabile.centro) - centre).distance, lessThan(30), reason: 'le schermate si aprono da qui');
+      expect(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is PuntoAcceso), findsNothing);
     }
 
-    onCorner();
-    await press(tester, GamepadButton.dpadRight);
-    onCorner();
-    await press(tester, GamepadButton.dpadDown);
-    onCorner();
+    onlyLit();
+    for (final button in [GamepadButton.dpadRight, GamepadButton.dpadDown, GamepadButton.x]) {
+      await press(tester, button);
+      onlyLit();
+    }
+    await press(tester, GamepadButton.b);
+    await press(tester, GamepadButton.start);
+    onlyLit();
   });
 
   testWidgets('i titoli molto lunghi restano nello schermo', (tester) async {
