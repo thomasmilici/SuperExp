@@ -10,6 +10,7 @@ on:
       - "trasmettitore/SuperExp.App/Apollo*.cs"
       - "trasmettitore/SuperExp.App/Setup.cs"
       - "trasmettitore/SuperExp.Core/Apollo/**"
+      - "trasmettitore/SuperExp.Core.Tests/RealApolloTests.cs"
   workflow_dispatch:
 permissions:
   contents: read
@@ -45,11 +46,11 @@ jobs:
         run: |
           $esito = (Start-Process trasmettitore\pubblicato\SuperExp.exe -ArgumentList prepara -Wait -PassThru).ExitCode
           if ($esito -ne 0) { Get-Content "$env:LOCALAPPDATA\SuperExp\registro\*.log"; exit $esito }
-      - name: Abbina Moonlight ad Apollo
+      - name: Abbina Moonlight ad Apollo e cambia la password dimenticata
         run: dotnet test SuperExp.Core.Tests -c Release --filter RealApolloTests
         working-directory: trasmettitore
         env:
-          SUPEREXP_APOLLO: 1
+          SUPEREXP_APOLLO: ${{ github.workspace }}\trasmettitore\pubblicato\SuperExp.exe
       - name: Registri
         if: failure()
         run: |

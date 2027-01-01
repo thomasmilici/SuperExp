@@ -126,6 +126,12 @@ internal sealed class Agent : ApplicationContext
     /// <summary>Se SuperExp può abbinare da solo i dispositivi ad Apollo.</summary>
     public ApolloAccess ApolloAccess { get; private set; }
 
+    /// <summary>Dispositivo che aspetta la password di Apollo per abbinarsi. Senza, la finestra non la chiede: non serve a niente.</summary>
+    public string? AwaitingPassword { get; private set; }
+
+    /// <summary>Dispositivo che aspettava la password e ora può riprovare.</summary>
+    public string? CanRetry { get; private set; }
+
     /// <summary>La password appena scritta non è quella di Apollo.</summary>
     public bool WrongPassword { get; private set; }
 
@@ -136,6 +142,7 @@ internal sealed class Agent : ApplicationContext
         {
             ApolloAccess = await (written is null ? _apollo.OpenAsync(_stop.Token) : _apollo.UseAsync(written, _stop.Token));
             WrongPassword = written is not null && ApolloAccess == ApolloAccess.NeedsPassword;
+            if (ApolloAccess == ApolloAccess.Ready) (CanRetry, AwaitingPassword) = (AwaitingPassword ?? CanRetry, null);
         }
         catch (OperationCanceledException) { }
         catch (Exception e) { Log.Write($"Accesso ad Apollo non riuscito: {e.Message}"); }
@@ -143,9 +150,25 @@ internal sealed class Agent : ApplicationContext
         return ApolloAccess;
     }
 
+    /// <summary>Per chi non ricorda la password di Apollo: ne crea una nuova. I dispositivi già abbinati restano.</summary>
+    public async Task<SetupOutcome> RenewApolloPasswordAsync()
+    {
+        // Apollo si riavvia, e con lui si chiuderebbe lo streaming di chi sta giocando.
+        if (_host?.Launches.Running is not null || Apollo.IsStreaming) return SetupOutcome.Busy;
+        var (login, salt, seal) = ApolloPassword.Create();
+        if (await Setup.RequestPasswordAsync(salt, seal) is var outcome and not SetupOutcome.Ready) return outcome;
+        // La sua pagina risponde qualche secondo dopo il riavvio.
+        for (var i = 0; i < 30 && await CheckApolloAsync(login) == ApolloAccess.Unavailable; i++) await Task.Delay(1000);
+        return ApolloAccess == ApolloAccess.Ready ? SetupOutcome.Ready : SetupOutcome.Failed;
+    }
+
     private async Task<PinOutcome> SendPinAsync(string pin, string device, CancellationToken cancel)
     {
         var outcome = await _apollo.SendPinAsync(pin, device, cancel);
+        if (outcome == PinOutcome.NeedsPassword && AwaitingPassword is null)
+            _ui.BeginInvoke(() => _tray.ShowBalloonTip(10_000, "SuperExp", $"{device} aspetta la password di Apollo. Fai clic per continuare.", ToolTipIcon.Info));
+        AwaitingPassword = outcome == PinOutcome.NeedsPassword ? device : null; // la finestra si aggiorna da sola
+        if (outcome == PinOutcome.Accepted) CanRetry = null;
         if (outcome != PinOutcome.NotAskedYet) Log.Write($"Abbinamento di Moonlight: {outcome}.");
         return outcome;
     }
