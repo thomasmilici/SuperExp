@@ -561,6 +561,22 @@ void main() {
     expect(FocusManager.instance.primaryFocus!.context!.findAncestorWidgetOfExactType<FocusableActionDetector>(), isNotNull);
   });
 
+  for (final size in const [Size(1280, 720), Size(1040, 480), Size(800, 1280), Size(600, 960)]) {
+    testWidgets('chi non trova il PC può comunque aggiornare SuperExp, su ${size.width.round()} x ${size.height.round()}', (tester) async {
+      await start(tester, paired: false, screen: size * 2, density: 2);
+      state
+        ..link = Link.notFound
+        ..update = '0.2.0'
+        ..clearProblem(); // avvisa le schermate
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      for (final label in const ['Riprova', 'Aggiorna SuperExp', 'Esci']) {
+        expect(tester.getRect(find.widgetWithText(Pulsante, label)).right, lessThanOrEqualTo(size.width), reason: label);
+      }
+      await everythingReachable(tester);
+    });
+  }
+
   testWidgets('un aggiornamento si installa dalla Home o dal menu', (tester) async {
     await start(tester);
     expect(find.text('Aggiorna SuperExp'), findsNothing);

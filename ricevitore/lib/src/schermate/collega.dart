@@ -74,6 +74,7 @@ class _Search extends StatelessWidget {
                 ? null
                 : Row(children: [
                     Pulsante('Riprova', autofocus: true, onPressed: state.search),
+                    if (state.update != null) ...[const SizedBox(width: 26), const AggiornaSuperExp()],
                     const SizedBox(width: 26),
                     const Pulsante('Esci', onPressed: SystemNavigator.pop),
                   ]),

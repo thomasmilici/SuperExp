@@ -138,7 +138,7 @@ class _Stage extends StatelessWidget {
         Pulsante(state.running == featured.id ? 'Riprendi' : 'Gioca', gioca: true, autofocus: true, onPressed: () => play(context, featured)),
         const SizedBox(width: 26),
         Pulsante('Scheda', onPressed: () => open(context, GameScreen(featured.id))),
-        if (state.update != null) ...[const SizedBox(width: 26), const _Update()],
+        if (state.update != null) ...[const SizedBox(width: 26), const AggiornaSuperExp()],
       ]),
     ]);
   }
@@ -154,17 +154,7 @@ class _Empty extends StatelessWidget {
         const SizedBox(height: 30),
         Row(children: [
           Pulsante('Cerca di nuovo', autofocus: true, onPressed: StateScope.of(context).refresh),
-          if (StateScope.of(context).update != null) ...[const SizedBox(width: 26), const _Update()],
+          if (StateScope.of(context).update != null) ...[const SizedBox(width: 26), const AggiornaSuperExp()],
         ]),
       ]);
-}
-
-/// Compare solo quando c'è una versione nuova: si aggiorna da qui, senza passare dal menu.
-class _Update extends StatelessWidget {
-  const _Update();
-  @override
-  Widget build(BuildContext context) {
-    final state = StateScope.of(context);
-    return Pulsante(state.updating ? 'Aggiorno, un momento' : 'Aggiorna SuperExp', onPressed: state.installNow);
-  }
 }
