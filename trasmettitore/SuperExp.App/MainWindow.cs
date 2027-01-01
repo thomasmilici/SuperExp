@@ -6,6 +6,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using QRCoder;
 using SuperExp.Core.Apollo;
+using SuperExp.Servizio;
 
 namespace SuperExp.App;
 
@@ -230,6 +231,7 @@ internal sealed class MainWindow : Form
             preparazione = _preparing,
             aggiornamento = _agent.Update,
             android = _agent.AndroidApp,
+            indirizzi = HomeNetwork.Own(),
             inAggiornamento = _updating,
             aggiornamentoFallito = _updateFailed,
             avvio = Autostart.Enabled,

@@ -138,3 +138,13 @@ class _StatusBarState extends State<StatusBar> {
     );
   }
 }
+
+/// Installa la versione nuova: si aggiorna da qui, senza passare dal menu. Va mostrato solo quando c’è.
+class AggiornaSuperExp extends StatelessWidget {
+  const AggiornaSuperExp({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final state = StateScope.of(context);
+    return Pulsante(state.updating ? 'Aggiorno, un momento' : 'Aggiorna SuperExp', onPressed: state.installNow);
+  }
+}

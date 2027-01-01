@@ -561,6 +561,63 @@ void main() {
     expect(FocusManager.instance.primaryFocus!.context!.findAncestorWidgetOfExactType<FocusableActionDetector>(), isNotNull);
   });
 
+  for (final size in const [Size(1280, 720), Size(1040, 480), Size(800, 1280), Size(600, 960)]) {
+    testWidgets('chi non trova il PC può comunque aggiornare SuperExp, su ${size.width.round()} x ${size.height.round()}', (tester) async {
+      await start(tester, paired: false, screen: size * 2, density: 2);
+      state
+        ..link = Link.notFound
+        ..update = '0.2.0'
+        ..clearProblem(); // avvisa le schermate
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      for (final label in const ['Riprova', 'Scrivi l’indirizzo', 'Aggiorna SuperExp', 'Esci']) {
+        expect(tester.getRect(find.widgetWithText(Pulsante, label)).right, lessThanOrEqualTo(size.width), reason: label);
+      }
+      await everythingReachable(tester);
+    });
+
+    testWidgets('se il PC non si trova si legge perché, e si scrive l’indirizzo dal controller, su ${size.width.round()} x ${size.height.round()}', (tester) async {
+      await start(tester, paired: false, screen: size * 2, density: 2);
+      state
+        ..link = Link.notFound
+        ..report = (SearchReport()
+          ..own = ['192.168.4.20']
+          ..asked = 761
+          ..failed('porta del servizio', const SocketException('', osError: OSError('', 111))))
+        ..clearProblem(); // avvisa le schermate
+      await tester.pumpAndSettle();
+      expect(find.textContaining('questo dispositivo 192.168.4.20, 761 indirizzi provati, porta del servizio: rifiutato'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      tester.widget<Pulsante>(find.widgetWithText(Pulsante, 'Scrivi l’indirizzo')).onPressed();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await everythingReachable(tester);
+      for (final c in '1.62'.split('')) {
+        tester.widget<Lettera>(find.widgetWithText(Lettera, c)).onPressed();
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('192.168.1.62'), findsOneWidget);
+      for (final label in ['3', 'Collega']) {
+        final key = tester.getRect(find.widgetWithText(Lettera, label));
+        expect(key.right <= size.width && key.bottom <= size.height, isTrue, reason: '$label $key');
+      }
+    });
+  }
+
+  testWidgets('se il PC risponde ma non aspetta nessuno, non si dice che manca', (tester) async {
+    await start(tester, paired: false);
+    state
+      ..clearProblem()
+      ..link = Link.notFound
+      ..answered = true
+      ..problem = 'Apri "Aggiungi un dispositivo" sul PC e riprova.';
+    // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+    state.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.text('Non trovo il PC'), findsNothing);
+    expect(find.text('PC trovato'), findsOneWidget);
+  });
+
   testWidgets('un aggiornamento si installa dalla Home o dal menu', (tester) async {
     await start(tester);
     expect(find.text('Aggiorna SuperExp'), findsNothing);

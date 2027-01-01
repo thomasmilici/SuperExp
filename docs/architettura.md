@@ -56,7 +56,16 @@ Lo schermo virtuale nasce quando parte lo streaming **[V]**, quindi il gioco si 
 
 HTTPS sulla rete locale, porta 47811, certificato del trasmettitore fissato al momento dell'abbinamento. Versione nel percorso (`/v1`). Si accettano solo indirizzi di rete privata.
 
-**Scoperta:** il ricevitore manda in broadcast UDP `superexp?1` alla porta 47810 e il PC risponde `{app, port, name}`. Rispetto a mDNS **[D]**: niente librerie e niente conflitti con i servizi già attivi sulle due macchine. La risposta non prova l'identità del PC: quella la dà il certificato. Se nessuno risponde, il ricevitore fa la stessa domanda a ogni indirizzo della rete, uno per uno: alcuni router non passano dal Wi-Fi al cavo i messaggi per tutti. Ogni strada usa un collegamento suo, perché su certi telefoni l'invio a 255.255.255.255 è rifiutato e Dart chiude il collegamento che ha fallito: fino alla prova 6 questo fermava tutta la ricerca **[V, su Android simulato]**. Riserva da aggiungere: indirizzo scritto a mano.
+**Scoperta:** il ricevitore manda in broadcast UDP `superexp?1` alla porta 47810 e il PC risponde `{app, port, name}`. Rispetto a mDNS **[D]**: niente librerie e niente conflitti con i servizi già attivi sulle due macchine. La risposta non prova l'identità del PC: quella la dà il certificato. Se nessuno risponde, il ricevitore fa la stessa domanda a ogni indirizzo della rete, uno per uno: alcuni router non passano dal Wi-Fi al cavo i messaggi per tutti. Ogni strada usa un collegamento suo, perché su certi telefoni l'invio a 255.255.255.255 è rifiutato e Dart chiude il collegamento che ha fallito: fino alla prova 6 questo fermava tutta la ricerca **[V, su Android simulato]**.
+
+Su un telefono vero anche questo non è bastato: nessuna risposta in UDP, mentre dal browser dello stesso telefono `/v1/health` si apriva **[V]**. Il motivo non è noto; ipotesi: UDP filtrato fra Wi-Fi e cavo, oppure dal telefono. Perciò, insieme alle domande una per una:
+
+- il ricevitore bussa in TCP alla porta 47811 di ogni indirizzo e chiede `/v1/health`, che ora dà anche il nome del PC. Al massimo 64 per volta: su Android simulato con 190 la rete non risponde più a nessuno, nemmeno al PC **[V]**. Nella propria rete i giri sono due, perché all'avvio dell'app il primo può andare a vuoto **[V]**, e a porta aperta ci si ferma ad aspettare;
+- oltre alla propria rete guarda 192.168.0 e 192.168.1, dove può stare il PC quando in casa ci sono due router in fila;
+- "Scrivi l'indirizzo" va dritto a un indirizzo di casa, scritto con il controller. Il PC mostra il suo in "Aggiungi un dispositivo";
+- se non trova nulla, la schermata dice versione, indirizzo del dispositivo, quanti indirizzi ha provato e con quali errori.
+
+Quando un PC già abbinato cambia indirizzo lo si riconosce dal certificato, non dal nome. Lo streaming usa comunque UDP: se la rete lo blocca del tutto, trovare il PC non basta per giocare. Da provare.
 
 **Abbinamento:** ricevitore e PC mostrano lo stesso codice di 6 cifre; l'utente controlla che sia uguale e conferma sul PC. Non c'è nulla da scrivere, quindi basta il controller. È il confronto numerico già usato dal Bluetooth:
 

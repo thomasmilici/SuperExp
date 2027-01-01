@@ -47,33 +47,98 @@ class PcTuning {
   Map<String, dynamic> toJson() => {'lossProtection': lossProtection, 'encoder': encoder};
 }
 
-const _discoveryPort = 47810;
+const _discoveryPort = 47810, defaultServicePort = 47811;
 
 /// Dove cercare: [all] raggiunge tutta la rete in un colpo, [each] sono gli indirizzi di ogni rete, uno per uno.
 typedef SearchPaths = ({Set<String> all, List<List<String>> each});
 
+/// Vero per un indirizzo IPv4 intero di una rete privata.
+bool isHomeAddress(String text) =>
+    RegExp(r'^(10|192\.168|172\.(1[6-9]|2\d|3[01]))(\.\d{1,3})+$').hasMatch(text) && InternetAddress.tryParse(text)?.type == InternetAddressType.IPv4;
+
 /// Indirizzi da provare a partire da quelli di questo dispositivo. Le reti che non sono di casa si saltano.
-SearchPaths searchPaths(Iterable<String> own) {
-  final home = own.where((a) => RegExp(r'^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\.').hasMatch(a)).toSet();
+SearchPaths searchPaths(Iterable<String> own, {bool common = true}) {
+  final home = own.where(isHomeAddress).toSet();
   String net(String a) => a.substring(0, a.lastIndexOf('.'));
   return (
     // Alcune schede non inoltrano il messaggio generale: si aggiunge quello della sottorete più comune.
     all: {'255.255.255.255', '127.0.0.1', for (final a in home) '${net(a)}.255'},
     each: [
-      for (final n in home.map(net).toSet()) [for (var i = 1; i < 255; i++) if (!home.contains('$n.$i')) '$n.$i'],
+      // Con due router in fila il PC può stare nella rete dell'altro: si guarda anche in quelle che i router usano di solito.
+      if (home.isNotEmpty) for (final n in {...home.map(net), if (common) ...['192.168.1', '192.168.0']}) [for (var i = 1; i < 255; i++) if (!home.contains('$n.$i')) '$n.$i'],
     ],
   );
 }
 
+/// Com'è andata una ricerca: serve a chi non trova il PC, e a chi deve capire perché.
+class SearchReport {
+  /// Indirizzi di questo dispositivo nella rete di casa.
+  List<String> own = const [];
+
+  /// Indirizzi provati uno per uno.
+  int asked = 0;
+
+  /// Il sistema vieta all'app di usare la rete locale.
+  bool blocked = false;
+
+  /// Qualcuno nella rete ha risposto, anche solo per rifiutare: la rete locale si può usare.
+  bool _reached = false;
+
+  /// Quante volte è successo ogni errore.
+  final errors = <String, int>{};
+
+  static const _refusals = {111, 10061, 61};
+
+  void failed(String how, Object error) {
+    final code = error is SocketException ? error.osError?.errorCode : null;
+    // 1 è EPERM: Android risponde così quando manca il permesso per la rete locale.
+    if (code == 1) blocked = true;
+    if (_refusals.contains(code)) _reached = true;
+    final what = switch (code) {
+      1 || 13 => 'vietato dal sistema',
+      _ when _refusals.contains(code) => 'rifiutato',
+      101 || 113 || 10051 || 10065 => 'irraggiungibile',
+      110 || 10060 || 60 => 'nessuna risposta',
+      null when error is SocketException || error is TimeoutException => 'nessuna risposta',
+      null => '${error.runtimeType}',
+      _ => 'errore $code',
+    };
+    errors.update('$how: $what', (n) => n + 1, ifAbsent: () => 1);
+  }
+
+  /// Che cosa può fare chi gioca, quando la causa è chiara.
+  String? get advice => blocked && !_reached
+      ? 'Android non lascia usare la rete di casa a SuperExp. Nelle impostazioni del telefono apri App, SuperExp, Autorizzazioni e consenti Dispositivi nelle vicinanze.'
+      : own.isEmpty ? 'Questo dispositivo non è collegato alla rete di casa. Accendi il Wi-Fi e riprova.' : null;
+
+  /// Una riga da leggere a chi aiuta.
+  String get details => [
+        own.isEmpty ? 'nessun indirizzo di casa' : 'questo dispositivo ${own.join(' e ')}',
+        '$asked indirizzi provati',
+        for (final e in errors.entries) e.value == 1 ? e.key : '${e.key} (${e.value})',
+      ].join(', ');
+}
+
 /// Cerca i PC con SuperExp sulla rete di casa. Molti router non passano dal Wi-Fi al cavo i messaggi per tutti:
-/// se nessuno risponde e [everywhere] è vero, chiede a ogni indirizzo della rete, uno per uno.
-Future<List<FoundPc>> findPcs({Duration wait = const Duration(seconds: 2), bool everywhere = true, int port = _discoveryPort, SearchPaths? paths}) async {
-  paths ??= searchPaths([for (final card in await NetworkInterface.list(type: InternetAddressType.IPv4)) for (final a in card.addresses) a.address]);
+/// se nessuno risponde e [everywhere] è vero, chiede a ogni indirizzo della rete, uno per uno, e bussa anche alla porta del servizio.
+Future<List<FoundPc>> findPcs({
+  Duration wait = const Duration(seconds: 2),
+  bool everywhere = true,
+  bool common = true,
+  int port = _discoveryPort,
+  int servicePort = defaultServicePort,
+  SearchPaths? paths,
+  SearchReport? report,
+}) async {
+  final log = report ?? SearchReport();
+  final own = [for (final card in await NetworkInterface.list(type: InternetAddressType.IPv4)) for (final a in card.addresses) a.address];
+  log.own = [...own.where(isHomeAddress)];
+  final (:all, :each) = paths ?? searchPaths(own, common: common);
   final found = <String, FoundPc>{}, open = <RawDatagramSocket>[];
 
-  Future<void> ask(Iterable<List<String>> groups) async {
+  Future<void> ask(String how, Iterable<List<String>> groups) async {
     // Un collegamento per gruppo: se il sistema rifiuta un invio Dart chiude tutto il collegamento, e gli altri devono continuare.
-    final sockets = [for (final group in groups) (await _listen(found), group)];
+    final sockets = [for (final group in groups) (await _listen(found, (e) => log.failed(how, e)), group)];
     open.addAll([for (final (socket, _) in sockets) socket]);
     for (var i = 0; i < 2; i++) {
       for (final (socket, group) in sockets) {
@@ -87,8 +152,19 @@ Future<List<FoundPc>> findPcs({Duration wait = const Duration(seconds: 2), bool 
   }
 
   try {
-    await ask([for (final a in paths.all) [a]]);
-    if (found.isEmpty && everywhere) await ask(paths.each);
+    await ask('messaggio per tutti', [for (final a in all) [a]]);
+    if (found.isEmpty && everywhere) {
+      final home = each.firstOrNull ?? const <String>[], others = [for (final net in each.skip(1)) ...net];
+      log.asked = home.length + others.length;
+      Future<void> knock() async {
+        // Due giri nella propria rete: all'avvio dell'app, o con il Wi-Fi che si sveglia, il primo può andare a vuoto.
+        for (final (hosts, log) in [(home, SearchReport()), (home, log), (others, log)]) {
+          if (found.isEmpty) await _knock(hosts, servicePort, wait * .75, found, log);
+        }
+      }
+
+      await Future.wait([ask('messaggio diretto', each), knock()]);
+    }
   } finally {
     for (final socket in open) {
       socket.close();
@@ -100,7 +176,7 @@ Future<List<FoundPc>> findPcs({Duration wait = const Duration(seconds: 2), bool 
 final _question = utf8.encode('superexp?1');
 
 /// Un collegamento che mette in [found] i PC che rispondono.
-Future<RawDatagramSocket> _listen(Map<String, FoundPc> found) async {
+Future<RawDatagramSocket> _listen(Map<String, FoundPc> found, void Function(Object error) onError) async {
   final socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
   socket.broadcastEnabled = true;
   socket.listen((event) {
@@ -113,14 +189,58 @@ Future<RawDatagramSocket> _listen(Map<String, FoundPc> found) async {
     } on FormatException {
       // Un altro programma sulla stessa porta: si ignora.
     }
-  }, onError: (_) {}); // invio rifiutato: questa strada non c'è, restano le altre
+  }, onError: onError); // invio rifiutato: questa strada non c'è, restano le altre
   return socket;
 }
 
+/// Quanti indirizzi insieme. Su Android simulato con 190 la rete non risponde più a nessuno, con 64 il PC risponde in meno di un secondo.
+const _together = 64;
+
+/// Bussa alla porta del servizio di ogni indirizzo, finché un PC risponde.
+Future<void> _knock(List<String> hosts, int port, Duration patience, Map<String, FoundPc> found, SearchReport log) async {
+  final queue = hosts.iterator;
+  var greeting = Future<void>.value();
+  Future<void> visit() async {
+    while (true) {
+      await greeting; // a porta aperta si smette di bussare: le altre richieste rallenterebbero la presentazione
+      if (found.isNotEmpty || !queue.moveNext()) return;
+      final address = queue.current;
+      try {
+        (await Socket.connect(address, port, timeout: patience)).destroy();
+        final pc = greet(address, port: port);
+        greeting = pc.then((_) {}, onError: (_) {});
+        if (await pc case final pc?) found.putIfAbsent(pc.name, () => pc);
+      } on Exception catch (e) {
+        log.failed('porta del servizio', e);
+      }
+    }
+  }
+
+  await Future.wait([for (var i = 0; i < min(_together, hosts.length); i++) visit()]);
+}
+
+/// Il PC a questo indirizzo, oppure null se lì risponde un altro programma.
+Future<FoundPc?> greet(String address, {int port = defaultServicePort}) async {
+  final client = PcClient(address, port, patience: const Duration(seconds: 10));
+  try {
+    return switch (await client._send('GET', '/v1/health')) {
+      {'app': 'superexp', 'name': final String name} => FoundPc(address, port, name),
+      {'app': 'superexp'} => FoundPc(address, port, 'PC'), // un trasmettitore di prima non dice il nome
+      _ => null,
+    };
+  } on FormatException {
+    return null;
+  } on PcProblem {
+    return null;
+  } finally {
+    client.close();
+  }
+}
+
 class PcClient {
-  PcClient(this.address, this.port, {this._fingerprint, this.token}) {
+  PcClient(this.address, this.port, {this._fingerprint, this.token, Duration patience = const Duration(seconds: 3)}) {
     _http = HttpClient(context: SecurityContext(withTrustedRoots: false))
-      ..connectionTimeout = const Duration(seconds: 3)
+      ..connectionTimeout = patience
       ..badCertificateCallback = _check;
   }
 

@@ -103,7 +103,8 @@ public sealed class Host : IAsyncDisposable
 
     private void Map(WebApplication app)
     {
-        app.MapGet("/v1/health", () => new { app = "superexp", protocol = Protocol });
+        // Il nome è lo stesso che dà la ricerca sulla rete: serve a chi arriva qui senza passare da lì.
+        app.MapGet("/v1/health", () => new { app = "superexp", protocol = Protocol, name = Environment.MachineName });
 
         app.MapPost("/v1/pair/start", Results<Ok<PairingStart>, JsonHttpResult<Problem>> (PairStart body) =>
             Pairing.Start(body.Name, body.Commitment) is { } start

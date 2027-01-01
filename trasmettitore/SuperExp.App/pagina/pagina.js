@@ -115,6 +115,9 @@ function disegna() {
     $('passo-android').textContent = 'Inquadra il codice con il telefono o il tablet e apri l’indirizzo: l’app si scarica subito.';
   }
 
+  $('indirizzo').hidden = s.indirizzi.length === 0;
+  $('indirizzo-pc').textContent = s.indirizzi.join(' oppure ');
+
   $('dispositivi').replaceChildren(...s.dispositivi.map(d => {
     const li = crea('li', d.nome), togli = crea('button', 'Togli');
     togli.setAttribute('aria-label', `Togli ${d.nome}`);
