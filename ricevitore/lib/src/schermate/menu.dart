@@ -10,6 +10,7 @@ import '../streaming.dart';
 import 'avanzate.dart';
 import 'cerca.dart';
 import 'comuni.dart';
+import 'launcher.dart';
 import 'libreria.dart';
 
 /// Pannello laterale: la schermata sotto resta visibile, scurita.
@@ -51,6 +52,8 @@ class MenuScreen extends StatelessWidget {
               Voce('Cerca', onPressed: () => open(context, const SearchScreen())),
               const SizedBox(height: 10),
               Voce('Qualità dello streaming', note: state.quality.label, onPressed: () => open(context, const QualityScreen())),
+              const SizedBox(height: 10),
+              Voce('Installa giochi', note: 'Dai negozi del tuo PC', onPressed: () => open(context, const LaunchersScreen())),
               const SizedBox(height: 10),
               Voce('Aggiorna la libreria', note: state.link == Link.connected ? 'Collegato a ${state.pcName}' : '${state.pcName} non risponde', onPressed: state.refresh),
               const SizedBox(height: 10),

@@ -4,8 +4,8 @@ using SuperExp.Core.Sessions;
 
 namespace SuperExp.Core.Launchers;
 
-/// <summary>Giochi scelti a mano su questo PC, per quelli che non vengono da un launcher conosciuto. Dalla rete non se ne possono aggiungere.</summary>
-public sealed class ManualLibrary(string file)
+/// <summary>Giochi, oppure launcher, scelti a mano su questo PC perché SuperExp non li conosce. Dalla rete non se ne possono aggiungere.</summary>
+public sealed class ManualLibrary(string file, string prefix = "manuale")
 {
     private sealed record Entry(string Title, string Program);
 
@@ -23,12 +23,17 @@ public sealed class ManualLibrary(string file)
                        select new LauncherGame(e.Key, e.Value.Title, folder, e.Value.Program)];
     }
 
+    public bool Has(string id)
+    {
+        lock (_lock) return _entries.ContainsKey(id);
+    }
+
     /// <returns>L'identificativo, sempre uguale per lo stesso programma. Null se non è un gioco che si può seguire.</returns>
     public string? Add(string program, string title)
     {
         if (!string.Equals(Path.GetExtension(program), ".exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(program)
             || PathRules.GameFolder(Path.GetDirectoryName(program)) is null || string.IsNullOrWhiteSpace(title)) return null;
-        var id = "manuale:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(program.ToUpperInvariant())))[..16];
+        var id = $"{prefix}:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(program.ToUpperInvariant())))[..16];
         Change(() => _entries.TryAdd(id, new Entry(title.Trim(), program)));
         return id;
     }

@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SuperExp.Core.Apollo;
+using SuperExp.Core.Stores;
 
 namespace SuperExp.Servizio;
 
@@ -36,11 +37,16 @@ public sealed class Host : IAsyncDisposable
 
     /// <summary>Un ricevitore chiede di chiudere il gioco aperto. Chi ascolta deve tornare subito.</summary>
     public event Action<string>? CloseRequested;
+    /// <summary>Un ricevitore chiede di disinstallare un gioco, già confermato da chi gioca. Chi ascolta deve tornare subito.</summary>
+    public event Action<string>? UninstallRequested;
     /// <summary>Un ricevitore chiede di sospendere il PC. Chi ascolta deve lasciare il tempo di rispondere.</summary>
     public event Action? SleepRequested;
 
     /// <summary>Consegna ad Apollo il codice di Moonlight: codice, nome del dispositivo, annullamento.</summary>
     public Func<string, string, CancellationToken, Task<PinOutcome>> PinRequested { get; set; } = (_, _, _) => Task.FromResult(PinOutcome.Unavailable);
+
+    /// <summary>Procura la locandina di un gioco del catalogo, e ne dà il percorso.</summary>
+    public Func<StoreGame, CancellationToken, Task<string?>>? StoreArtwork { get; set; }
 
     private Host(HostOptions options)
     {
@@ -116,18 +122,33 @@ public sealed class Host : IAsyncDisposable
             return new { revision = library.Revision, games = body.Revision == library.Revision ? null : library.Games };
         });
         app.MapGet("/v1/status", () => new { running = Launches.Running });
-        app.MapPost("/v1/launch", Results<NoContent, JsonHttpResult<Problem>> (LaunchRequest body) => Launches.Reserve(body.Id) switch
+        app.MapGet("/v1/launchers", () => new { launchers = Catalog.Launchers });
+        app.MapPost("/v1/store/sync", (SyncRequest body) =>
+        {
+            var store = Catalog.Store;
+            return new { revision = store.Revision, games = body.Revision == store.Revision ? null : store.Games };
+        });
+        app.MapGet("/v1/store/artwork/{name}", async Task<Results<PhysicalFileHttpResult, NotFound>> (string name, CancellationToken cancel) =>
+            Catalog.StoreGameOf(name) is { } game && StoreArtwork is { } find && await find(game, cancel) is { } file ? Picture(file) : TypedResults.NotFound());
+        app.MapPost("/v1/launch", Results<NoContent, JsonHttpResult<Problem>> (LaunchRequest body) => Launches.Reserve(body.Id, body.Game) switch
         {
             LaunchResult.Reserved => TypedResults.NoContent(),
-            LaunchResult.OtherGameRunning => TypedResults.Json(new Problem("already_running", "Sul PC è aperto un altro gioco."), statusCode: 409),
-            _ => TypedResults.Json(new Problem("unknown_game", "Il gioco non è più sul PC."), statusCode: 404),
+            LaunchResult.OtherGameRunning => Busy(),
+            _ => Unknown(),
         });
-        app.MapPost("/v1/close", Results<NoContent, JsonHttpResult<Problem>> (LaunchRequest body) =>
+        app.MapPost("/v1/close", Results<NoContent, JsonHttpResult<Problem>> (GameRequest body) =>
         {
             var running = Launches.Running;
             if (running is not null && running != body.Id)
-                return TypedResults.Json(new Problem("already_running", "Sul PC è aperto un altro gioco."), statusCode: 409);
+                return Busy();
             if (running is not null) CloseRequested?.Invoke(running);
+            return TypedResults.NoContent();
+        });
+        app.MapPost("/v1/uninstall", Results<NoContent, JsonHttpResult<Problem>> (GameRequest body) =>
+        {
+            if (!Catalog.Library.Games.Any(g => g.Id == body.Id && g.Removable)) return Unknown();
+            if (Launches.Running == body.Id) return TypedResults.Json(new Problem("already_running", "Il gioco è aperto: chiudilo e riprova."), statusCode: 409);
+            UninstallRequested?.Invoke(body.Id);
             return TypedResults.NoContent();
         });
         app.MapPost("/v1/sleep", () =>
@@ -169,9 +190,17 @@ public sealed class Host : IAsyncDisposable
                 : TypedResults.Json(new Problem("bad_speed", "Velocità non prevista."), statusCode: 400));
         app.MapGet("/v1/artwork/{hash}", Results<PhysicalFileHttpResult, NotFound> (string hash) =>
             Catalog.FileOf(hash) is { } file && File.Exists(file)
-                ? TypedResults.PhysicalFile(file, file.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg")
+                ? Picture(file)
                 : TypedResults.NotFound());
     }
+
+    private static PhysicalFileHttpResult Picture(string file) =>
+        TypedResults.PhysicalFile(file, file.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg");
+
+    private JsonHttpResult<Problem> Busy() => TypedResults.Json(new Problem("already_running",
+        Catalog.Launchers.Any(l => l.Id == Launches.Running) ? "Sul PC è aperto un launcher." : "Sul PC è aperto un altro gioco."), statusCode: 409);
+
+    private static JsonHttpResult<Problem> Unknown() => TypedResults.Json(new Problem("unknown_game", "Non c’è più sul PC."), statusCode: 404);
 
     private static JsonHttpResult<Problem> PairingFailed() =>
         TypedResults.Json(new Problem("pairing_failed", "Abbinamento annullato o scaduto. Riprova."), statusCode: 410);
@@ -197,7 +226,8 @@ public sealed class Host : IAsyncDisposable
     private sealed record PairReveal(string Id, byte[] Nonce);
     private sealed record PairCollect(string Id);
     private sealed record PairToken(string Token);
-    private sealed record LaunchRequest(string Id);
+    private sealed record LaunchRequest(string Id, string? Game = null);
+    private sealed record GameRequest(string Id);
     private sealed record StreamPair(string? Pin);
     private sealed record SyncRequest(string? Revision);
     private sealed record ProbeRequest(int Mbps);

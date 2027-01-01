@@ -14,4 +14,16 @@ void main() {
     expect(archive.image('vecchia').existsSync(), isFalse);
     expect(archive.image('nuova').existsSync(), isTrue);
   });
+
+  test('Le locandine del catalogo stanno a parte', () {
+    final folder = Directory.systemTemp.createTempSync();
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final archive = Archive(folder.path)
+      ..saveCover('a', [1])
+      ..saveCover('b', [2])
+      ..keepImages({})
+      ..keepCovers({'a'});
+    expect(archive.cover('a').existsSync(), isTrue);
+    expect(archive.cover('b').existsSync(), isFalse);
+  });
 }

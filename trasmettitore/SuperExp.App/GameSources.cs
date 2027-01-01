@@ -21,6 +21,7 @@ internal sealed class GameSources(Catalog catalog)
     private readonly HttpClient _web = new() { Timeout = TimeSpan.FromSeconds(30) };
     private readonly SemaphoreSlim _one = new(1, 1);
     private readonly ManualLibrary _manual = new(Path.Combine(AppFolders.Data, "manuali.json"));
+    private readonly ManualLibrary _manualLaunchers = new(Path.Combine(AppFolders.Data, "launcher.json"), LauncherApps.Prefix);
     private readonly ConcurrentQueue<string> _renamed = new();
     private GameDataCache? _data;
     private ImageStore? _images;
@@ -28,7 +29,26 @@ internal sealed class GameSources(Catalog catalog)
     private volatile bool _wanted;
     private volatile IReadOnlyDictionary<string, BridgeTarget> _targets = new Dictionary<string, BridgeTarget>();
 
-    public BridgeTarget? Find(string id) => _targets.GetValueOrDefault(id);
+    private volatile IReadOnlyList<LauncherApp> _launchers = [];
+
+    /// <param name="page">Con un launcher, il gioco di cui aprire la pagina.</param>
+    public BridgeTarget? Find(string id, string? page = null) =>
+        _targets.GetValueOrDefault(id) ?? (_launchers.FirstOrDefault(l => l.Id == id) is { } app ? BridgeTarget.From(app, page is null ? null : LauncherApps.Page(page)) : null);
+
+    /// <summary>Il gioco a cui appartiene un processo.</summary>
+    public BridgeTarget? Of(uint pid) => pid == 0 ? null : _targets.Values.FirstOrDefault(t => t.Owns(pid));
+
+    /// <summary>Un gioco aperto adesso, chiunque l'abbia avviato.</summary>
+    public BridgeTarget? Open() => _targets.Values.FirstOrDefault(t => GameProbe.Sample(t.Owns).GameRunning);
+
+    /// <summary>Aggiunge un launcher che SuperExp non conosce, scelto su questo PC.</summary>
+    /// <returns>Il motivo, da mostrare, se non si può.</returns>
+    public string? AddLauncher(string program)
+    {
+        if (PathRules.IsInside(program, Environment.GetFolderPath(Environment.SpecialFolder.Windows))) return "Questo programma fa parte di Windows: scegli quello del launcher.";
+        if (_launchers.Any(l => l.Owns(program))) return "Questo launcher è già nell’elenco.";
+        return _manualLaunchers.Add(program, Title(program) ?? "Launcher") is null ? "Scegli il programma del launcher, dentro la sua cartella." : null;
+    }
 
     /// <summary>Aggiunge un programma scelto su questo PC. Il titolo è quello che il programma dichiara, e si può cambiare.</summary>
     /// <returns>Il motivo, da mostrare, se non si può.</returns>
@@ -37,18 +57,29 @@ internal sealed class GameSources(Catalog catalog)
         // Chiudere un gioco che sta nella cartella di Windows vorrebbe dire chiudere Windows.
         if (PathRules.IsInside(program, Environment.GetFolderPath(Environment.SpecialFolder.Windows))) return "Questo programma fa parte di Windows: scegli quello del gioco.";
         if (_folders.Any(f => PathRules.IsInside(program, f))) return "Questo gioco è già nell’elenco.";
+        return _manual.Add(program, Title(program) ?? "Gioco") is null ? "Scegli il programma del gioco, dentro la sua cartella." : null;
+    }
+
+    /// <summary>Aggiunto a mano, quindi si può rinominare e togliere.</summary>
+    public bool IsManual(string launcher) => _manualLaunchers.Has(launcher);
+
+    private static string? Title(string program)
+    {
         var about = FileVersionInfo.GetVersionInfo(program);
-        var title = new[] { about.ProductName, about.FileDescription, Path.GetFileName(Path.GetDirectoryName(program)) }.FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));
-        return _manual.Add(program, title ?? "Gioco") is null ? "Scegli il programma del gioco, dentro la sua cartella." : null;
+        return new[] { about.ProductName, about.FileDescription, Path.GetFileName(Path.GetDirectoryName(program)) }.FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));
     }
 
     public void RenameManual(string id, string title)
     {
+        _manualLaunchers.Rename(id, title);
         // Scheda e locandina possono essere di un altro gioco: si cercano di nuovo.
         if (_manual.Rename(id, title)) _renamed.Enqueue(id);
     }
 
-    public void RemoveManual(string id) => _manual.Remove(id);
+    public void RemoveManual(string id)
+    {
+        if (!_manual.Remove(id)) _manualLaunchers.Remove(id);
+    }
 
     public void Played(string id) => _history.Played(id, DateTimeOffset.UtcNow);
 
@@ -97,6 +128,9 @@ internal sealed class GameSources(Catalog catalog)
         var sources = new Dictionary<string, Func<CancellationToken, Task<GameData?>>>();
         // Alcuni giochi si installano da un launcher e ne aprono un altro, e compaiono in tutti e due: vale quello da cui vengono.
         var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var programs = LauncherFolders.Programs();
+        IReadOnlyList<LauncherApp> launchers =
+            [.. LauncherApps.Find(LauncherFolders.Handler, programs), .. XboxLibrary.HasApp ? [LauncherApps.Xbox] : Array.Empty<LauncherApp>(), .. LauncherApps.From(_manualLaunchers.Scan())];
         var root = SteamRoot();
         foreach (var game in root is null ? [] : SteamLibrary.Scan(root))
         {
@@ -108,12 +142,13 @@ internal sealed class GameSources(Catalog catalog)
         foreach (var game in EpicLibrary.Scan(LauncherFolders.EpicManifests))
             if (folders.Add(game.InstallPath))
                 Add(game.Id, game.Title, null, NoArtwork, art => BridgeTarget.From(game, art), cancel => AskEpic(game, cancel));
-        var programs = LauncherFolders.Programs();
         foreach (var game in (IEnumerable<LauncherGame>)[.. EaLibrary.Scan(programs), .. UbisoftLibrary.Scan(LauncherFolders.Ubisoft(), programs),
                      .. GogLibrary.Scan(programs), .. ProgramLibrary.Scan(programs), .. _manual.Scan()])
             if (folders.Add(game.InstallPath))
                 Add(game.Id, game.Title, null, NoArtwork, art => BridgeTarget.From(game, art), cancel => AskByTitle(game.Title, cancel));
         _targets = targets;
+        _launchers = launchers;
+        catalog.Launchers = [.. launchers.OrderBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase).Select(l => new LauncherCard(l.Id, l.Name, l.UsesPad))];
         _folders = folders;
         catalog.Replace(entries.OrderBy(e => e.Title, StringComparer.CurrentCultureIgnoreCase));
         return sources;
@@ -122,7 +157,8 @@ internal sealed class GameSources(Catalog catalog)
         {
             var art = Best(id, local);
             targets[id] = target(art);
-            entries.Add(new CatalogEntry(id, title, _history.LastPlayed(id, played), art, _data!.Get(id)?.Info));
+            entries.Add(new CatalogEntry(id, title, _history.LastPlayed(id, played), art, _data!.Get(id)?.Info,
+                launchers.FirstOrDefault(l => l.Id == LauncherApps.Of(id))?.Id, Removable: id.StartsWith("xbox:", StringComparison.Ordinal)));
             sources[id] = ask;
         }
     }
@@ -165,6 +201,6 @@ internal sealed class GameSources(Catalog catalog)
         data is null || steam is null ? data ?? steam
             : data with { SpareCoverUrl = steam.CoverUrl, Info = data.Info is { } info ? info with { Metacritic = steam.Info?.Metacritic } : steam.Info };
 
-    private static string? SteamRoot() =>
+    internal static string? SteamRoot() =>
         Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) is string path && Directory.Exists(path) ? Path.GetFullPath(path) : null;
 }

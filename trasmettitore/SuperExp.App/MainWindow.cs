@@ -22,9 +22,9 @@ internal sealed class MainWindow : Form
     private readonly Agent _agent;
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(15, 20, 27) };
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 500 };
-    private string? _sent, _gameTrouble;
+    private string? _sent, _gameTrouble, _steamTrouble;
     private SetupOutcome _outcome, _passwordOutcome;
-    private bool _ready, _preparing, _renewing, _updating, _updateFailed, _apolloRunning, _prepared, _tunable;
+    private bool _steamWait, _ready, _preparing, _renewing, _updating, _updateFailed, _apolloRunning, _prepared, _tunable;
 
     public MainWindow(Agent agent)
     {
@@ -128,9 +128,13 @@ internal sealed class MainWindow : Form
             case "avvio": Autostart.Enabled = root.TryGetProperty("attivo", out var on) && on.ValueKind == JsonValueKind.True; break;
             case "cerca": _agent.Rescan(); break;
             // I messaggi aspettano: una finestra di scelta aperta qui dentro bloccherebbe la pagina.
-            case "scegli": BeginInvoke(ChooseGame); break;
+            case "scegli": BeginInvoke(() => Choose("Scegli il programma del gioco", games => games.AddManual)); break;
+            case "scegli-launcher": BeginInvoke(() => Choose("Scegli il programma del launcher", games => games.AddLauncher)); break;
             case "rinomina": _agent.Games?.RenameManual(Text("id"), Text("nome")); _agent.Rescan(); break;
             case "dimentica": _agent.Games?.RemoveManual(Text("id")); _agent.Rescan(); break;
+            case "steam-pagina": Process.Start(new ProcessStartInfo("https://steamcommunity.com/dev/apikey") { UseShellExecute = true })?.Dispose(); break;
+            case "steam-collega": ConnectSteam(Text("chiave")); break;
+            case "steam-scollega": ConnectSteam(null); break;
             case "prepara": Prepare(); break;
             case "apollo-entra": _ = _agent.CheckApolloAsync(new ApolloLogin(Text("nome"), Text("password"))); break;
             case "apollo-nuova": RenewPassword(); break;
@@ -141,12 +145,22 @@ internal sealed class MainWindow : Form
         Push();
     }
 
-    private void ChooseGame()
+    private void Choose(string title, Func<GameSources, Func<string, string?>> add)
     {
-        using var choice = new OpenFileDialog { Title = "Scegli il programma del gioco", Filter = "Programmi (*.exe)|*.exe", DereferenceLinks = true };
+        using var choice = new OpenFileDialog { Title = title, Filter = "Programmi (*.exe)|*.exe", DereferenceLinks = true };
         if (choice.ShowDialog(this) != DialogResult.OK || _agent.Games is not { } games) return;
-        _gameTrouble = games.AddManual(choice.FileName);
+        _gameTrouble = add(games)(choice.FileName);
         if (_gameTrouble is null) _agent.Rescan(); else Push();
+    }
+
+    private async void ConnectSteam(string? key)
+    {
+        if (_steamWait) return;
+        (_steamWait, _steamTrouble) = (true, null);
+        Push();
+        _steamTrouble = await _agent.ConnectSteamAsync(key);
+        _steamWait = false;
+        if (!IsDisposed) Push();
     }
 
     public async void InstallUpdate()
@@ -221,7 +235,16 @@ internal sealed class MainWindow : Form
             avvio = Autostart.Enabled,
             inCorso = _agent.PlayingTitle,
             giochi = host?.Catalog.Library.Games.Select(g => new { id = g.Id, titolo = g.Title, locandina = g.Cover, fonte = g.Id.Split(':')[0] }) ?? [],
+            launcher = host?.Catalog.Launchers.Select(l => new { id = l.Id, titolo = l.Name, mio = _agent.Games?.IsManual(l.Id) ?? false }) ?? [],
             problemaGioco = _gameTrouble,
+            steam = new
+            {
+                presente = host?.Catalog.Launchers.Any(l => l.Id == "launcher:steam") ?? false,
+                collegato = _agent.Stores?.SteamConnected ?? false,
+                giochi = _agent.Stores?.SteamGames ?? 0,
+                attesa = _steamWait,
+                problema = _steamTrouble,
+            },
             dispositivi = host?.Devices.All.Select(d => new { id = d.Id, nome = d.Name }) ?? [],
             richiesta = host?.Pairing.Pending is { } p ? new { id = p.Id, nome = p.Name, codice = p.Code } : null,
         }, Json);

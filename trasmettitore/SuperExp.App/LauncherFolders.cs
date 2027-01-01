@@ -22,6 +22,13 @@ internal static class LauncherFolders
         .. Programs(RegistryHive.CurrentUser, RegistryView.Registry64, Uninstall + @"\AmazonGames"), // Amazon tiene i suoi un livello più sotto
     ];
 
+    /// <summary>Il comando che Windows esegue per gli indirizzi di un launcher.</summary>
+    public static string? Handler(string scheme)
+    {
+        try { return Registry.GetValue($@"HKEY_CLASSES_ROOT\{scheme}\shell\open\command", null, null) as string; }
+        catch (Exception e) when (e is IOException or System.Security.SecurityException) { return null; }
+    }
+
     public static IReadOnlyList<(string Number, string? Folder)> Ubisoft() => Read(RegistryHive.LocalMachine, RegistryView.Registry32,
         @"SOFTWARE\Ubisoft\Launcher\Installs", (name, key) => (name, key.GetValue("InstallDir") as string));
 

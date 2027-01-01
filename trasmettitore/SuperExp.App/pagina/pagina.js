@@ -15,7 +15,7 @@ const esitiPassword = {
 };
 const fonti = { steam: 'Steam', xbox: 'Xbox', epic: 'Epic', ea: 'EA', ubisoft: 'Ubisoft', gog: 'GOG',
   battlenet: 'Battle.net', rockstar: 'Rockstar', riot: 'Riot', amazon: 'Amazon', manuale: 'Aggiunto da te' };
-let stato = null, pagina = 'pc', noti = null, inModifica = null;
+let stato = null, pagina = 'pc', noti = null, inModifica = null, collegaSteam = false;
 
 // Nomi di giochi e dispositivi arrivano da fuori: entrano solo come testo.
 function crea(tag, testo, classe) {
@@ -47,7 +47,7 @@ function controllo(nome, va, testo) {
   return li;
 }
 
-// Solo per i giochi aggiunti a mano: gli altri seguono il loro launcher.
+// Solo per giochi e launcher aggiunti a mano: gli altri seguono quello che c’è sul PC.
 function comandi(g) {
   const riga = crea('div', '', 'comandi'), rinomina = crea('button', 'Rinomina', 'testuale'), togli = crea('button', 'Togli', 'testuale');
   rinomina.setAttribute('aria-label', `Rinomina ${g.titolo}`);
@@ -141,6 +141,23 @@ function disegna() {
     return li;
   }));
   $('nessun-gioco').hidden = giochi > 0;
+  $('launcher').replaceChildren(...s.launcher.map(l => {
+    const li = crea('li', l.titolo);
+    if (l.mio) li.append(comandi(l));
+    return li;
+  }));
+  $('nessun-launcher').hidden = s.launcher.length > 0;
+  $('steam').hidden = !s.steam.presente;
+  if (s.steam.collegato) collegaSteam = false;
+  $('steam-modulo').hidden = !collegaSteam;
+  $('steam-mostra').hidden = s.steam.collegato || collegaSteam;
+  $('steam-perche').hidden = s.steam.collegato;
+  $('steam-scollega').hidden = !s.steam.collegato;
+  $('steam-collega').disabled = s.steam.attesa;
+  const detto = s.steam.attesa ? 'Un momento, chiedo a Steam.' : s.steam.problema ?? (!s.steam.collegato ? '' : s.steam.giochi === 1 ? 'Collegato: 1 gioco.' : `Collegato: ${s.steam.giochi} giochi.`);
+  $('steam-stato').textContent = detto;
+  $('steam-stato').hidden = !detto;
+  if (s.steam.collegato) $('steam-chiave').value = '';
   $('problema-gioco').textContent = s.problemaGioco ?? '';
   $('problema-gioco').hidden = !s.problemaGioco;
 
@@ -187,6 +204,11 @@ $('apollo-apri').onclick = () => chiedi('apollo-apri');
 $('aggiorna').onclick = () => chiedi('aggiorna');
 $('cerca').onclick = () => chiedi('cerca');
 $('scegli').onclick = () => chiedi('scegli');
+$('scegli-launcher').onclick = () => chiedi('scegli-launcher');
+$('steam-mostra').onclick = () => { collegaSteam = true; disegna(); $('steam-chiave').focus(); };
+$('steam-pagina').onclick = () => chiedi('steam-pagina');
+$('steam-scollega').onclick = () => chiedi('steam-scollega');
+$('steam-modulo').onsubmit = e => { e.preventDefault(); chiedi('steam-collega', { chiave: $('steam-chiave').value }); };
 $('annulla').onclick = () => $('rinomina').hidden = true;
 $('rinomina').onsubmit = e => {
   e.preventDefault();

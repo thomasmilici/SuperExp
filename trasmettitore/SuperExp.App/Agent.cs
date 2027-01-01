@@ -15,11 +15,16 @@ internal sealed class Agent : ApplicationContext
     // Una finestra mai mostrata, solo per tornare nel thread dell'interfaccia.
     private readonly Control _ui = new();
     private readonly RegisteredWaitHandle _show;
-    private readonly System.Windows.Forms.Timer _rescan = new() { Interval = 10 * 60 * 1000 };
+    private const int Often = 60 * 1000, Seldom = 10 * 60 * 1000;
+    private static readonly TimeSpan LongestDownload = TimeSpan.FromHours(3);
+
+    private readonly System.Windows.Forms.Timer _rescan = new() { Interval = Seldom };
+    private DateTimeOffset _launcherAt;
     private MainWindow? _window;
     private Host? _host;
     private Discovery? _discovery;
     private GameSources? _games;
+    private StoreSources? _stores;
     private BridgeServer? _bridge;
     private Cover? _cover;
     private CancellationTokenSource? _watching;
@@ -42,7 +47,14 @@ internal sealed class Agent : ApplicationContext
         _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenWindow(); };
         _tray.BalloonTipClicked += (_, _) => OpenWindow();
         _show = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => _ui.BeginInvoke(OpenWindow), null, Timeout.Infinite, false);
-        _rescan.Tick += (_, _) => Rescan();
+        _rescan.Tick += (_, _) =>
+        {
+            // Dopo un passaggio in un launcher qualcosa si sta forse installando: deve comparire presto.
+            if (_rescan.Interval == Often && DateTimeOffset.UtcNow - _launcherAt > LongestDownload) _rescan.Interval = Seldom;
+            // Ma non durante una partita, quando il PC serve tutto al gioco.
+            if (_rescan.Interval == Often && _host?.Launches.Running is { } open && _games?.Find(open)?.Launcher is null) return;
+            Rescan();
+        };
         _updates = new Updates(_web, Version);
         _hourly.Tick += (_, _) => { CheckUpdate(); CheckAndroidApp(); };
         _hourly.Start();
@@ -67,6 +79,7 @@ internal sealed class Agent : ApplicationContext
     public string? PlayingTitle => _host?.Launches.Running is { } id ? _games?.Find(id)?.Title : null;
 
     public GameSources? Games => _games;
+    public StoreSources? Stores => _stores;
 
     private async void Start()
     {
@@ -74,12 +87,15 @@ internal sealed class Agent : ApplicationContext
         {
             var host = await Host.StartAsync(new HostOptions(AppFolders.Data, Setup.ServicePort, IPAddress.Any));
             _games = new GameSources(host.Catalog);
+            _stores = new StoreSources(host.Catalog);
+            host.StoreArtwork = _stores.ArtworkAsync;
             _discovery = new Discovery(Setup.ServicePort, Environment.MachineName, probe: host.Probe);
             _bridge = new BridgeServer(Program.BridgePipe, stop => _ui.InvokeAsync(async _ => await PlayAsync(stop)));
             host.CloseRequested += CloseGame;
             host.SleepRequested += Sleep;
             host.PinRequested = SendPinAsync;
             host.Tuner = new ApolloTuner(() => host.Launches.Running is not null);
+            host.UninstallRequested += Uninstall;
             _host = host;
             _ = CheckApolloAsync();
             _rescan.Start();
@@ -101,6 +117,30 @@ internal sealed class Agent : ApplicationContext
         catch (OperationCanceledException) { }
         catch (Exception e) { Log.Write($"Ricerca dei giochi non riuscita: {e}"); }
         _window?.Push();
+        // Il catalogo sono decine di richieste: mai mentre si gioca.
+        if (_host?.Launches.Running is not null) return;
+        try { await _stores!.RefreshAsync(_stop.Token); }
+        catch (OperationCanceledException) { }
+        catch (Exception e) { Log.Write($"Catalogo non aggiornato: {e.Message}"); }
+        _window?.Push();
+    }
+
+    /// <returns>Il motivo, da mostrare, se non si può.</returns>
+    public async Task<string?> ConnectSteamAsync(string? key)
+    {
+        try
+        {
+            if (_stores is null) return "SuperExp non è ancora pronto. Riprova tra poco.";
+            if (key is not null) return await _stores.ConnectSteamAsync(key, _stop.Token);
+            await _stores.DisconnectSteamAsync(_stop.Token);
+            return null;
+        }
+        catch (OperationCanceledException) { return null; }
+        catch (Exception e)
+        {
+            Log.Write($"Collegamento a Steam non riuscito: {e.Message}");
+            return "Non sono riuscito a salvare la chiave su questo PC.";
+        }
     }
 
     private async void CheckUpdate()
@@ -187,7 +227,7 @@ internal sealed class Agent : ApplicationContext
     private async Task<int> PlayAsync(CancellationToken stop)
     {
         var desk = _host!.Launches;
-        if (desk.Take() is not { } id || _games!.Find(id) is not { } game)
+        if (desk.Take() is not { } asked || _games!.Find(asked.Id, asked.Game) is not { } game)
         {
             Log.Write("Il ponte è stato aperto senza un gioco prenotato.");
             return 3;
@@ -195,21 +235,23 @@ internal sealed class Agent : ApplicationContext
 
         _watching?.Cancel();
         _cover?.Close();
-        desk.Running = id;
-        _games.Played(id);
+        var id = desk.Running = asked.Id;
+        if (game.Launcher is null) _games.Played(id);
+        else (_rescan.Interval, _launcherAt) = (Often, DateTimeOffset.UtcNow);
         _window?.Push();
-        var cover = _cover = new Cover(game);
+        var cover = _cover = new Cover(game, _games);
         try
         {
             var outcome = await cover.PlayAsync(stop);
-            _games.Played(id);
-            desk.Running = null;
+            if (game.Launcher is null) _games.Played(id);
+            await LeftAsync(game);
             return outcome;
         }
         catch (OperationCanceledException)
         {
             // Apollo ha chiuso la sessione ma il gioco può essere ancora aperto: va detto ai ricevitori.
-            WatchUntilClosed(game);
+            if (game.Launcher is null) WatchUntilClosed(game);
+            else await LeftAsync(game);
             throw;
         }
         catch (Exception e)
@@ -223,6 +265,14 @@ internal sealed class Agent : ApplicationContext
         {
             Rescan();
         }
+    }
+
+    /// <summary>La sessione è finita. Da un launcher si può aver aperto un gioco, che resta aperto come gli altri.</summary>
+    private async Task LeftAsync(BridgeTarget target)
+    {
+        var opened = target.Launcher is null ? null : await Task.Run(_games!.Open);
+        _host!.Launches.Running = opened?.Id;
+        if (opened is not null) WatchUntilClosed(opened);
     }
 
     private async void WatchUntilClosed(BridgeTarget game)
@@ -242,6 +292,11 @@ internal sealed class Agent : ApplicationContext
     private void CloseGame(string id) => _ = Task.Run(async () =>
     {
         if (_games?.Find(id) is not { } game) return;
+        if (game.Launcher is not null)
+        {
+            _ui.BeginInvoke(() => _cover?.LeaveLauncher());
+            return;
+        }
         Log.Write($"Chiusura di {game.Title} chiesta da un ricevitore.");
         try
         {
@@ -249,6 +304,18 @@ internal sealed class Agent : ApplicationContext
         }
         catch (OperationCanceledException) { }
         catch (Exception e) { Log.Write($"Chiusura non riuscita: {e.Message}"); }
+    });
+
+    private void Uninstall(string id) => _ = Task.Run(async () =>
+    {
+        Log.Write($"Disinstallazione di {id} chiesta da un ricevitore.");
+        try
+        {
+            if (await XboxLibrary.RemoveAsync(id, _stop.Token) is { } trouble) Log.Write($"Disinstallazione non riuscita: {trouble}");
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e) { Log.Write($"Disinstallazione non riuscita: {e.Message}"); }
+        _ui.BeginInvoke(Rescan);
     });
 
     private void Sleep() => _ = Task.Run(async () =>

@@ -7,6 +7,7 @@ import '../aspetto/tema.dart';
 import '../comandi.dart';
 import '../modello.dart';
 import 'comuni.dart';
+import 'launcher.dart';
 import 'rapido.dart';
 
 class GameScreen extends StatelessWidget {
@@ -50,9 +51,13 @@ class GameScreen extends StatelessWidget {
     final coverHeight = min(MediaQuery.sizeOf(context).height - 1130, 560.0);
     final score = [if (info?.metacritic != null) ...[_Score(info!.metacritic!), const SizedBox(width: 22), const _Fact('Metacritic', 'su 100'), const SizedBox(width: 54)]];
     final details = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_Facts(facts.take(2)), const SizedBox(height: 18), _Facts(facts.skip(2))]);
+    final removable = game.removable || game.launcher != null;
     return PadScreen(
-      on: {Pad.b: () => back(context), Pad.quick: () => openPanel(context, const QuickPanel()), Pad.y: () => state.toggleLater(game)},
-      hints: [('A', 'Scegli'), ('Y', later ? 'Togli da Gioca dopo' : 'Gioca dopo'), ('B', 'Indietro')],
+      on: {
+        Pad.b: () => back(context), Pad.quick: () => openPanel(context, const QuickPanel()), Pad.y: () => state.toggleLater(game),
+        if (removable) Pad.x: () => open(context, UninstallScreen(game)),
+      },
+      hints: [('A', 'Scegli'), if (removable) ('X', 'Disinstalla'), ('Y', later ? 'Togli da Gioca dopo' : 'Gioca dopo'), ('B', 'Indietro')],
       child: GameRoom(
         game: game,
         show: narrow ? Proiezione.sfondo : Proiezione.copertina,

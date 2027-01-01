@@ -53,13 +53,30 @@
     <div class="testa"><h1>Giochi su questo PC</h1><div class="azioni"><button id="scegli">Aggiungi un gioco</button><button id="cerca">Cerca di nuovo</button></div></div>
     <p class="sotto" id="problema-gioco" role="alert" hidden></p>
     <form class="rinomina" id="rinomina" hidden>
-      <label for="nome-gioco">Titolo del gioco</label>
+      <label for="nome-gioco">Nome</label>
       <input id="nome-gioco" maxlength="200" required autocomplete="off">
       <div class="azioni"><button class="primario">Salva</button><button type="button" id="annulla">Annulla</button></div>
-      <p class="nota">Con il titolo esatto SuperExp trova da solo locandina e scheda.</p>
+      <p class="nota">Con il titolo esatto di un gioco SuperExp trova da solo locandina e scheda.</p>
     </form>
     <ul class="griglia" id="elenco"></ul>
     <p class="vuoto" id="nessun-gioco">Non ho trovato giochi. Riconosco quelli installati con Steam, Xbox, Epic, EA, Ubisoft, GOG, Battle.net, Rockstar, Riot e Amazon. Gli altri si aggiungono a mano.</p>
+
+    <div class="testa"><h2>Launcher da aprire sulla TV</h2><button id="scegli-launcher">Aggiungi un launcher</button></div>
+    <p class="nota">Dalla TV si aprono questi negozi per sfogliare, installare e disinstallare. Accedi a ciascuno su questo PC, una volta sola: sulla TV lo troverai già pronto.</p>
+    <ul class="righe" id="launcher"></ul>
+    <p class="vuoto" id="nessun-launcher">Non ho trovato launcher su questo PC.</p>
+
+    <div id="steam" hidden>
+      <div class="testa"><h2>I tuoi giochi di Steam sulla TV</h2><button id="steam-mostra">Collega Steam</button><button id="steam-scollega" hidden>Scollega</button></div>
+      <p class="nota" id="steam-perche">Se vuoi, dalla TV vedi anche i giochi che possiedi ma non hai installato.</p>
+      <p class="sotto" id="steam-stato" role="status" hidden></p>
+      <form class="rinomina" id="steam-modulo" hidden>
+        <label for="steam-chiave">Chiave di Steam</label>
+        <input id="steam-chiave" type="password" maxlength="64" required autocomplete="off" spellcheck="false">
+        <div class="azioni"><button class="primario" id="steam-collega">Collega</button><button type="button" id="steam-pagina">Apri la pagina di Steam</button></div>
+        <p class="nota">La crei sul sito di Steam con il tuo account: come nome di dominio puoi scrivere «localhost». SuperExp la usa solo per leggere l’elenco dei tuoi giochi e la tiene cifrata su questo PC. È personale come una password: non darla a nessuno. Puoi revocarla dalla stessa pagina.</p>
+      </form>
+    </div>
   </section>
 
   <section id="aggiungi" hidden>
