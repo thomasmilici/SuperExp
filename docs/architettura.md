@@ -60,7 +60,7 @@ HTTPS sulla rete locale, porta 47811, certificato del trasmettitore fissato al m
 
 Su un telefono vero anche questo non è bastato: nessuna risposta in UDP, mentre dal browser dello stesso telefono `/v1/health` si apriva **[V]**. Il motivo non è noto; ipotesi: UDP filtrato fra Wi-Fi e cavo, oppure dal telefono. Perciò, insieme alle domande una per una:
 
-- il ricevitore bussa in TCP alla porta 47811 di ogni indirizzo e chiede `/v1/health`, che ora dà anche il nome del PC;
+- il ricevitore bussa in TCP alla porta 47811 di ogni indirizzo e chiede `/v1/health`, che ora dà anche il nome del PC. Al massimo 64 per volta: su Android simulato con 190 la rete non risponde più a nessuno, nemmeno al PC **[V]**. Nella propria rete i giri sono due, perché all'avvio dell'app il primo può andare a vuoto **[V]**, e a porta aperta ci si ferma ad aspettare;
 - oltre alla propria rete guarda 192.168.0 e 192.168.1, dove può stare il PC quando in casa ci sono due router in fila;
 - "Scrivi l'indirizzo" va dritto a un indirizzo di casa, scritto con il controller. Il PC mostra il suo in "Aggiungi un dispositivo";
 - se non trova nulla, la schermata dice versione, indirizzo del dispositivo, quanti indirizzi ha provato e con quali errori.

@@ -65,7 +65,7 @@ class _Search extends StatelessWidget {
           SizedBox(
             width: 860,
             child: Text(
-              found ? 'Sul PC apri SuperExp e scegli "Aggiungi un dispositivo".' : problem ?? 'Accendi il PC, apri SuperExp e scegli "Aggiungi un dispositivo".',
+              found ? 'Sul PC apri SuperExp e scegli "Aggiungi un dispositivo". La ricerca può durare mezzo minuto.' : problem ?? 'Accendi il PC, apri SuperExp e scegli "Aggiungi un dispositivo".',
               style: Tema.grande,
             ),
           ),

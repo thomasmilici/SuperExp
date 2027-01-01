@@ -259,7 +259,7 @@ class AppState extends ChangeNotifier {
         } on Exception {
           // Il PC può aver cambiato indirizzo. Il certificato fissato garantisce che sia ancora lui.
           // Con il PC spento la ricerca un indirizzo alla volta si fa solo ogni tanto, circa ogni cinque minuti.
-          final others = (await findPcs(everywhere: _lost++ % 20 == 0)).where((f) => f.address != _pc!.address);
+          final others = (await findPcs(everywhere: _lost++ % 20 == 0, common: false)).where((f) => f.address != _pc!.address);
           // Il nome può mancare, quindi non si guarda: decide il certificato.
           final moved = [for (final f in others) _pc!.at(f.address, f.port)];
           if (moved.isEmpty) rethrow;

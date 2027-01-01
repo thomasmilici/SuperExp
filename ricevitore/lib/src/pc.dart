@@ -57,7 +57,7 @@ bool isHomeAddress(String text) =>
     RegExp(r'^(10|192\.168|172\.(1[6-9]|2\d|3[01]))(\.\d{1,3})+$').hasMatch(text) && InternetAddress.tryParse(text)?.type == InternetAddressType.IPv4;
 
 /// Indirizzi da provare a partire da quelli di questo dispositivo. Le reti che non sono di casa si saltano.
-SearchPaths searchPaths(Iterable<String> own) {
+SearchPaths searchPaths(Iterable<String> own, {bool common = true}) {
   final home = own.where(isHomeAddress).toSet();
   String net(String a) => a.substring(0, a.lastIndexOf('.'));
   return (
@@ -65,7 +65,7 @@ SearchPaths searchPaths(Iterable<String> own) {
     all: {'255.255.255.255', '127.0.0.1', for (final a in home) '${net(a)}.255'},
     each: [
       // Con due router in fila il PC può stare nella rete dell'altro: si guarda anche in quelle che i router usano di solito.
-      if (home.isNotEmpty) for (final n in {...home.map(net), '192.168.1', '192.168.0'}) [for (var i = 1; i < 255; i++) if (!home.contains('$n.$i')) '$n.$i'],
+      if (home.isNotEmpty) for (final n in {...home.map(net), if (common) ...['192.168.1', '192.168.0']}) [for (var i = 1; i < 255; i++) if (!home.contains('$n.$i')) '$n.$i'],
     ],
   );
 }
@@ -124,6 +124,7 @@ class SearchReport {
 Future<List<FoundPc>> findPcs({
   Duration wait = const Duration(seconds: 2),
   bool everywhere = true,
+  bool common = true,
   int port = _discoveryPort,
   int servicePort = defaultServicePort,
   SearchPaths? paths,
@@ -132,7 +133,7 @@ Future<List<FoundPc>> findPcs({
   final log = report ?? SearchReport();
   final own = [for (final card in await NetworkInterface.list(type: InternetAddressType.IPv4)) for (final a in card.addresses) a.address];
   log.own = [...own.where(isHomeAddress)];
-  final (:all, :each) = paths ?? searchPaths(own);
+  final (:all, :each) = paths ?? searchPaths(own, common: common);
   final found = <String, FoundPc>{}, open = <RawDatagramSocket>[];
 
   Future<void> ask(String how, Iterable<List<String>> groups) async {
@@ -153,9 +154,16 @@ Future<List<FoundPc>> findPcs({
   try {
     await ask('messaggio per tutti', [for (final a in all) [a]]);
     if (found.isEmpty && everywhere) {
-      final hosts = [for (final net in each) ...net];
-      log.asked = hosts.length;
-      await Future.wait([ask('messaggio diretto', each), _knock(hosts, servicePort, wait * 1.25, found, log)]);
+      final home = each.firstOrNull ?? const <String>[], others = [for (final net in each.skip(1)) ...net];
+      log.asked = home.length + others.length;
+      Future<void> knock() async {
+        // Due giri nella propria rete: all'avvio dell'app, o con il Wi-Fi che si sveglia, il primo può andare a vuoto.
+        for (final (hosts, log) in [(home, SearchReport()), (home, log), (others, log)]) {
+          if (found.isEmpty) await _knock(hosts, servicePort, wait * .75, found, log);
+        }
+      }
+
+      await Future.wait([ask('messaggio diretto', each), knock()]);
     }
   } finally {
     for (final socket in open) {
@@ -185,7 +193,10 @@ Future<RawDatagramSocket> _listen(Map<String, FoundPc> found, void Function(Obje
   return socket;
 }
 
-/// Bussa alla porta del servizio di ogni indirizzo, tanti insieme, finché un PC risponde.
+/// Quanti indirizzi insieme. Su Android simulato con 190 la rete non risponde più a nessuno, con 64 il PC risponde in meno di un secondo.
+const _together = 64;
+
+/// Bussa alla porta del servizio di ogni indirizzo, finché un PC risponde.
 Future<void> _knock(List<String> hosts, int port, Duration patience, Map<String, FoundPc> found, SearchReport log) async {
   final queue = hosts.iterator;
   var greeting = Future<void>.value();
@@ -205,7 +216,7 @@ Future<void> _knock(List<String> hosts, int port, Duration patience, Map<String,
     }
   }
 
-  await Future.wait([for (var i = 0; i < min(192, hosts.length); i++) visit()]);
+  await Future.wait([for (var i = 0; i < min(_together, hosts.length); i++) visit()]);
 }
 
 /// Il PC a questo indirizzo, oppure null se lì risponde un altro programma.

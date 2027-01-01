@@ -53,6 +53,7 @@ void main() {
     final paths = searchPaths(['192.168.4.20']);
     expect(paths.all, {'255.255.255.255', '127.0.0.1', '192.168.4.255'});
     expect(paths.each.map((n) => n.first), ['192.168.4.1', '192.168.1.1', '192.168.0.1']);
+    expect(searchPaths(['192.168.4.20'], common: false).each.single.first, '192.168.4.1', reason: 'chi ha già il suo PC guarda solo nella propria rete');
     expect(searchPaths(['8.8.8.8']).each, isEmpty, reason: 'fuori casa non si bussa a nessuno');
   });
 
@@ -82,23 +83,35 @@ void main() {
     Future<List<FoundPc>> search(List<String> hosts, [SearchReport? report]) => findPcs(
         wait: const Duration(milliseconds: 400), port: 9, servicePort: service.port, paths: (all: const {}, each: [hosts]), report: report);
 
-    // Visto su Android simulato: mentre si bussa a centinaia di indirizzi, la presentazione cifrata può richiedere secondi.
-    test('un PC che apre la porta ma tarda a presentarsi si trova lo stesso', () async {
-      final slow = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-      addTearDown(slow.close);
-      slow.listen((client) async {
-        final data = client.asBroadcastStream(), first = <List<int>>[];
-        final waiting = data.listen(first.add, onError: (_) {});
-        await Future<void>.delayed(const Duration(milliseconds: 3500));
+    /// Una porta davanti al servizio, che tratta ogni collegamento come decide [first].
+    Future<int> door(Future<bool> Function(int n) first) async {
+      final door = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(door.close);
+      var n = 0;
+      door.listen((client) async {
+        final queue = StreamController<List<int>>();
+        client.listen(queue.add, onDone: queue.close, onError: (_) => queue.close());
+        if (!await first(n++)) return client.destroy();
         final pc = await Socket.connect('127.0.0.1', service.port);
-        first.forEach(pc.add);
-        data.listen(pc.add, onDone: pc.destroy, onError: (_) => pc.destroy());
-        unawaited(waiting.cancel());
+        queue.stream.listen(pc.add, onDone: pc.destroy);
         pc.listen(client.add, onDone: client.destroy, onError: (_) => client.destroy());
       });
-      final found = await findPcs(
-          wait: const Duration(milliseconds: 400), port: 9, servicePort: slow.port, paths: (all: const {}, each: [['127.0.0.1']]));
-      expect(found.single.name, 'PC di prova');
+      return door.port;
+    }
+
+    Future<List<FoundPc>> through(int port) =>
+        findPcs(wait: const Duration(milliseconds: 400), port: 9, servicePort: port, paths: (all: const {}, each: [['127.0.0.1']]));
+
+    // Visti su Android simulato: mentre si bussa a centinaia di indirizzi la presentazione cifrata può richiedere secondi,
+    // e all'avvio dell'app il primo giro può non avere risposta neanche dal PC.
+    test('un PC che apre la porta ma tarda a presentarsi si trova lo stesso', () async {
+      final slow = await door((_) => Future.delayed(const Duration(milliseconds: 3500), () => true));
+      expect((await through(slow)).single.name, 'PC di prova');
+    });
+
+    test('se il primo giro va a vuoto, nella propria rete se ne fa un altro', () async {
+      final shy = await door((n) async => n >= 2); // un giro sono due collegamenti: la porta e la presentazione
+      expect((await through(shy)).single.name, 'PC di prova');
     });
 
     test('se i messaggi della ricerca non passano, il PC si trova dalla porta del servizio', () async {
