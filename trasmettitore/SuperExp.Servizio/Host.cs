@@ -32,6 +32,8 @@ public sealed class Host : IAsyncDisposable
 
     /// <summary>Un ricevitore chiede di chiudere il gioco aperto. Chi ascolta deve tornare subito.</summary>
     public event Action<string>? CloseRequested;
+    /// <summary>Un ricevitore chiede di disinstallare un gioco, già confermato da chi gioca. Chi ascolta deve tornare subito.</summary>
+    public event Action<string>? UninstallRequested;
     /// <summary>Un ricevitore chiede di sospendere il PC. Chi ascolta deve lasciare il tempo di rispondere.</summary>
     public event Action? SleepRequested;
 
@@ -104,18 +106,26 @@ public sealed class Host : IAsyncDisposable
             return new { revision = library.Revision, games = body.Revision == library.Revision ? null : library.Games };
         });
         app.MapGet("/v1/status", () => new { running = Launches.Running });
-        app.MapPost("/v1/launch", Results<NoContent, JsonHttpResult<Problem>> (LaunchRequest body) => Launches.Reserve(body.Id) switch
+        app.MapGet("/v1/launchers", () => new { launchers = Catalog.Launchers });
+        app.MapPost("/v1/launch", Results<NoContent, JsonHttpResult<Problem>> (LaunchRequest body) => Launches.Reserve(body.Id, body.Game) switch
         {
             LaunchResult.Reserved => TypedResults.NoContent(),
-            LaunchResult.OtherGameRunning => TypedResults.Json(new Problem("already_running", "Sul PC è aperto un altro gioco."), statusCode: 409),
-            _ => TypedResults.Json(new Problem("unknown_game", "Il gioco non è più sul PC."), statusCode: 404),
+            LaunchResult.OtherGameRunning => Busy(),
+            _ => Unknown(),
         });
-        app.MapPost("/v1/close", Results<NoContent, JsonHttpResult<Problem>> (LaunchRequest body) =>
+        app.MapPost("/v1/close", Results<NoContent, JsonHttpResult<Problem>> (GameRequest body) =>
         {
             var running = Launches.Running;
             if (running is not null && running != body.Id)
-                return TypedResults.Json(new Problem("already_running", "Sul PC è aperto un altro gioco."), statusCode: 409);
+                return Busy();
             if (running is not null) CloseRequested?.Invoke(running);
+            return TypedResults.NoContent();
+        });
+        app.MapPost("/v1/uninstall", Results<NoContent, JsonHttpResult<Problem>> (GameRequest body) =>
+        {
+            if (!Catalog.Library.Games.Any(g => g.Id == body.Id && g.Removable)) return Unknown();
+            if (Launches.Running == body.Id) return TypedResults.Json(new Problem("already_running", "Il gioco è aperto: chiudilo e riprova."), statusCode: 409);
+            UninstallRequested?.Invoke(body.Id);
             return TypedResults.NoContent();
         });
         app.MapPost("/v1/sleep", () =>
@@ -128,6 +138,11 @@ public sealed class Host : IAsyncDisposable
                 ? TypedResults.PhysicalFile(file, file.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg")
                 : TypedResults.NotFound());
     }
+
+    private JsonHttpResult<Problem> Busy() => TypedResults.Json(new Problem("already_running",
+        Catalog.Launchers.Any(l => l.Id == Launches.Running) ? "Sul PC è aperto un launcher." : "Sul PC è aperto un altro gioco."), statusCode: 409);
+
+    private static JsonHttpResult<Problem> Unknown() => TypedResults.Json(new Problem("unknown_game", "Non c’è più sul PC."), statusCode: 404);
 
     private static JsonHttpResult<Problem> PairingFailed() =>
         TypedResults.Json(new Problem("pairing_failed", "Abbinamento annullato o scaduto. Riprova."), statusCode: 410);
@@ -153,6 +168,7 @@ public sealed class Host : IAsyncDisposable
     private sealed record PairReveal(string Id, byte[] Nonce);
     private sealed record PairCollect(string Id);
     private sealed record PairToken(string Token);
-    private sealed record LaunchRequest(string Id);
+    private sealed record LaunchRequest(string Id, string? Game = null);
+    private sealed record GameRequest(string Id);
     private sealed record SyncRequest(string? Revision);
 }

@@ -11,19 +11,49 @@ internal static partial class GameProbe
     private const uint MonitorNearest = 2;
     private const uint Next = 2;
     private const int Restore = 9;
+    private const int Maximize = 3;
+    private const int Minimize = 6;
+    private const int StyleIndex = -16;
+    private const nint CanMaximize = 0x00010000;
+    private const int Cloaked = 14;
 
     public static SessionSample Sample(Func<uint, bool> owns) => Look(owns).Sample;
 
     /// <returns>Lo stato del gioco e, se è rimasta dietro ad altro, la sua finestra.</returns>
     public static (SessionSample Sample, nint Behind) Look(Func<uint, bool> owns)
     {
-        var pids = new HashSet<uint>();
-        foreach (var process in Process.GetProcesses())
-            using (process)
-                if (owns((uint)process.Id))
-                    pids.Add((uint)process.Id);
+        var pids = Pids(owns);
         var front = pids.Count > 0 && Belongs(GetForegroundWindow(), pids) && FillsScreen(GetForegroundWindow());
         return (new SessionSample(DateTimeOffset.UtcNow, pids.Count > 0, front), pids.Count > 0 && !front ? FindWindow(pids) : 0);
+    }
+
+    /// <summary>
+    /// Come <see cref="Look"/>, ma per un launcher: molti restano accesi accanto all'orologio, quindi è aperto solo se ha una finestra.
+    /// </summary>
+    public static (SessionSample Sample, nint Behind) LookAtLauncher(Func<uint, bool> owns)
+    {
+        var pids = Pids(owns);
+        var front = GetForegroundWindow();
+        var mine = Belongs(front, pids) && IsReal(front);
+        var behind = mine ? 0 : Windows(pids).FirstOrDefault();
+        return (new SessionSample(DateTimeOffset.UtcNow, mine || behind != 0, mine), behind);
+    }
+
+    /// <summary>Il processo della finestra in primo piano.</summary>
+    public static uint FrontProcess => GetWindowThreadProcessId(GetForegroundWindow(), out var pid) == 0 ? 0 : pid;
+
+    /// <summary>Ingrandisce la finestra in primo piano, se è fatta per esserlo.</summary>
+    public static void FillFront()
+    {
+        var window = GetForegroundWindow();
+        if (!IsZoomed(window) && !FillsScreen(window) && (GetWindowLongPtrW(window, StyleIndex) & CanMaximize) != 0) ShowWindow(window, Maximize);
+    }
+
+    /// <summary>Riduce a icona le finestre, senza chiudere nulla: un download in corso continua.</summary>
+    public static void PutAway(Func<uint, bool> owns)
+    {
+        foreach (var window in Windows(Pids(owns)))
+            if (!IsIconic(window)) ShowWindow(window, Minimize);
     }
 
     /// <summary>Porta avanti una finestra del gioco.</summary>
@@ -78,6 +108,30 @@ internal static partial class GameProbe
     public static bool BelongsTo(uint pid, string packageFamily) =>
         string.Equals(PackageFamily(pid), packageFamily, StringComparison.OrdinalIgnoreCase);
 
+    private static HashSet<uint> Pids(Func<uint, bool> owns)
+    {
+        var pids = new HashSet<uint>();
+        foreach (var process in Process.GetProcesses())
+            using (process)
+                if (owns((uint)process.Id))
+                    pids.Add((uint)process.Id);
+        return pids;
+    }
+
+    // Dalla più vicina a chi guarda.
+    private static List<nint> Windows(HashSet<uint> pids)
+    {
+        var found = new List<nint>();
+        for (var window = pids.Count == 0 ? 0 : GetTopWindow(0); window != 0; window = GetWindow(window, Next))
+            if (Belongs(window, pids) && IsReal(window)) found.Add(window);
+        return found;
+    }
+
+    // I launcher tengono aperte anche finestre nascoste, minuscole o solo per gli avvisi.
+    private static bool IsReal(nint window) =>
+        IsWindowVisible(window) && !(DwmGetWindowAttribute(window, Cloaked, out var cloaked, sizeof(int)) == 0 && cloaked != 0)
+        && (IsIconic(window) || GetWindowRect(window, out var rect) && rect.Right - rect.Left >= 300 && rect.Bottom - rect.Top >= 200);
+
     private static bool Belongs(nint window, HashSet<uint> pids) =>
         window != 0 && GetWindowThreadProcessId(window, out var pid) != 0 && pids.Contains(pid);
 
@@ -98,7 +152,7 @@ internal static partial class GameProbe
         return 0;
     }
 
-    private static string? ExecutablePath(uint pid) => Query(pid, handle =>
+    public static string? ExecutablePath(uint pid) => Query(pid, handle =>
     {
         var buffer = new char[1024];
         var length = buffer.Length;
@@ -145,6 +199,9 @@ internal static partial class GameProbe
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool ShowWindow(nint window, int how);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool IsIconic(nint window);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool IsWindowVisible(nint window);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool IsZoomed(nint window);
+    [LibraryImport("user32.dll")] private static partial nint GetWindowLongPtrW(nint window, int index);
+    [LibraryImport("dwmapi.dll")] private static partial int DwmGetWindowAttribute(nint window, int attribute, out int value, int size);
     [LibraryImport("user32.dll")] private static partial nint GetTopWindow(nint parent);
     [LibraryImport("user32.dll")] private static partial nint GetWindow(nint window, uint which);
     [LibraryImport("user32.dll")] private static partial nint GetForegroundWindow();

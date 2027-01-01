@@ -1,13 +1,26 @@
 using System.Diagnostics;
 using SuperExp.Core;
+using SuperExp.Core.Launchers;
 using SuperExp.Core.Steam;
 using SuperExp.Core.Xbox;
 
 namespace SuperExp.App;
 
-/// <summary>Come si avvia un gioco e come si riconoscono i suoi processi.</summary>
+/// <summary>Come si avvia un gioco, o un launcher, e come si riconoscono i suoi processi.</summary>
 internal sealed record BridgeTarget(string Id, string Title, string? Hero, Func<CancellationToken, Task> Launch, Func<uint, bool> Owns)
 {
+    /// <summary>Con un launcher si sfoglia e si installa: la sessione segue le sue finestre, non i suoi processi.</summary>
+    public LauncherApp? Launcher { get; private init; }
+
+    /// <param name="page">Indirizzo della pagina di un gioco, da aprire appena il launcher è pronto.</param>
+    public static BridgeTarget From(LauncherApp app, string? page) => new(
+        app.Id, app.Name, null,
+        cancel => OpenAsync(app, page, cancel),
+        pid => app.Package is { } package ? GameProbe.BelongsTo(pid, package) : app.Owns(GameProbe.ExecutablePath(pid)))
+    {
+        Launcher = app,
+    };
+
     public static BridgeTarget From(SteamGame game, GameArtwork art) => new(
         game.Id, game.Title, art.Hero,
         _ => Start(new ProcessStartInfo($"steam://rungameid/{game.AppId}") { UseShellExecute = true }),
@@ -22,6 +35,14 @@ internal sealed record BridgeTarget(string Id, string Title, string? Hero, Func<
         game.Id, game.Title, art.Hero,
         cancel => OpenAsync(game, cancel),
         pid => GameProbe.RunsFrom(pid, game.InstallPath));
+
+    private static async Task OpenAsync(LauncherApp app, string? page, CancellationToken cancel)
+    {
+        await Start(app.Package is null ? Command(app.Open) : new ProcessStartInfo("explorer.exe") { ArgumentList = { app.Open } });
+        if (page is null) return;
+        await Task.Delay(TimeSpan.FromSeconds(6), cancel); // la finestra deve essere già aperta
+        await Start(Command(page));
+    }
 
     private static async Task OpenAsync(LauncherGame game, CancellationToken cancel)
     {

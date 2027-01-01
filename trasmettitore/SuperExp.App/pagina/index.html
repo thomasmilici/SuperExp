@@ -36,13 +36,18 @@
     <div class="testa"><h1>Giochi su questo PC</h1><div class="azioni"><button id="scegli">Aggiungi un gioco</button><button id="cerca">Cerca di nuovo</button></div></div>
     <p class="sotto" id="problema-gioco" role="alert" hidden></p>
     <form class="rinomina" id="rinomina" hidden>
-      <label for="nome-gioco">Titolo del gioco</label>
+      <label for="nome-gioco">Nome</label>
       <input id="nome-gioco" maxlength="200" required autocomplete="off">
       <div class="azioni"><button class="primario">Salva</button><button type="button" id="annulla">Annulla</button></div>
-      <p class="nota">Con il titolo esatto SuperExp trova da solo locandina e scheda.</p>
+      <p class="nota">Con il titolo esatto di un gioco SuperExp trova da solo locandina e scheda.</p>
     </form>
     <ul class="griglia" id="elenco"></ul>
     <p class="vuoto" id="nessun-gioco">Non ho trovato giochi. Riconosco quelli installati con Steam, Xbox, Epic, EA, Ubisoft, GOG, Battle.net, Rockstar, Riot e Amazon. Gli altri si aggiungono a mano.</p>
+
+    <div class="testa"><h2>Launcher da aprire sulla TV</h2><button id="scegli-launcher">Aggiungi un launcher</button></div>
+    <p class="nota">Dalla TV si aprono questi negozi per sfogliare, installare e disinstallare. Accedi a ciascuno su questo PC, una volta sola: sulla TV lo troverai già pronto.</p>
+    <ul class="righe" id="launcher"></ul>
+    <p class="vuoto" id="nessun-launcher">Non ho trovato launcher su questo PC.</p>
   </section>
 
   <section id="aggiungi" hidden>

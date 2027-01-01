@@ -118,7 +118,7 @@ public sealed class ApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, (await _web.PostAsJsonAsync("/v1/launch", new { id = "steam:1" })).StatusCode);
         Assert.Null(_host.Launches.Take());
         (await _web.PostAsJsonAsync("/v1/launch", new { id = "steam:620" })).EnsureSuccessStatusCode();
-        Assert.Equal("steam:620", _host.Launches.Take());
+        Assert.Equal(new Reservation("steam:620", null), _host.Launches.Take());
         _host.Launches.Running = "steam:620";
         Assert.Equal("steam:620", (await _web.GetFromJsonAsync<JsonElement>("/v1/status")).GetProperty("running").GetString());
     }
@@ -139,6 +139,42 @@ public sealed class ApiTests : IAsyncLifetime
         Assert.Empty(closed);
         Assert.Equal(HttpStatusCode.NoContent, (await _web.PostAsJsonAsync("/v1/close", new { id = "steam:620" })).StatusCode);
         Assert.Equal(["steam:620"], closed);
+    }
+
+    [Fact]
+    public async Task Elenca_i_launcher_e_ne_apre_uno()
+    {
+        _host.Catalog.Launchers = [new LauncherCard("launcher:epic", "Epic Games", false)];
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _web.GetAsync("/v1/launchers")).StatusCode);
+        SignIn();
+        var launcher = Assert.Single((await _web.GetFromJsonAsync<JsonElement>("/v1/launchers")).GetProperty("launchers").EnumerateArray());
+        Assert.Equal(("launcher:epic", "Epic Games", false), (launcher.GetProperty("id").GetString(), launcher.GetProperty("name").GetString(), launcher.GetProperty("usesPad").GetBoolean()));
+        (await _web.PostAsJsonAsync("/v1/launch", new { id = "launcher:epic" })).EnsureSuccessStatusCode();
+        Assert.Equal(new Reservation("launcher:epic", null), _host.Launches.Take());
+    }
+
+    [Fact]
+    public async Task Disinstalla_solo_i_giochi_che_sa_togliere_e_mai_quello_aperto()
+    {
+        var removed = new List<string>();
+        _host.UninstallRequested += removed.Add;
+        async Task<HttpStatusCode> Ask(string id) => (await _web.PostAsJsonAsync("/v1/uninstall", new { id })).StatusCode;
+        Assert.Equal(HttpStatusCode.Unauthorized, await Ask("xbox:gioco"));
+        SignIn();
+        _host.Catalog.Replace([
+            new CatalogEntry("xbox:gioco", "Forza", null, new GameArtwork(null, null, null), null, "launcher:xbox", Removable: true),
+            new CatalogEntry("steam:620", "Portal 2", null, new GameArtwork(null, null, null), null, "launcher:steam"),
+        ]);
+        var games = (await Sync()).GetProperty("games");
+        Assert.Equal(("launcher:xbox", true), (games[0].GetProperty("launcher").GetString(), games[0].GetProperty("removable").GetBoolean()));
+        Assert.Equal(HttpStatusCode.NotFound, await Ask("steam:620"));
+        Assert.Equal(HttpStatusCode.NotFound, await Ask("xbox:altro"));
+        _host.Launches.Running = "xbox:gioco";
+        Assert.Equal(HttpStatusCode.Conflict, await Ask("xbox:gioco"));
+        Assert.Empty(removed);
+        _host.Launches.Running = null;
+        Assert.Equal(HttpStatusCode.NoContent, await Ask("xbox:gioco"));
+        Assert.Equal(["xbox:gioco"], removed);
     }
 
     [Fact]

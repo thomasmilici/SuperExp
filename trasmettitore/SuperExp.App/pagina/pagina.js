@@ -36,7 +36,7 @@ function controllo(nome, va, testo) {
   return li;
 }
 
-// Solo per i giochi aggiunti a mano: gli altri seguono il loro launcher.
+// Solo per giochi e launcher aggiunti a mano: gli altri seguono quello che c’è sul PC.
 function comandi(g) {
   const riga = crea('div', '', 'comandi'), rinomina = crea('button', 'Rinomina', 'testuale'), togli = crea('button', 'Togli', 'testuale');
   rinomina.setAttribute('aria-label', `Rinomina ${g.titolo}`);
@@ -104,6 +104,12 @@ function disegna() {
     return li;
   }));
   $('nessun-gioco').hidden = giochi > 0;
+  $('launcher').replaceChildren(...s.launcher.map(l => {
+    const li = crea('li', l.titolo);
+    if (l.mio) li.append(comandi(l));
+    return li;
+  }));
+  $('nessun-launcher').hidden = s.launcher.length > 0;
   $('problema-gioco').textContent = s.problemaGioco ?? '';
   $('problema-gioco').hidden = !s.problemaGioco;
 
@@ -138,6 +144,7 @@ $('prepara').onclick = () => chiedi('prepara');
 $('aggiorna').onclick = () => chiedi('aggiorna');
 $('cerca').onclick = () => chiedi('cerca');
 $('scegli').onclick = () => chiedi('scegli');
+$('scegli-launcher').onclick = () => chiedi('scegli-launcher');
 $('annulla').onclick = () => $('rinomina').hidden = true;
 $('rinomina').onsubmit = e => {
   e.preventDefault();

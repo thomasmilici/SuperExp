@@ -113,7 +113,8 @@ internal sealed class MainWindow : Form
             case "avvio": Autostart.Enabled = root.TryGetProperty("attivo", out var on) && on.ValueKind == JsonValueKind.True; break;
             case "cerca": _agent.Rescan(); break;
             // I messaggi aspettano: una finestra di scelta aperta qui dentro bloccherebbe la pagina.
-            case "scegli": BeginInvoke(ChooseGame); break;
+            case "scegli": BeginInvoke(() => Choose("Scegli il programma del gioco", games => games.AddManual)); break;
+            case "scegli-launcher": BeginInvoke(() => Choose("Scegli il programma del launcher", games => games.AddLauncher)); break;
             case "rinomina": _agent.Games?.RenameManual(Text("id"), Text("nome")); _agent.Rescan(); break;
             case "dimentica": _agent.Games?.RemoveManual(Text("id")); _agent.Rescan(); break;
             case "prepara": Prepare(); break;
@@ -122,11 +123,11 @@ internal sealed class MainWindow : Form
         Push();
     }
 
-    private void ChooseGame()
+    private void Choose(string title, Func<GameSources, Func<string, string?>> add)
     {
-        using var choice = new OpenFileDialog { Title = "Scegli il programma del gioco", Filter = "Programmi (*.exe)|*.exe", DereferenceLinks = true };
+        using var choice = new OpenFileDialog { Title = title, Filter = "Programmi (*.exe)|*.exe", DereferenceLinks = true };
         if (choice.ShowDialog(this) != DialogResult.OK || _agent.Games is not { } games) return;
-        _gameTrouble = games.AddManual(choice.FileName);
+        _gameTrouble = add(games)(choice.FileName);
         if (_gameTrouble is null) _agent.Rescan(); else Push();
     }
 
@@ -174,6 +175,7 @@ internal sealed class MainWindow : Form
             avvio = Autostart.Enabled,
             inCorso = _agent.PlayingTitle,
             giochi = host?.Catalog.Library.Games.Select(g => new { id = g.Id, titolo = g.Title, locandina = g.Cover, fonte = g.Id.Split(':')[0] }) ?? [],
+            launcher = host?.Catalog.Launchers.Select(l => new { id = l.Id, titolo = l.Name, mio = _agent.Games?.IsManual(l.Id) ?? false }) ?? [],
             problemaGioco = _gameTrouble,
             dispositivi = host?.Devices.All.Select(d => new { id = d.Id, nome = d.Name }) ?? [],
             richiesta = host?.Pairing.Pending is { } p ? new { id = p.Id, nome = p.Name, codice = p.Code } : null,
