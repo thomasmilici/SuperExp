@@ -11,7 +11,7 @@ namespace SuperExp.Core.Launchers;
 public sealed record LauncherApp(string Id, string Name, string Open, string? Folder, string? Package = null, bool UsesPad = false)
 {
     // Steam, Ubisoft e GOG di norma tengono i giochi dentro la propria cartella.
-    private static readonly string[] GameFolders = ["steamapps", "games"];
+    private static readonly string[] GameFolders = ["steamapps", "games", "game"];
 
     public bool Owns(string? program) =>
         Folder is not null && PathRules.IsInside(program, Folder) && !GameFolders.Any(g => PathRules.IsInside(program, $"{Folder}\\{g}"));
@@ -40,6 +40,7 @@ public static partial class LauncherApps
         new("rockstar", "Rockstar Games", ["rockstar"], "Rockstar Games Launcher", "Launcher.exe"),
         new("riot", "Riot Games", ["riotclient"], "Riot Client", "RiotClientServices.exe"),
         new("amazon", "Amazon Games", ["amazon-games"], "Amazon Games", "Amazon Games.exe"),
+        new("americas", "Americas Launcher", [], "Grand Theft Auto VI", "AmericasLauncher.exe"),
         new("itch", "itch.io", ["itch"], "itch", "itch.exe"),
     ];
 

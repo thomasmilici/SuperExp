@@ -66,6 +66,28 @@ public sealed class LaunchersTests : IDisposable
     }
 
     [Fact]
+    public void Americas_avvia_GTA6_dal_launcher_e_sorveglia_solo_il_gioco()
+    {
+        var folder = Folder("GTA VI", "AmericasLauncher.exe");
+        Directory.CreateDirectory(Path.Combine(folder, "game"));
+        File.WriteAllText(Path.Combine(folder, "game", "game_scarlett_master.exe"), "");
+        var game = Assert.Single(ProgramLibrary.Scan([Program(folder, "unins000.exe", "Grand Theft Auto VI")]));
+        Assert.Equal(("americas:gta6", "Grand Theft Auto VI", Path.Combine(folder, "game"), Path.Combine(folder, "AmericasLauncher.exe")),
+            (game.Id, game.Title, game.InstallPath, game.Open));
+        Assert.Null(game.Client);
+        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "vodka-continued", "vodka-continued.exe"), game.RuntimeProgram);
+        Assert.True(game.Owns(game.RuntimeProgram));
+        Assert.True(game.Owns(Path.Combine(folder, "game", "game_scarlett_master.exe")));
+        Assert.False(game.Owns(Path.Combine(folder, "AmericasLauncher.exe")));
+        Assert.Equal((Path.Combine(folder, "game", "xbs_logo_480.png"), Path.Combine(folder, "game", "xbs_splash.png"), Path.Combine(folder, "game", "xbs_logo_store.png")),
+            (game.Artwork!.Cover, game.Artwork.Hero, game.Artwork.Logo));
+    }
+
+    [Fact]
+    public void Americas_senza_il_programma_del_gioco_non_entra_nel_catalogo() =>
+        Assert.Empty(ProgramLibrary.Scan([Program(Folder("GTA VI", "AmericasLauncher.exe"), "unins000.exe", "Grand Theft Auto VI")]));
+
+    [Fact]
     public void I_programmi_che_non_sono_giochi_restano_fuori() => Assert.Empty(ProgramLibrary.Scan(
     [
         Program(Folder("Editor"), "\"C:\\Editor\\uninstall.exe\" /S"), Program(Folder("Muto"), null), Program(null, "x --uid=wow"),
