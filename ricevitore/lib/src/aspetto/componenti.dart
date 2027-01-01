@@ -312,8 +312,8 @@ class BarraComandi extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 28),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Tasto(tasto),
-              const SizedBox(width: 12),
-              Text(testo, style: Tema.base.copyWith(fontSize: 25, fontWeight: FontWeight.w600)),
+              if (testo.isNotEmpty) const SizedBox(width: 12),
+              if (testo.isNotEmpty) Text(testo, style: Tema.base.copyWith(fontSize: 25, fontWeight: FontWeight.w600)),
             ]),
           ),
         );
@@ -323,9 +323,14 @@ class BarraComandi extends StatelessWidget {
         height: 100,
         child: Row(children: [
           if (menu != null) comando('≡', menu!),
-          if (rapido) comando(Tasto.rapido, 'Pannello rapido'),
-          const Spacer(),
-          for (final (tasto, testo) in hints) comando(tasto, testo),
+          if (rapido) comando(Tasto.rapido, Tema.stretto(context) ? '' : 'Pannello rapido'),
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Row(children: [for (final (tasto, testo) in hints) comando(tasto, testo)]),
+            ),
+          ),
         ]),
       ),
     );
@@ -335,6 +340,9 @@ class BarraComandi extends StatelessWidget {
 /// Gruppi della Home, che si cambiano con L1 e R1.
 class Schede extends StatelessWidget {
   const Schede({super.key, required this.labels, required this.active, required this.onChanged});
+
+  /// Spazio vuoto, sopra e sotto, che fa parte delle schede.
+  static const spazio = 16.0;
   final List<String> labels;
   final int active;
   final ValueChanged<int> onChanged;
@@ -344,12 +352,17 @@ class Schede extends StatelessWidget {
         const SizedBox(width: 16),
         for (final (i, label) in labels.indexed)
           GestureDetector(
+            behavior: HitTestBehavior.opaque,
             onTap: () => onChanged(i),
-            child: Container(
-              margin: const EdgeInsets.only(right: 10),
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
-              decoration: BoxDecoration(color: i == active ? Tema.velo : null, borderRadius: BorderRadius.circular(27)),
-              child: Text(label, style: Tema.base.copyWith(fontWeight: i == active ? FontWeight.w800 : FontWeight.w600, color: i == active ? Tema.testo : Tema.testoTenue)),
+            // Lo spazio sopra e sotto si tocca: un dito è più alto della scritta.
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: spazio),
+              child: Container(
+                margin: const EdgeInsets.only(right: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
+                decoration: BoxDecoration(color: i == active ? Tema.velo : null, borderRadius: BorderRadius.circular(27)),
+                child: Text(label, style: Tema.base.copyWith(fontWeight: i == active ? FontWeight.w800 : FontWeight.w600, color: i == active ? Tema.testo : Tema.testoTenue)),
+              ),
             ),
           ),
         const SizedBox(width: 6),

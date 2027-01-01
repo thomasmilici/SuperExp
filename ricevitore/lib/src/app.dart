@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import 'android.dart';
@@ -38,15 +39,20 @@ class _Start extends StatelessWidget {
 
 /// Le schermate sono pensate per 1920x1080 e si ingrandiscono con lo schermo, così dal divano si legge sempre uguale.
 ///
-/// Un telefono è molto più piccolo di quanto sia vicino: lì tutto cresce di un ottavo e si rinuncia allo spazio vuoto.
+/// Telefoni e tablet si tengono in mano e si toccano: lì tutto cresce finché un pulsante è alto 48 punti, la misura di
+/// un dito, e si rinuncia allo spazio vuoto. Oltre i 56 punti non serve, e si mostrano più giochi.
 class Scaled extends StatelessWidget {
   const Scaled({super.key, required this.child});
   final Widget child;
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        // Le TV Android dichiarano 540 punti di altezza, i telefoni meno di 480.
-        final design = box.biggest.shortestSide < 500 ? const Size(1706, 960) : const Size(1920, 1080);
-        final scale = min(box.maxWidth / design.width, box.maxHeight / design.height);
+        double fit(double width, double height) => min(box.maxWidth / width, box.maxHeight / height);
+        final side = box.biggest.shortestSide;
+        final upright = defaultTargetPlatform == TargetPlatform.android && box.maxWidth < box.maxHeight;
+        // Le TV Android dichiarano 540 punti di altezza, i telefoni meno di 480, i tablet almeno 600.
+        final tv = side >= 500 && side < 600 && !upright;
+        final touch = min(upright ? fit(1050, 960) : fit(1680, 960), 2 / 3);
+        final scale = tv ? fit(1920, 1080) : max(fit(1920, 1080), touch);
         if (scale <= 0) return const SizedBox();
         final size = Size(box.maxWidth / scale, box.maxHeight / scale);
         return FittedBox(

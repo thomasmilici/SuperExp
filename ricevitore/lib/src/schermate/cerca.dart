@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -20,7 +22,7 @@ class SearchScreen extends StatefulWidget {
 
 class _SearchScreenState extends State<SearchScreen> {
   static const _rows = ['1234567890', 'qwertyuiop', 'asdfghjkl’', 'zxcvbnm-.:'];
-  static const _width = 950.0, _gap = 12.0, _longest = 24;
+  static const _gap = 12.0, _longest = 24;
 
   /// Attorno alle locandine, per il bordo di quella scelta.
   static const _edge = 22.0;
@@ -74,12 +76,67 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget build(BuildContext context) {
     final state = StateScope.of(context);
     final found = searchGames(state.games, _text);
-    const key = (_width - 9 * _gap) / 10;
+    final narrow = Tema.stretto(context);
+    final width = narrow ? min(950.0, MediaQuery.sizeOf(context).width - 2 * Tema.margine) : 950.0;
+    final key = (width - 9 * _gap) / 10;
     Widget row(List<Widget> keys) => Padding(
           padding: const EdgeInsets.only(bottom: _gap),
           child: Row(children: [for (final (i, k) in keys.indexed) ...[if (i > 0) const SizedBox(width: _gap), k]]),
         );
     Widget long(int columns, String label, VoidCallback onPressed) => SizedBox(width: columns * (key + _gap) - _gap, child: Lettera(label, onPressed: onPressed));
+
+    final keyboard = Focus(
+      focusNode: _keys,
+      child: SizedBox(
+        width: width,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(height: narrow ? 24 : 84),
+          _Written(_text),
+          SizedBox(height: narrow ? 36 : 54),
+          for (final letters in _rows)
+            row([
+              for (final c in letters.split(''))
+                SizedBox(width: key, child: Lettera(c.toUpperCase(), autofocus: c == 'g', onPressed: () => _write(c))),
+            ]),
+          row([long(4, 'Spazio', () => _write(' ')), long(3, 'Cancella', _erase), long(3, 'Fine', () => found.isEmpty ? back(context) : _toResults())]),
+        ]),
+      ),
+    );
+    final results = Expanded(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+          height: narrow ? 64 : 198,
+          padding: const EdgeInsets.only(left: _edge),
+          child: Align(
+            alignment: Alignment.bottomLeft,
+            child: Text(
+              _text.trim().isEmpty ? 'Scrivi qualche lettera del titolo.' : found.isEmpty ? 'Nessun gioco con queste lettere.' : found.length == 1 ? '1 gioco trovato.' : '${found.length} giochi trovati.',
+              style: Tema.base,
+            ),
+          ),
+        ),
+        Expanded(
+          child: Focus(
+            focusNode: _results,
+            onFocusChange: (inside) => setState(() => _inResults = inside),
+            child: GridView.builder(
+              // I titoli trovati cambiano a ogni lettera: si riparte dall'alto.
+              key: ValueKey(_text),
+              clipBehavior: Clip.hardEdge,
+              padding: EdgeInsets.fromLTRB(_edge, narrow ? 28 : 50, _edge, 32),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: narrow ? 4 : 3, mainAxisSpacing: 32, crossAxisSpacing: 28, childAspectRatio: 2 / 3),
+              itemCount: found.length,
+              itemBuilder: (context, i) => Locandina(
+                key: ValueKey(found[i].id),
+                title: found[i].title, image: state.image(found[i].cover), spenta: state.link == Link.offline,
+                onPressed: () => open(context, GameScreen(found[i].id)),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 100), // la barra dei comandi non finisce sulle locandine
+      ]),
+    );
 
     return PadScreen(
       on: {
@@ -103,61 +160,11 @@ class _SearchScreenState extends State<SearchScreen> {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: Tema.margine),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Focus(
-                    focusNode: _keys,
-                    child: SizedBox(
-                      width: _width,
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        const SizedBox(height: 84),
-                        _Written(_text),
-                        const SizedBox(height: 54),
-                        for (final letters in _rows)
-                          row([
-                            for (final c in letters.split(''))
-                              SizedBox(width: key, child: Lettera(c.toUpperCase(), autofocus: c == 'g', onPressed: () => _write(c))),
-                          ]),
-                        row([long(4, 'Spazio', () => _write(' ')), long(3, 'Cancella', _erase), long(3, 'Fine', () => found.isEmpty ? back(context) : _toResults())]),
-                      ]),
-                    ),
-                  ),
-                  const SizedBox(width: 82),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Container(
-                        height: 198,
-                        padding: const EdgeInsets.only(left: _edge),
-                        child: Align(
-                          alignment: Alignment.bottomLeft,
-                          child: Text(
-                            _text.trim().isEmpty ? 'Scrivi qualche lettera del titolo.' : found.isEmpty ? 'Nessun gioco con queste lettere.' : found.length == 1 ? '1 gioco trovato.' : '${found.length} giochi trovati.',
-                            style: Tema.base,
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: Focus(
-                          focusNode: _results,
-                          onFocusChange: (inside) => setState(() => _inResults = inside),
-                          child: GridView.builder(
-                            // I titoli trovati cambiano a ogni lettera: si riparte dall'alto.
-                            key: ValueKey(_text),
-                            clipBehavior: Clip.hardEdge,
-                            padding: const EdgeInsets.fromLTRB(_edge, 50, _edge, 32),
-                            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, mainAxisSpacing: 32, crossAxisSpacing: 28, childAspectRatio: 2 / 3),
-                            itemCount: found.length,
-                            itemBuilder: (context, i) => Locandina(
-                              key: ValueKey(found[i].id),
-                              title: found[i].title, image: state.image(found[i].cover), spenta: state.link == Link.offline,
-                              onPressed: () => open(context, GameScreen(found[i].id)),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 100), // la barra dei comandi non finisce sulle locandine
-                    ]),
-                  ),
-                ]),
+                child: Flex(
+                  direction: narrow ? Axis.vertical : Axis.horizontal,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [keyboard, if (!narrow) const SizedBox(width: 82), results],
+                ),
               ),
             ),
           ]),

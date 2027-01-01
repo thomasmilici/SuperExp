@@ -52,9 +52,12 @@ class _Search extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = StateScope.of(context);
+    final narrow = Tema.stretto(context);
+    final sign = _Sign(searching: found, size: narrow ? 380 : 620);
     return Row(children: [
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+          if (narrow) ...[sign, const SizedBox(height: 48)],
           Titolo(found ? 'Cerco il PC' : 'Non trovo il PC', larghezza: 860),
           const SizedBox(height: 32),
           SizedBox(
@@ -77,21 +80,21 @@ class _Search extends StatelessWidget {
           ),
         ]),
       ),
-      _Sign(searching: found),
+      if (!narrow) sign,
     ]);
   }
 }
 
 /// Il marchio in grande: il punto pulsa mentre si cerca il PC e resta spento se non si trova.
 class _Sign extends StatefulWidget {
-  const _Sign({required this.searching});
+  const _Sign({required this.searching, required this.size});
   final bool searching;
+  final double size;
   @override
   State<_Sign> createState() => _SignState();
 }
 
 class _SignState extends State<_Sign> with SingleTickerProviderStateMixin {
-  static const _lato = 620.0;
   late final _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
 
   @override
@@ -124,17 +127,17 @@ class _SignState extends State<_Sign> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
-        dimension: _lato,
+        dimension: widget.size,
         child: Stack(clipBehavior: Clip.none, children: [
-          Marchio(size: _lato, acceso: widget.searching),
+          Marchio(size: widget.size, acceso: widget.searching),
           if (widget.searching)
             Positioned(
-              left: _lato * 203 / 240 - 170, top: _lato * 36 / 240 - 170,
+              left: widget.size * 203 / 240 - 170, top: widget.size * 36 / 240 - 170,
               child: AnimatedBuilder(
                 animation: _pulse,
                 builder: (_, _) => CustomPaint(
                   size: const Size.square(340),
-                  painter: PuntoAcceso(Tinte.neutre.luce, raggio: _lato * 21 / 240, alone: .35 + .65 * Curves.easeInOut.transform(_pulse.value)),
+                  painter: PuntoAcceso(Tinte.neutre.luce, raggio: widget.size * 21 / 240, alone: .35 + .65 * Curves.easeInOut.transform(_pulse.value)),
                 ),
               ),
             ),

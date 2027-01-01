@@ -11,6 +11,7 @@ import 'package:superexp/src/android.dart';
 import 'package:superexp/src/app.dart';
 import 'package:superexp/src/archivio.dart';
 import 'package:superexp/src/aspetto/componenti.dart';
+import 'package:superexp/src/aspetto/scelte.dart';
 import 'package:superexp/src/aspetto/tema.dart';
 import 'package:superexp/src/comandi.dart';
 import 'package:superexp/src/modello.dart';
@@ -290,6 +291,71 @@ void main() {
     await tester.tap(find.text('Indietro'));
     await tester.pumpAndSettle();
     expect(find.text('Libreria'), findsNothing);
+  });
+
+  // Un dito chiede almeno 48 dp. Le misure sono in punti, come le vede Android.
+  const tablets = {'11 pollici': Size(1280, 800), '4:3': Size(1024, 768), '8 pollici': Size(960, 600), 'in verticale': Size(800, 1280), '4:3 in verticale': Size(768, 1024), '8 pollici in verticale': Size(600, 960)};
+  for (final MapEntry(key: name, value: size) in tablets.entries) {
+    for (final title in ['Gioco', 'Il lunghissimo e straordinario viaggio del cavaliere senza nome: edizione definitiva']) {
+      testWidgets('su un tablet $name tutto ci sta e si tocca bene, con titoli di ${title.length} lettere', (tester) async {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('superexp/android'), (_) async => null);
+        void touchable() {
+          for (final item in find.byWidgetPredicate((w) => w is Selezionabile || w is GestureDetector && w.onTap != null).evaluate()) {
+            final box = item.renderObject! as RenderBox;
+            if (!box.attached || !(ModalRoute.isCurrentOf(item) ?? true)) continue;
+            final shown = MatrixUtils.transformRect(box.getTransformTo(null), Offset.zero & box.size);
+            // Le lettere sono dieci per riga, come in ogni tastiera: conta l'altezza.
+            final letter = item.findAncestorWidgetOfExactType<Lettera>() != null;
+            expect(letter ? shown.height : shown.shortestSide, greaterThanOrEqualTo(47.9), reason: '${item.widget} $shown');
+          }
+        }
+
+        await start(tester, title: title, pc: (a) => _FakePc(a, moonlight: MoonlightAndroid()), screen: size * 2, density: 2);
+        final bar = tester.getBottomLeft(find.byType(BarraAlta).first).dy;
+        void below() => expect(tester.getTopLeft(find.byType(Titolo).last).dy, greaterThanOrEqualTo(bar));
+        below();
+        touchable();
+        await everythingReachable(tester);
+        await press(tester, GamepadButton.x);
+        below();
+        touchable();
+        await everythingReachable(tester);
+        await press(tester, GamepadButton.b);
+        for (final label in ['Libreria', 'Cerca', 'Moonlight']) {
+          await press(tester, GamepadButton.start);
+          touchable();
+          await tester.tap(find.text(label));
+          await tester.pumpAndSettle();
+          touchable();
+          await everythingReachable(tester);
+          await press(tester, GamepadButton.b);
+          await press(tester, GamepadButton.b);
+        }
+        await press(tester, GamepadButton.back);
+        touchable();
+        await press(tester, GamepadButton.b);
+        await press(tester, GamepadButton.a);
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        expect(find.text('Sospendi il PC'), findsOneWidget);
+        below();
+        touchable();
+      });
+    }
+  }
+
+  testWidgets('su un tablet in verticale ci sta anche la ricerca del PC', (tester) async {
+    await start(tester, paired: false, screen: const Size(1600, 2560), density: 2);
+    expect(find.text('Cerco il PC'), findsOneWidget);
+  });
+
+  testWidgets('dove c’è più spazio le locandine sono più grandi', (tester) async {
+    double cover() => tester.getSize(find.byType(Locandina).first).width;
+    await start(tester, screen: const Size(1920, 1080));
+    final onTv = cover();
+    controller.dispose();
+    await start(tester, screen: const Size(2048, 1536), density: 2);
+    expect(cover(), greaterThan(onTv));
   });
 
   // Alcuni dispositivi non dicono con che cosa si tocca.

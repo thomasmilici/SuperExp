@@ -3,9 +3,12 @@ package io.github.thomasmilici.superexp
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.hardware.input.InputManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.provider.Settings
 import android.view.KeyEvent
@@ -42,6 +45,23 @@ class MainActivity : FlutterActivity(), GamepadsCompatibleActivity {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        turn()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        turn()
+    }
+
+    /** Un tablet si usa in tutti i versi. Un telefono in verticale sarebbe troppo stretto, e una TV non si gira. */
+    private fun turn() {
+        val now = resources.configuration
+        val tv = now.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
+        requestedOrientation = if (!tv && now.smallestScreenWidthDp >= 600) ActivityInfo.SCREEN_ORIENTATION_FULL_USER else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
 
     private fun deviceName(): String =
