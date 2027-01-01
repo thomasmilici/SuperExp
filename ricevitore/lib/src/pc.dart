@@ -41,10 +41,10 @@ class PcProblem implements Exception {
 
 /// Le regolazioni che valgono sul PC e non dentro Moonlight. Null lascia la scelta di Apollo.
 class PcTuning {
-  const PcTuning({this.lossProtection, this.maxMbps, this.encoder});
-  final int? lossProtection, maxMbps;
+  const PcTuning({this.lossProtection, this.encoder});
+  final int? lossProtection;
   final String? encoder;
-  Map<String, dynamic> toJson() => {'lossProtection': lossProtection, 'maxMbps': maxMbps, 'encoder': encoder};
+  Map<String, dynamic> toJson() => {'lossProtection': lossProtection, 'encoder': encoder};
 }
 
 const _discoveryPort = 47810;
@@ -160,6 +160,9 @@ class PcClient {
   /// Applica le regolazioni che valgono sul PC. Se qualcosa cambia Apollo riparte, e serve qualche secondo.
   Future<void> tune(PcTuning tuning) => _command('/v1/stream/tuning', tuning.toJson(), wait: const Duration(seconds: 45));
 
+  /// Consegna al PC il codice con cui Moonlight si sta abbinando ad Apollo. Falso se Apollo non lo sta ancora aspettando.
+  Future<bool> deliverPin(String pin) async => (await _newer(() => _exchange('POST', '/v1/stream/pair', {'pin': pin}))).$1 == 204;
+
   // Un trasmettitore di prima non conosce questi comandi e risponde senza spiegazioni.
   Future<Map<String, dynamic>?> _command(String path, Object body, {Duration? wait}) => _newer(() => _send('POST', path, body, wait));
 
@@ -180,14 +183,16 @@ class PcClient {
 
   Future<Map<String, dynamic>?> _post(String path, Object body) => _send('POST', path, body);
 
-  Future<Map<String, dynamic>?> _send(String method, String path, [Object? body, Duration? wait]) async {
+  Future<Map<String, dynamic>?> _send(String method, String path, [Object? body, Duration? wait]) async => (await _exchange(method, path, body, wait)).$2;
+
+  Future<(int, Map<String, dynamic>?)> _exchange(String method, String path, [Object? body, Duration? wait]) async {
     final reply = await _open(method, path, body, wait);
     final text = await utf8.decodeStream(reply);
     final json = text.isEmpty ? null : jsonDecode(text) as Map<String, dynamic>;
     if (reply.statusCode >= 400) {
       throw PcProblem(json?['code'] as String? ?? 'host_error', json?['message'] as String? ?? 'Il PC ha risposto con un errore.');
     }
-    return json;
+    return (reply.statusCode, json);
   }
 
   Future<HttpClientResponse> _open(String method, String path, Object? body, [Duration? wait]) async {

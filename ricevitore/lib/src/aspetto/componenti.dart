@@ -89,7 +89,7 @@ class Voce extends StatelessWidget {
       );
 }
 
-/// Scheda di una scelta, con un disegno che la spiega.
+/// Scheda di una scelta, con un disegno che la spiega. Dove lo spazio è poco "In uso" si riduce alla spunta.
 class Carta extends StatelessWidget {
   const Carta({super.key, required this.title, required this.text, required this.figura, required this.onPressed, this.selected = false});
   final String title, text;
@@ -103,21 +103,24 @@ class Carta extends StatelessWidget {
         autofocus: selected,
         scala: 1.03,
         builder: (context, acceso) {
-          final colore = tra(Tema.testo, Tema.nero, acceso);
+          final colore = tra(Tema.testo, Tema.nero, acceso), fitta = Tema.fitto(context);
+          final spunta = Spunta(color: tra(Tema.buono, Tema.nero, acceso));
           return Container(
-            width: 411, height: 540,
-            padding: const EdgeInsets.all(34),
+            height: fitta ? 470 : 540,
+            padding: EdgeInsets.symmetric(horizontal: 34, vertical: fitta ? 26 : 34),
             decoration: _piano(context, acceso, 30, opaco: 1, filo: false),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               figura(context, colore),
-              const SizedBox(height: 26),
-              Text(title, style: Tema.titolo(46, larghezza: 88, peso: 700, colore: colore).copyWith(height: 1.1)),
+              SizedBox(height: fitta ? 14 : 26),
+              Row(children: [
+                Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(title, style: Tema.titolo(46, larghezza: 88, peso: 700, colore: colore).copyWith(height: 1.1)))),
+                if (selected && fitta) ...[const SizedBox(width: 14), spunta],
+              ]),
               const SizedBox(height: 10),
-              Text(text, maxLines: 3, overflow: TextOverflow.ellipsis, style: Tema.base.copyWith(fontSize: 26, color: tra(Tema.testoTenue, Tema.neroTenue, acceso))),
-              const Spacer(),
-              if (selected)
+              Expanded(child: Text(text, maxLines: 4, overflow: TextOverflow.ellipsis, style: Tema.base.copyWith(fontSize: 26, color: tra(Tema.testoTenue, Tema.neroTenue, acceso)))),
+              if (selected && !fitta)
                 Row(children: [
-                  Spunta(color: tra(Tema.buono, Tema.nero, acceso)),
+                  spunta,
                   const SizedBox(width: 12),
                   Text('In uso', style: Tema.base.copyWith(fontWeight: FontWeight.w700, color: colore)),
                 ]),

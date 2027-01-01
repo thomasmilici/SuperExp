@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="StreamTheme" parent="android:Theme.Material.NoActionBar">
+        <!-- Lo sfondo dell'app, così fra SuperExp e il gioco non lampeggia nulla. -->
+        <item name="android:windowBackground">@color/motore_fondo</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
+    <color name="motore_fondo">#070C1A</color>
+</resources>

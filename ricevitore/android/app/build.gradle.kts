@@ -46,6 +46,10 @@ kotlin {
     }
 }
 
+dependencies {
+    implementation(project(":motore"))
+}
+
 flutter {
     source = "../.."
 }

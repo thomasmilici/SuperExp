@@ -13,7 +13,7 @@ void main() {
   group('adattamento', () {
     test('senza prova della rete non cambia nulla', () {
       expect(const StreamSettings().on(tv).kbps, const StreamSettings().on(tv, const Network()).kbps);
-      expect(const StreamSettings().onPc(const Network(), moonlightTakesOptions: true).toJson(), {'lossProtection': null, 'maxMbps': null, 'encoder': null});
+      expect(const StreamSettings().onPc(const Network()).toJson(), {'lossProtection': null, 'encoder': null});
     });
 
     test('una rete veloce lascia la qualità piena, una lenta la riduce un passo alla volta', () {
@@ -70,10 +70,10 @@ void main() {
       expect(Network.fromJson({'mbps': 'x', 'measuredAt': 3, 'ease': -4, 'guard': 9, 'last': 1}).limit, isNull);
     });
 
-    test('il PC riceve la banda solo se Moonlight non la accetta', () {
-      final pc = const StreamSettings(encoder: Encoder.accurate, protection: Protection.high).onPc(measured(100, loss: 2), moonlightTakesOptions: false);
-      expect(pc.toJson(), {'lossProtection': 35, 'maxMbps': 70, 'encoder': 'accurate'});
-      expect(const StreamSettings(mbps: 20).onPc(measured(100, loss: 2), moonlightTakesOptions: false).toJson(), {'lossProtection': 45, 'maxMbps': 20, 'encoder': null});
+    test('il PC riceve le regolazioni che valgono per Apollo', () {
+      final pc = const StreamSettings(encoder: Encoder.accurate, protection: Protection.high).onPc(measured(100, loss: 2));
+      expect(pc.toJson(), {'lossProtection': 35, 'encoder': 'accurate'});
+      expect(const StreamSettings(mbps: 20).onPc(measured(100, loss: 2)).toJson(), {'lossProtection': 45, 'encoder': null});
     });
 
     test('il giudizio segue la misura', () {

@@ -170,15 +170,11 @@ class StreamSettings {
     return StreamPlan(w(), h(), f, limit == null ? kbps : min(kbps, limit));
   }
 
-  /// Le regolazioni che applica il PC. Se Moonlight non accetta la banda da qui, la fa rispettare Apollo.
-  PcTuning onPc(Network network, {required bool moonlightTakesOptions}) {
-    final limit = adapt ? network.limit : null;
-    return PcTuning(
-      lossProtection: protection.percent ?? (adapt ? network.protection : null),
-      maxMbps: moonlightTakesOptions ? null : mbps != 0 ? mbps : limit == null ? null : limit ~/ 1000,
-      encoder: encoder == Encoder.auto ? null : encoder.name,
-    );
-  }
+  /// Le regolazioni che applica il PC.
+  PcTuning onPc(Network network) => PcTuning(
+        lossProtection: protection.percent ?? (adapt ? network.protection : null),
+        encoder: encoder == Encoder.auto ? null : encoder.name,
+      );
 }
 
 /// Risoluzione, fotogrammi e banda di una sessione.
@@ -238,11 +234,8 @@ int _kbps(int width, int height, int fps) {
 
 /// Perché lo streaming non parte, con le parole da mostrare a chi gioca.
 class StreamProblem implements Exception {
-  const StreamProblem(this.message, {this.setup = false});
+  const StreamProblem(this.message);
   final String message;
-
-  /// Manca qualcosa che si sistema da questo dispositivo, nella schermata di preparazione.
-  final bool setup;
   @override
   String toString() => message;
 }
@@ -258,8 +251,8 @@ abstract class Moonlight {
   /// Apre lo streaming e torna quando finisce, con le statistiche se Moonlight le dice.
   Future<SessionStats?> watch(PairedPc pc, StreamSettings settings, Screen screen, Network network);
 
-  /// Risoluzione, formato e le altre scelte si possono passare da qui.
-  bool get takesOptions;
+  /// Il motore è quello dei computer, che ha qualche scelta in più di quello di Android.
+  bool get onComputer;
 }
 
 /// Linux e Windows: Moonlight è un programma avviato da SuperExp.
@@ -267,7 +260,7 @@ class MoonlightDesktop extends Moonlight {
   (String, List<String>)? _found;
 
   @override
-  bool get takesOptions => true;
+  bool get onComputer => true;
 
   @override
   Future<void> check(PairedPc pc) async {

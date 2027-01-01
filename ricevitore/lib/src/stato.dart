@@ -69,9 +69,6 @@ class AppState extends ChangeNotifier {
   /// Ultimo problema da spiegare a chi gioca.
   String? problem;
 
-  /// Il problema si risolve da qui: si mostra come preparare Moonlight.
-  bool setup = false;
-
   /// Versione più nuova da installare.
   String? update;
   bool updating = false;
@@ -303,7 +300,7 @@ class AppState extends ChangeNotifier {
   // Un PC non ancora preparato non impedisce di giocare: il motivo si legge nella qualità avanzata.
   Future<void> _tune(PcClient client) async {
     try {
-      await client.tune(streaming.onPc(network, moonlightTakesOptions: moonlight.takesOptions));
+      await client.tune(streaming.onPc(network));
       tuningProblem = null;
     } on PcProblem catch (e) {
       tuningProblem = e.message;
@@ -323,7 +320,6 @@ class AppState extends ChangeNotifier {
 
   void clearProblem() {
     problem = null;
-    setup = false;
     notifyListeners();
   }
 
@@ -333,7 +329,6 @@ class AppState extends ChangeNotifier {
     if (launching != null || !paired) return false;
     launching = game;
     problem = null;
-    setup = false;
     notifyListeners();
     final client = PcClient.of(_pc!);
     var left = false;
@@ -351,14 +346,8 @@ class AppState extends ChangeNotifier {
         _played(startedAt, DateTime.now().difference(startedAt));
       }
       left = await _stillOpen(client, game);
-      if (!left && running == null && moonlight is MoonlightAndroid && DateTime.now().difference(startedAt) < const Duration(minutes: 1)) {
-        // Moonlight non dice come è andata: se si torna subito e sul PC non c'è niente di aperto, di solito manca un passaggio.
-        problem = 'Se il gioco non è partito, controlla questi passaggi.';
-        setup = true;
-      }
     } on StreamProblem catch (e) {
       problem = e.message;
-      setup = e.setup;
     } on PcProblem catch (e) {
       problem = e.message;
     } on Exception {
