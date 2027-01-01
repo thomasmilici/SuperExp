@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
-      - run: shellcheck installa/linux.sh
+      - run: shellcheck installa/linux.sh installa/pacchetti/download.sh
       - run: bash installa/prove/linux_test.sh
   windows:
     runs-on: windows-latest
