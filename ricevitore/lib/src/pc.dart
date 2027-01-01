@@ -49,47 +49,72 @@ class PcTuning {
 
 const _discoveryPort = 47810;
 
-/// Cerca i PC con SuperExp sulla rete di casa.
-Future<List<FoundPc>> findPcs({Duration wait = const Duration(seconds: 2)}) async {
-  final found = <String, FoundPc>{};
-  final socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
-  try {
-    socket.broadcastEnabled = true;
-    socket.listen((event) {
-      if (event != RawSocketEvent.read) return;
-      final packet = socket.receive();
-      if (packet == null) return;
-      try {
-        final j = jsonDecode(utf8.decode(packet.data));
-        if (j case {'app': 'superexp', 'port': final int port, 'name': final String name}) {
-          found.putIfAbsent(name, () => FoundPc(packet.address.address, port, name));
-        }
-      } on FormatException {
-        // Un altro programma sulla stessa porta: si ignora.
-      }
-    });
-    final question = utf8.encode('superexp?1');
-    final targets = {'255.255.255.255', '127.0.0.1'};
-    for (final card in await NetworkInterface.list(type: InternetAddressType.IPv4)) {
-      for (final a in card.addresses) {
-        // Alcune schede non inoltrano il messaggio generale: si aggiunge quello della sottorete più comune.
-        targets.add('${a.address.substring(0, a.address.lastIndexOf('.'))}.255');
-      }
-    }
+/// Dove cercare: [all] raggiunge tutta la rete in un colpo, [each] sono gli indirizzi di ogni rete, uno per uno.
+typedef SearchPaths = ({Set<String> all, List<List<String>> each});
+
+/// Indirizzi da provare a partire da quelli di questo dispositivo. Le reti che non sono di casa si saltano.
+SearchPaths searchPaths(Iterable<String> own) {
+  final home = own.where((a) => RegExp(r'^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\.').hasMatch(a)).toSet();
+  String net(String a) => a.substring(0, a.lastIndexOf('.'));
+  return (
+    // Alcune schede non inoltrano il messaggio generale: si aggiunge quello della sottorete più comune.
+    all: {'255.255.255.255', '127.0.0.1', for (final a in home) '${net(a)}.255'},
+    each: [
+      for (final n in home.map(net).toSet()) [for (var i = 1; i < 255; i++) if (!home.contains('$n.$i')) '$n.$i'],
+    ],
+  );
+}
+
+/// Cerca i PC con SuperExp sulla rete di casa. Molti router non passano dal Wi-Fi al cavo i messaggi per tutti:
+/// se nessuno risponde e [everywhere] è vero, chiede a ogni indirizzo della rete, uno per uno.
+Future<List<FoundPc>> findPcs({Duration wait = const Duration(seconds: 2), bool everywhere = true, int port = _discoveryPort, SearchPaths? paths}) async {
+  paths ??= searchPaths([for (final card in await NetworkInterface.list(type: InternetAddressType.IPv4)) for (final a in card.addresses) a.address]);
+  final found = <String, FoundPc>{}, open = <RawDatagramSocket>[];
+
+  Future<void> ask(Iterable<List<String>> groups) async {
+    // Un collegamento per gruppo: se il sistema rifiuta un invio Dart chiude tutto il collegamento, e gli altri devono continuare.
+    final sockets = [for (final group in groups) (await _listen(found), group)];
+    open.addAll([for (final (socket, _) in sockets) socket]);
     for (var i = 0; i < 2; i++) {
-      for (final t in targets) {
-        try {
-          socket.send(question, InternetAddress(t), _discoveryPort);
-        } on SocketException {
-          // Rete non raggiungibile da questa scheda.
+      for (final (socket, group) in sockets) {
+        for (final (n, address) in group.indexed) {
+          socket.send(_question, InternetAddress(address), port);
+          if (n % 16 == 15) await Future<void>.delayed(const Duration(milliseconds: 5)); // senza intasare il Wi-Fi
         }
       }
       await Future<void>.delayed(wait ~/ 2);
     }
+  }
+
+  try {
+    await ask([for (final a in paths.all) [a]]);
+    if (found.isEmpty && everywhere) await ask(paths.each);
   } finally {
-    socket.close();
+    for (final socket in open) {
+      socket.close();
+    }
   }
   return [...found.values];
+}
+
+final _question = utf8.encode('superexp?1');
+
+/// Un collegamento che mette in [found] i PC che rispondono.
+Future<RawDatagramSocket> _listen(Map<String, FoundPc> found) async {
+  final socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+  socket.broadcastEnabled = true;
+  socket.listen((event) {
+    final packet = event == RawSocketEvent.read ? socket.receive() : null;
+    if (packet == null) return;
+    try {
+      if (jsonDecode(utf8.decode(packet.data)) case {'app': 'superexp', 'port': final int port, 'name': final String name}) {
+        found.putIfAbsent(name, () => FoundPc(packet.address.address, port, name));
+      }
+    } on FormatException {
+      // Un altro programma sulla stessa porta: si ignora.
+    }
+  }, onError: (_) {}); // invio rifiutato: questa strada non c'è, restano le altre
+  return socket;
 }
 
 class PcClient {
