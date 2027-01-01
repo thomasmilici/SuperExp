@@ -38,10 +38,10 @@ public sealed class HelperOnWindowsTests
         Assert.Equal(0, Run("net.exe", $"user {User} {password} /add"));
         int AsUser(string program, string arguments) => Run(program, arguments, password);
 
-        Assert.Equal(0, AsUser("reg.exe", $@"add HKLM\{Key} /v fec_percentage /d 35 /f"));
-        Assert.Equal(0, AsUser("reg.exe", $@"add HKLM\{Key} /v nvenc_preset /d """" /f"));
-        Assert.Equal(0, AsUser("reg.exe", $@"add HKLM\{Key} /v amd_quality /d ""speed; calc"" /f"));
-        Assert.Equal(0, AsUser("reg.exe", $@"add HKLM\{Key} /v global_prep_cmd /d calc /f"));
+        // Apre la chiave come fa SuperExp: reg.exe chiederebbe anche di creare sottochiavi, che non serve concedere.
+        var write = $"$k = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('{Key}', [System.Security.AccessControl.RegistryRights]'SetValue, QueryValues'); "
+            + "$k.SetValue('fec_percentage', '35'); $k.SetValue('nvenc_preset', ''); $k.SetValue('amd_quality', 'speed; calc'); $k.SetValue('global_prep_cmd', 'calc')";
+        Assert.Equal(0, AsUser("powershell.exe", $"-NoProfile -Command \"$ErrorActionPreference = 'Stop'; {write}\""));
         Assert.NotEqual(0, AsUser("schtasks.exe", $"/change /tn {Task} /disable"));
         Assert.NotEqual(0, AsUser("schtasks.exe", $"/delete /f /tn {Task}"));
         Assert.Equal(0, AsUser("schtasks.exe", $"/run /tn {Task}"));
