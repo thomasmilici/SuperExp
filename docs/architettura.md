@@ -215,8 +215,8 @@ Moonlight è un processo figlio sorvegliato: se si chiude, il ricevitore torna d
 
 ## 13. Aggiornamenti
 
-1. Dalla pagina Actions, "Rilascio", si scrive il numero di versione: GitHub compila gli installer Windows, il pacchetto Linux e quello Android e li mette in una Release pubblica con `SHA256SUMS`. Le versioni con un trattino, come `0.1.0-prova.1`, sono prove: le app non le propongono.
-2. Ogni app controlla le Release all'avvio e una volta al giorno, senza chiavi di accesso, e avvisa con un numero di versione e le novità.
+1. Dalla pagina Actions, "Rilascio", si scrive il numero di versione: GitHub compila gli installer Windows, il pacchetto Linux e quello Android e li mette in una Release pubblica con `SHA256SUMS`. Le versioni con un trattino, come `0.1.0-prova.1`, sono prove: le app le propongono solo a chi ne usa già una. Chi ha una versione definitiva riceve solo definitive.
+2. Ogni app controlla le Release all'avvio e ogni ora, senza chiavi di accesso; il trasmettitore anche quando si apre la finestra. Propone la versione più nuova che contiene il pacchetto per quel sistema. **A ogni versione nuova compare il tasto "Aggiorna" in tutte le app:** nella Home e nel menu del ricevitore, nella finestra e nell'icona accanto all'orologio del trasmettitore.
 3. Prima di installare controlla l'impronta in `SHA256SUMS`, scaricata da GitHub in HTTPS. **Da aggiungere:** firma dei pacchetti con una chiave conservata solo nei segreti di GitHub Actions; fino ad allora chi controlla il repository controlla anche gli aggiornamenti.
 4. Trasmettitore e ricevitori propongono di aggiornarsi insieme. Mai con un gioco aperto.
 5. Si conserva la versione precedente per tornare indietro.

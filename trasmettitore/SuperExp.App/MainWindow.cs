@@ -137,7 +137,7 @@ internal sealed class MainWindow : Form
         if (_gameTrouble is null) _agent.Rescan(); else Push();
     }
 
-    private async void InstallUpdate()
+    public async void InstallUpdate()
     {
         if (_updating) return;
         (_updating, _updateFailed) = (true, false);

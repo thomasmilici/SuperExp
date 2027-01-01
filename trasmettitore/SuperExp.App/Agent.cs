@@ -25,22 +25,27 @@ internal sealed class Agent : ApplicationContext
     private CancellationTokenSource? _watching;
     private readonly ApolloWeb _apollo = ApolloDoor.Open();
     private readonly HttpClient _web = new() { Timeout = TimeSpan.FromMinutes(10) };
+    private const string Package = "superexp-trasmettitore-windows-x64.exe";
     private readonly Updates _updates;
-    private readonly System.Windows.Forms.Timer _daily = new() { Interval = 24 * 60 * 60 * 1000 };
+    private readonly ToolStripItem _updateItem;
+    private readonly System.Windows.Forms.Timer _hourly = new() { Interval = 60 * 60 * 1000 };
 
     public Agent(EventWaitHandle show, bool visible)
     {
         _ = _ui.Handle; // va creata in questo thread
         var menu = new ContextMenuStrip();
         menu.Items.Add("Apri SuperExp", null, (_, _) => OpenWindow());
+        _updateItem = menu.Items.Add("Aggiorna", null, (_, _) => { OpenWindow(); _window!.InstallUpdate(); });
+        _updateItem.Visible = false;
         menu.Items.Add("Esci", null, (_, _) => ExitThread());
         _tray = new NotifyIcon { Icon = AppIcon.Load(), Text = "SuperExp", ContextMenuStrip = menu, Visible = true };
         _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenWindow(); };
+        _tray.BalloonTipClicked += (_, _) => OpenWindow();
         _show = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => _ui.BeginInvoke(OpenWindow), null, Timeout.Infinite, false);
         _rescan.Tick += (_, _) => Rescan();
         _updates = new Updates(_web, Version);
-        _daily.Tick += (_, _) => CheckUpdate();
-        _daily.Start();
+        _hourly.Tick += (_, _) => CheckUpdate();
+        _hourly.Start();
         CheckUpdate();
         Start();
         if (visible) OpenWindow();
@@ -96,12 +101,13 @@ internal sealed class Agent : ApplicationContext
 
     private async void CheckUpdate()
     {
-        var found = await _updates.CheckAsync(_stop.Token).ContinueWith(t => t.IsCompletedSuccessfully ? t.Result : null, TaskScheduler.Default);
+        var found = await _updates.CheckAsync(Package, _stop.Token).ContinueWith(t => t.IsCompletedSuccessfully ? t.Result : null, TaskScheduler.Default);
         if (found is null || found == Update) return;
         Update = found;
         _ui.BeginInvoke(() =>
         {
-            _tray.ShowBalloonTip(10_000, "SuperExp", $"È disponibile la versione {found}.", ToolTipIcon.Info);
+            (_updateItem.Text, _updateItem.Visible) = ($"Aggiorna alla versione {found}", true);
+            _tray.ShowBalloonTip(10_000, "SuperExp", $"È disponibile la versione {found}. Fai clic per aggiornare.", ToolTipIcon.Info);
             _window?.Push();
         });
     }
@@ -111,7 +117,7 @@ internal sealed class Agent : ApplicationContext
     {
         if (Update is not { } version || _host?.Launches.Running is not null) return false;
         var folder = Directory.CreateTempSubdirectory("superexp-").FullName;
-        if (await _updates.DownloadAsync(version, "superexp-trasmettitore-windows-x64.exe", folder, _stop.Token) is not { } installer) return false;
+        if (await _updates.DownloadAsync(version, Package, folder, _stop.Token) is not { } installer) return false;
         Process.Start(new ProcessStartInfo(installer) { ArgumentList = { "/SILENT", "/NORESTART" } })?.Dispose();
         ExitThread();
         return true;
@@ -226,6 +232,7 @@ internal sealed class Agent : ApplicationContext
             _window.FormClosed += (_, _) => _window = null;
             _window.Show();
         }
+        CheckUpdate(); // chi apre la finestra deve vedere subito se c'è una versione nuova
         if (_window.WindowState == FormWindowState.Minimized) _window.WindowState = FormWindowState.Normal;
         _window.Activate();
     }
@@ -243,7 +250,7 @@ internal sealed class Agent : ApplicationContext
         {
             _show.Unregister(null);
             _rescan.Dispose();
-            _daily.Dispose();
+            _hourly.Dispose();
             _web.Dispose();
             _tray.Dispose();
             _discovery?.Dispose();

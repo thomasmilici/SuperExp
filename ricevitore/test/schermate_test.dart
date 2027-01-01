@@ -20,6 +20,7 @@ import 'package:superexp/src/pc.dart';
 import 'package:superexp/src/rete.dart';
 import 'package:superexp/src/schermate/avanzate.dart';
 import 'package:superexp/src/schermate/comuni.dart' show route;
+import 'package:superexp/src/schermate/menu.dart';
 import 'package:superexp/src/stato.dart';
 import 'package:superexp/src/streaming.dart';
 
@@ -352,7 +353,19 @@ void main() {
   const tablets = {'11 pollici': Size(1280, 800), '4:3': Size(1024, 768), '8 pollici': Size(960, 600), 'in verticale': Size(800, 1280), '4:3 in verticale': Size(768, 1024), '8 pollici in verticale': Size(600, 960)};
   for (final MapEntry(key: name, value: size) in tablets.entries) {
     for (final title in ['Gioco', 'Il lunghissimo e straordinario viaggio del cavaliere senza nome: edizione definitiva']) {
-      testWidgets('su un tablet $name tutto ci sta e si tocca bene, con titoli di ${title.length} lettere', (tester) async {
+      testWidgets('il tasto Aggiorna sta intero anche su telefoni e tablet', (tester) async {
+    for (final size in [const Size(2340, 1080) / phoneDensity, ...tablets.values]) {
+      await start(tester, screen: size * 2, density: 2);
+      state.update = '0.1.0-prova.10';
+      state.clearProblem(); // avvisa le schermate
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: '$size');
+      final button = tester.getRect(find.widgetWithText(Pulsante, 'Aggiorna SuperExp'));
+      expect(Rect.fromLTRB(0, 0, tester.getSize(find.byType(SuperExpApp)).width, double.infinity).contains(button.topRight), isTrue, reason: '$size $button');
+    }
+  });
+
+  testWidgets('su un tablet $name tutto ci sta e si tocca bene, con titoli di ${title.length} lettere', (tester) async {
         tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('superexp/android'), (_) async => null);
         void touchable() {
           for (final item in find.byWidgetPredicate((w) => w is Selezionabile || w is GestureDetector && w.onTap != null).evaluate()) {
@@ -532,15 +545,18 @@ void main() {
     expect(FocusManager.instance.primaryFocus!.context!.findAncestorWidgetOfExactType<FocusableActionDetector>(), isNotNull);
   });
 
-  testWidgets('un aggiornamento si vede dalla Home e si installa dal menu', (tester) async {
+  testWidgets('un aggiornamento si installa dalla Home o dal menu', (tester) async {
     await start(tester);
     expect(find.text('Aggiorna SuperExp'), findsNothing);
     state.update = '0.2.0';
     state.clearProblem(); // avvisa le schermate
     await tester.pumpAndSettle();
-    expect(find.text('Menu: aggiornamento disponibile'), findsOneWidget);
+    await press(tester, GamepadButton.dpadRight);
+    await press(tester, GamepadButton.dpadRight);
+    final focused = FocusManager.instance.primaryFocus!.context!.findAncestorWidgetOfExactType<Pulsante>();
+    expect(focused?.label, 'Aggiorna SuperExp');
     await press(tester, GamepadButton.start);
-    expect(find.text('Aggiorna SuperExp'), findsOneWidget);
+    expect(find.descendant(of: find.byType(MenuScreen), matching: find.text('Aggiorna SuperExp')), findsOneWidget);
     expect(find.text('Versione 0.2.0'), findsOneWidget);
   });
 

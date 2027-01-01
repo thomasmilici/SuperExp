@@ -34,7 +34,7 @@ class AppState extends ChangeNotifier {
   final Moonlight moonlight;
   PairedPc? _pc;
   String? _revision;
-  Timer? _timer, _daily;
+  Timer? _timer, _hourly;
   AppLifecycleListener? _lifecycle;
   bool _busy = false;
 
@@ -100,7 +100,7 @@ class AppState extends ChangeNotifier {
     _timer = Timer.periodic(const Duration(seconds: 15), (_) => _hidden ? null : refresh());
     _lifecycle = AppLifecycleListener(onShow: refresh);
     paired ? refresh() : search();
-    _daily = Timer.periodic(const Duration(days: 1), (_) => _checkUpdate());
+    _hourly = Timer.periodic(const Duration(hours: 1), (_) => _checkUpdate());
     _checkUpdate();
   }
 
@@ -130,7 +130,7 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _timer?.cancel();
-    _daily?.cancel();
+    _hourly?.cancel();
     _lifecycle?.dispose();
     super.dispose();
   }

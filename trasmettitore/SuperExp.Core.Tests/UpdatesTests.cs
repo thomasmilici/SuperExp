@@ -22,7 +22,8 @@ public sealed class UpdatesTests : IDisposable
     }
 
     private Updates.Updates Updates(string current) => new(new HttpClient(new Fake(_web)), current);
-    private void Publish(string tag) => _web["https://api.github.com/repos/thomasmilici/SuperExp/releases/latest"] = $$"""{"tag_name":"{{tag}}"}""";
+    private void Publish(params string[] tags) => _web["https://api.github.com/repos/thomasmilici/SuperExp/releases?per_page=30"] =
+        $"[{string.Join(',', tags.Select(t => $$"""{"tag_name":"{{t}}","assets":[{"name":"{{Package}}"}]}"""))}]";
 
     [Theory]
     [InlineData("v0.2.0", "0.1.0", "0.2.0")]
@@ -31,14 +32,41 @@ public sealed class UpdatesTests : IDisposable
     [InlineData("v0.1.0", "0.1.0", null)]
     [InlineData("v0.1.0", "0.2.0", null)]
     [InlineData("altro", "0.1.0", null)]
+    [InlineData("v0.1.0-prova.5", "0.1.0-prova.4", "0.1.0-prova.5")]
+    [InlineData("v0.1.0-prova.10", "0.1.0-prova.9", "0.1.0-prova.10")]
+    [InlineData("v0.1.0-prova.3.1", "0.1.0-prova.3", "0.1.0-prova.3.1")]
+    [InlineData("v0.1.0-prova.4", "0.1.0-prova.4", null)]
+    [InlineData("v0.1.0-prova.3", "0.1.0-prova.4", null)]
     public async Task Trova_solo_versioni_piu_nuove(string tag, string current, string? expected)
     {
         Publish(tag);
-        Assert.Equal(expected, await Updates(current).CheckAsync());
+        Assert.Equal(expected, await Updates(current).CheckAsync(Package));
     }
 
     [Fact]
-    public async Task Senza_versioni_pubblicate_non_c_e_nulla_da_fare() => Assert.Null(await Updates("0.1.0").CheckAsync());
+    public async Task Chi_usa_una_versione_definitiva_non_riceve_le_prove()
+    {
+        Publish("v0.3.0-prova.1", "v0.2.0");
+        Assert.Equal("0.2.0", await Updates("0.1.0").CheckAsync(Package));
+        Assert.Equal("0.3.0-prova.1", await Updates("0.1.0-prova.4").CheckAsync(Package));
+    }
+
+    [Fact]
+    public async Task Sceglie_la_piu_nuova_in_qualunque_ordine()
+    {
+        Publish("v0.1.0-prova.5", "v0.1.0-prova.7", "v0.1.0-prova.6");
+        Assert.Equal("0.1.0-prova.7", await Updates("0.1.0-prova.4").CheckAsync(Package));
+    }
+
+    [Fact]
+    public async Task Una_versione_senza_il_proprio_pacchetto_non_si_propone()
+    {
+        Publish("v0.2.0");
+        Assert.Null(await Updates("0.1.0").CheckAsync("altro.exe"));
+    }
+
+    [Fact]
+    public async Task Senza_versioni_pubblicate_non_c_e_nulla_da_fare() => Assert.Null(await Updates("0.1.0").CheckAsync(Package));
 
     [Fact]
     public async Task Scarica_il_pacchetto_se_l_impronta_e_giusta()
