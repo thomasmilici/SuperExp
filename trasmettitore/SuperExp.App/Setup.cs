@@ -64,9 +64,14 @@ internal static class Setup
         return SetupOutcome.Ready;
     }
 
-    public static bool IsDone =>
+    public static bool IsDone => WasDone && Apollo.HasSuperExp;
+
+    /// <summary>Preparato da una versione precedente, che ad Apollo chiedeva altro: si gioca lo stesso, ma va aggiornato.</summary>
+    public static bool IsOutdated => WasDone && Apollo.Folder is not null && !Apollo.HasSuperExp;
+
+    private static bool WasDone =>
         Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\SuperExp", "Preparato", null) is string program
-        && string.Equals(program, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase) && Apollo.HasSuperExp;
+        && string.Equals(program, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase);
 
     private static bool Firewall(params string[] arguments)
     {

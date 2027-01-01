@@ -25,7 +25,7 @@ internal sealed class MainWindow : Form
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 500 };
     private string? _sent, _gameTrouble, _steamTrouble;
     private SetupOutcome _outcome, _passwordOutcome;
-    private bool _steamWait, _ready, _preparing, _renewing, _updating, _updateFailed, _apolloRunning, _prepared, _tunable;
+    private bool _steamWait, _ready, _preparing, _renewing, _updating, _updateFailed, _apolloRunning, _prepared, _outdated, _tunable;
 
     public MainWindow(Agent agent)
     {
@@ -177,6 +177,13 @@ internal sealed class MainWindow : Form
     private async void Prepare()
     {
         if (_preparing) return;
+        // Apollo si riavvia, e con lui si chiuderebbe lo streaming di chi sta giocando.
+        if (Apollo.IsStreaming)
+        {
+            _outcome = SetupOutcome.Busy;
+            Push();
+            return;
+        }
         (_preparing, _outcome) = (true, SetupOutcome.Ready);
         Push();
         _outcome = await Setup.RequestAsync();
@@ -205,7 +212,7 @@ internal sealed class MainWindow : Form
     {
         if (!_ready || IsDisposed) return;
         // Registro, file e servizio si leggono fuori dal thread della finestra.
-        (_apolloRunning, _prepared, _tunable, var installed) = await Task.Run(() => (Apollo.IsRunning, Setup.IsDone, ApolloTuner.IsInstalled, Apollo.Folder is not null));
+        (_apolloRunning, _prepared, _outdated, _tunable, var installed) = await Task.Run(() => (Apollo.IsRunning, Setup.IsDone, Setup.IsOutdated, ApolloTuner.IsInstalled, Apollo.Folder is not null));
         if (IsDisposed) return;
         var host = _agent.Host;
         var state = JsonSerializer.Serialize(new
@@ -227,6 +234,7 @@ internal sealed class MainWindow : Form
             },
             esito = _outcome.ToString(),
             preparato = _prepared,
+            daAggiornare = _outdated,
             regolabile = _tunable,
             preparazione = _preparing,
             aggiornamento = _agent.Update,

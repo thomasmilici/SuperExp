@@ -202,8 +202,9 @@ Le fonti dei launcher che non abbiamo potuto provare vengono dal codice pubblico
   - **Ritorno:** a fine partita torna davanti SuperExp, che riceve le immagini perse, il tempo di decodifica o il motivo per cui la connessione è caduta, e lo mostra nelle sue schermate.
   - **Comandi a schermo:** compaiono se il dispositivo si tocca e non c'è un controller collegato.
   - La parte in C si prende già compilata dall'APK di F-Droid della stessa versione, con l'impronta scritta nel codice. Il pacchetto va sempre provato in versione **release**: la compressione toglie le classi caricate per nome, e una volta ha tolto quelle della cifratura **[V]**.
-- **Uscita:** Start + Select + L1 + R1 è già in Moonlight **[V]**; il gioco resta aperto e riaprendo la stessa app si riprende **[P]**.
+- **Uscita:** Start + Select + L1 + R1 è già in Moonlight **[V]**; il gioco resta aperto. Per riprendere, SuperExp apre una sessione nuova e si aggancia al gioco già aperto **[P]**.
 - **Fine sessione:** Apollo segue il processo avviato e ne ha le opzioni (`auto-detach`, `wait-all`, `exit-timeout`) **[V]**. Il ponte deve vivere più di 5 secondi, altrimenti Apollo lo considera staccato **[V]**. La voce "SuperExp" va registrata con `wait-all: false`: se Steam venisse aperto dal ponte, Apollo aspetterebbe anche la sua chiusura **[P]**.
+- **Se la TV si scollega**, con `terminate-on-pause: true` Apollo chiude la sessione e toglie lo schermo virtuale; il gioco resta aperto, perché non l'ha avviato il ponte **[P]**. Con la semplice pausa di prima il monitor del PC restava spento anche a gioco finito, e spegnere il ricevitore non cambiava niente **[V]**. Il motivo è nel codice di Apollo 0.4.6: si accorge che il ponte è finito solo mentre qualcuno guarda o quando un dispositivo abbinato gli chiede lo stato. Chi ha preparato il PC con una versione precedente deve dare di nuovo il permesso di Windows, una volta: la finestra glielo propone, e intanto si gioca come prima.
 - **Scarto rispetto alle alternative:** una voce per ogni gioco obbliga a riscrivere `apps.json` a ogni sincronizzazione; avviare il gioco prima dello streaming lo fa nascere sullo schermo sbagliato.
 
 ### Installare e configurare ciò che manca **[D]**
@@ -303,7 +304,7 @@ Le due app dichiarano la versione del protocollo: con versioni diverse ma compat
 | Risveglio da sospensione, ibernazione, spento | Il PC risponde entro 90 s, 5 volte su 5 |
 | Ponte con un gioco Steam | Chiudendo il gioco, Moonlight si chiude da solo entro 5 s |
 | Schermata di attesa | Il desktop non si vede mai, 10 avvii su 10 |
-| Uscita e ripresa | Stesso gioco nello stesso punto |
+| Uscita e ripresa | Stesso gioco nello stesso punto, e fra le due lo schermo del PC è acceso |
 | Blocco sessione | Senza console, la sessione si blocca entro il tempo scelto |
 | Android: streaming e ritorno | Il gioco parte da SuperExp e, uscendo, si torna a SuperExp, 5 volte su 5 |
 | Android: controller e TV | Ogni schermata si usa con un controller vero, anche su una TV Android |
@@ -318,7 +319,7 @@ Con ricevitore e trasmettitore sullo stesso PC si provano abbinamento, libreria 
 
 Prima prova riuscita, senza streaming, con un gioco Xbox: avvio, attesa coperta, riconoscimento e chiusura **[V]**. Dal vivo la finestra dei servizi Xbox e quella di caricamento restano sotto la copertura. Il gioco lascia il primo piano circa un secondo prima di chiudersi: la copertura deve quindi tornare appena succede, non dopo un'attesa.
 
-Quando il gioco finisce la copertura resta finché Apollo non ha chiuso la sessione, al massimo 15 s. SuperExp capisce se qualcuno sta guardando dalle porte UDP che Apollo apre solo durante lo streaming **[V]**. Se la TV si scollega e il gioco resta aperto, la copertura sparisce: chi torna alla scrivania ritrova il suo PC.
+Quando il gioco finisce la copertura resta finché Apollo non ha chiuso la sessione, al massimo 15 s. SuperExp capisce se qualcuno sta guardando dalle porte UDP che Apollo apre solo durante lo streaming **[V]**. Se la TV si scollega e il gioco resta aperto, la copertura sparisce: chi torna alla scrivania ritrova il suo PC, anche con il monitor acceso (sezione 8).
 
 **Il gioco va portato davanti.** Windows non dà il primo piano a un programma che nessuno ha aperto dalla scrivania: nella prima prova in streaming il gioco era pieno schermo ma dietro a un'altra finestra, e la TV restava sulla copertura **[V]**. Finché qualcuno guarda dalla TV, SuperExp porta davanti il gioco e riprova ogni secondo. Per averne il permesso invia un evento di input vuoto, che non muove e non preme nulla. Se la TV non sta guardando non tocca le finestre.
 
