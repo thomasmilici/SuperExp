@@ -123,6 +123,7 @@ Fonti da confermare una per una **[P]**.
 - **PC e Ubuntu:** `moonlight stream <host> SuperExp` con risoluzione, fps, bitrate e HDR **[V]**. **Non** si usa `--quit-after`, perché chiuderebbe il gioco a ogni uscita.
 - **Android [D]:** si apre `com.limelight.ShortcutTrampoline`, l'attività delle scorciatoie di Moonlight, con i testi `UUID`, `Name` e `AppName`. Funziona con Moonlight 12.2 e, nel codice, anche con Artemis, la versione dell'autore di Apollo **[V]**. `UUID` e nome del PC si leggono da `/serverinfo` di Apollo, porta 47989: così si scopre anche se Apollo è spento prima di lasciare SuperExp.
   - Moonlight va abbinato al PC una volta, aprendolo e scegliendo il PC: l'avvio diretto usa l'elenco delle app che salva in quel momento. Se manca dice "Provided App is not valid" **[V]**. SuperExp ha una schermata con i tre passaggi, e la mostra anche quando si torna subito senza un gioco aperto.
+  - Se Moonlight manca, SuperExp scarica la 12.2 da F-Droid, che la compila in un solo APK per tutti i processori, ne controlla l'impronta scritta nel codice e ne avvia l'installazione; Android chiede conferma. Se non ci riesce apre il Play Store **[D]**. Per passare a una versione nuova si cambiano indirizzo e impronta in `android.dart`.
   - Moonlight si apre in un'attività separata e ripulita: alla chiusura torna davanti SuperExp e non l'elenco di Moonlight. Provato in un emulatore con Moonlight vero, chiudendo il suo messaggio di errore **[V]**; da provare a fine partita **[P]**.
   - **Limite:** risoluzione, fps, banda e HDR non si possono passare dall'esterno **[V]**. Si scelgono una volta nelle impostazioni di Moonlight, e SuperExp su Android non mostra le proprie (sezione 19). L'alternativa è incorporare il motore di Moonlight, con licenza GPL: molto lavoro, da decidere a parte.
 - **Uscita:** Start + Select + L1 + R1 è già in Moonlight **[V]**; il gioco resta aperto e riaprendo la stessa app si riprende **[P]**.
@@ -267,7 +268,7 @@ Le impostazioni interne dell'encoder (preset NVENC) restano quelle consigliate e
 
 Il trasmettitore ha una pagina "Aggiungi un dispositivo" con tre schede.
 
-- **Android:** un codice QR porta alla pagina dell'ultima Release, da cui si scarica `superexp-ricevitore-android.apk`. Il telefono chiede una volta il permesso di installare da fuori Play Store. Moonlight si installa dal Play Store, e SuperExp guida ad abbinarlo.
+- **Android:** un codice QR porta alla pagina dell'ultima Release, da cui si scarica `superexp-ricevitore-android.apk`. Il telefono chiede una volta il permesso di installare da fuori Play Store. Moonlight lo installa SuperExp, che poi guida ad abbinarlo.
 - **Windows** e **Linux:** un comando da copiare, con i passaggi numerati. Gli script sono in `installa/`: scaricano l'ultima Release, ne controllano l'impronta con `SHA256SUMS` e installano Moonlight se manca.
 
 Dopo l'installazione la stessa pagina mostra il codice per l'abbinamento, da confrontare con quello sulla TV. L'impronta protegge da download rovinati; chi controlla il repository controlla anche gli script, quindi l'accesso a GitHub va protetto con la verifica in due passaggi.

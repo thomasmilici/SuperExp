@@ -1,9 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import 'android.dart';
 
@@ -74,22 +72,16 @@ const androidPackage = 'superexp-ricevitore-android.apk';
 
 Future<bool> _installOnAndroid(String version) async {
   final web = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+  final home = 'https://github.com/thomasmilici/SuperExp/releases/download/v$version';
   Future<HttpClientResponse> get(String file) async {
-    final request = await web.getUrl(Uri.parse('https://github.com/thomasmilici/SuperExp/releases/download/v$version/$file'));
+    final request = await web.getUrl(Uri.parse('$home/$file'));
     final reply = await request.close().timeout(const Duration(seconds: 15));
     return reply.statusCode == 200 ? reply : throw HttpException('$file: ${reply.statusCode}');
   }
 
   try {
     final expected = sumFor(androidPackage, await utf8.decodeStream(await get('SHA256SUMS')));
-    if (expected == null) return false;
-    final folder = Directory(p.join((await getTemporaryDirectory()).path, 'aggiornamento'));
-    if (folder.existsSync()) folder.deleteSync(recursive: true);
-    folder.createSync();
-    final apk = File(p.join(folder.path, androidPackage));
-    await (await get(androidPackage)).timeout(const Duration(seconds: 30)).pipe(apk.openWrite());
-    if ('${await sha256.bind(apk.openRead()).first}' != expected) return false;
-    return await androidInstall(apk.path);
+    return expected != null && await androidFetchAndInstall('$home/$androidPackage', expected);
   } on Exception {
     return false;
   } finally {
