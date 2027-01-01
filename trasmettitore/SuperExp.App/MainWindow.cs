@@ -6,6 +6,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using QRCoder;
 using SuperExp.Core.Apollo;
+using SuperExp.Servizio;
 
 namespace SuperExp.App;
 
