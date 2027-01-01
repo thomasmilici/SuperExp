@@ -64,9 +64,41 @@ jobs:
         with:
           name: windows
           path: uscita/*.exe
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CHIAVE: ${{ secrets.ANDROID_CHIAVE }}
+    steps:
+      # Un pacchetto firmato con un'altra chiave non si potrebbe più aggiornare: senza la chiave giusta non si crea.
+      - if: env.CHIAVE == ''
+        run: echo "::warning::Manca il segreto ANDROID_CHIAVE, la versione per Android non viene creata."
+      - if: env.CHIAVE != ''
+        uses: actions/checkout@v7
+      - if: env.CHIAVE != ''
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - if: env.CHIAVE != ''
+        run: |
+          git clone --depth 1 --branch "$FLUTTER" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >>"$GITHUB_PATH"
+      - if: env.CHIAVE != ''
+        run: |
+          base64 -d <<<"$CHIAVE" >"$RUNNER_TEMP/chiave.p12"
+          SUPEREXP_CHIAVE="$RUNNER_TEMP/chiave.p12" VERSIONE="${TAG#v}" NUMERO="$GITHUB_RUN_NUMBER" bash ricevitore/pacchetto-android.sh
+          rm "$RUNNER_TEMP/chiave.p12"
+        env:
+          SUPEREXP_CHIAVE_PASSWORD: ${{ secrets.ANDROID_CHIAVE_PASSWORD }}
+      - if: env.CHIAVE != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: ricevitore/build/pacchetto-android/*.apk
   pubblica:
     if: inputs.pubblica
-    needs: [linux, windows]
+    needs: [linux, windows, android]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

@@ -44,7 +44,7 @@ void main() {
     folder.deleteSync(recursive: true);
   });
 
-  Future<void> start(WidgetTester tester, {int games = 3, bool paired = true, String title = 'Gioco', Moonlight? moonlight}) async {
+  Future<void> start(WidgetTester tester, {int games = 3, bool paired = true, String title = 'Gioco', Moonlight? moonlight, Size screen = const Size(2560, 1440), double density = 1}) async {
     final archive = Archive(folder.path);
     // La ricerca del PC pulsa senza fine: con le animazioni ridotte le prove possono aspettare che tutto si fermi.
     tester.platformDispatcher.accessibilityFeaturesTestValue = FakeAccessibilityFeatures(disableAnimations: !paired);
@@ -66,8 +66,8 @@ void main() {
     state = AppState(archive, moonlight: moonlight ?? _NoMoonlight());
     state.addListener(() => state.launching != null && state.launching!.id != started.lastOrNull ? started.add(state.launching!.id) : null);
     controller = Controller(events: pad.stream);
-    tester.view.physicalSize = const Size(2560, 1440);
-    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = screen;
+    tester.view.devicePixelRatio = density;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SuperExpApp(state: state));
     await tester.pumpAndSettle();
@@ -189,6 +189,40 @@ void main() {
     await press(tester, GamepadButton.y);
     expect(state.later, isEmpty);
   });
+
+  const phone = Size(2340, 1080), phoneDensity = 2.625;
+
+  testWidgets('su un telefono le scritte sono più grandi che su una TV', (tester) async {
+    double textHeight() {
+      final box = tester.renderObject<RenderBox>(find.text('Scheda').last);
+      return box.localToGlobal(Offset(0, box.size.height)).dy - box.localToGlobal(Offset.zero).dy;
+    }
+
+    await start(tester, screen: const Size(1920, 1080));
+    final onTv = textHeight() / 1080;
+    controller.dispose();
+    await start(tester, screen: phone, density: phoneDensity);
+    expect(textHeight() / (phone.height / phoneDensity), greaterThan(onTv * 1.1));
+  });
+
+  for (final title in ['Gioco', 'Il lunghissimo e straordinario viaggio del cavaliere senza nome: edizione definitiva']) {
+    testWidgets('su un telefono ogni schermata ci sta tutta, con titoli di ${title.length} lettere', (tester) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('superexp/android'), (_) async => null);
+      await start(tester, games: 8, title: title, moonlight: MoonlightAndroid(), screen: phone, density: phoneDensity);
+      final stage = tester.getTopLeft(find.byType(Titolo).first).dy, bar = tester.getBottomLeft(find.byType(BarraAlta).first).dy;
+      expect(stage, greaterThanOrEqualTo(bar));
+      await press(tester, GamepadButton.x);
+      expect(tester.getTopLeft(find.byType(Titolo).first).dy, greaterThanOrEqualTo(bar));
+      await press(tester, GamepadButton.b);
+      for (final label in ['Libreria', 'Moonlight']) {
+        await press(tester, GamepadButton.start);
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        await press(tester, GamepadButton.b);
+        await press(tester, GamepadButton.b);
+      }
+    });
+  }
 
   testWidgets('con il dito i comandi in basso si toccano', (tester) async {
     await start(tester);

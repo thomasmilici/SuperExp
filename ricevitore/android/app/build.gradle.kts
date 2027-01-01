@@ -22,11 +22,20 @@ android {
         versionName = flutter.versionName
     }
 
+    // La chiave sta fuori dal repository. Senza, si firma con quella di prova: il pacchetto si installa ma non aggiorna quelli pubblicati.
+    val chiave = System.getenv("SUPEREXP_CHIAVE")
+    signingConfigs {
+        if (chiave != null) create("pubblicata") {
+            storeFile = file(chiave)
+            storePassword = System.getenv("SUPEREXP_CHIAVE_PASSWORD")
+            keyAlias = "superexp"
+            keyPassword = storePassword
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (chiave != null) "pubblicata" else "debug")
         }
     }
 }
