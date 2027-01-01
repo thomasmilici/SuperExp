@@ -339,7 +339,7 @@ Le soglie sono una scelta iniziale e vanno corrette con partite vere **[P]**. Pr
 
 Il trasmettitore ha una pagina "Aggiungi un dispositivo" con tre schede.
 
-- **Android:** un codice QR porta alla pagina dell'ultima Release, da cui si scarica `superexp-ricevitore-android.apk`. Il telefono chiede una volta il permesso di installare da fuori Play Store. Non serve altro: il motore di streaming è già dentro e si abbina da sé.
+- **Android:** un codice QR scarica subito `superexp-ricevitore-android.apk`, senza passare da GitHub. Lo disegna il trasmettitore con l'indirizzo della versione più recente che contiene l'app, prove comprese se anche lui è una prova; `releases/latest` non vede le prove. Senza rete resta un codice di riserva con la pagina delle versioni. Il telefono chiede una volta il permesso di installare da fuori Play Store. Non serve altro: il motore di streaming è già dentro e si abbina da sé.
 - **Windows** e **Linux:** un comando da copiare, con i passaggi numerati. Gli script sono in `installa/`: scaricano l'ultima Release, ne controllano l'impronta con `SHA256SUMS` e installano Moonlight se manca (sezione 8).
 
 Dopo l'installazione la stessa pagina mostra il codice per l'abbinamento, da confrontare con quello sulla TV. L'impronta protegge da download rovinati; chi controlla il repository controlla anche gli script, quindi l'accesso a GitHub va protetto con la verifica in due passaggi.

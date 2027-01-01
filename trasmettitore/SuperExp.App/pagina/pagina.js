@@ -94,6 +94,13 @@ function disegna() {
   $('apollo-sbagliata').hidden = !s.apollo.sbagliata;
   $('apollo-nostra').hidden = !s.apollo.attivo || !s.apollo.nostra;
 
+  // Senza rete resta il codice di riserva, che porta alla pagina delle versioni.
+  if (s.android && $('qr-android').dataset.indirizzo !== s.android) {
+    $('qr-android').dataset.indirizzo = s.android;
+    $('qr-android').src = `android.svg?${encodeURIComponent(s.android)}`;
+    $('passo-android').textContent = 'Inquadra il codice con il telefono o il tablet e apri l’indirizzo: l’app si scarica subito.';
+  }
+
   $('dispositivi').replaceChildren(...s.dispositivi.map(d => {
     const li = crea('li', d.nome), togli = crea('button', 'Togli');
     togli.setAttribute('aria-label', `Togli ${d.nome}`);
