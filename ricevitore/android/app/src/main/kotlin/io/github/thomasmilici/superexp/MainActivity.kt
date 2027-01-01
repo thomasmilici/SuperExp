@@ -6,21 +6,24 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.hardware.input.InputManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.provider.Settings
+import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.core.content.FileProvider
+import com.limelight.Game
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.flame_engine.gamepads_android.GamepadsCompatibleActivity
 import java.io.File
+import kotlin.concurrent.thread
 
-/** Ciò che Flutter non sa fare da solo: aprire Moonlight e accorgersi del ritorno, leggere il nome del dispositivo, installare un aggiornamento. */
+/** Ciò che Flutter non sa fare da solo: aprire lo streaming e accorgersi del ritorno, leggere il nome del dispositivo, installare un aggiornamento. */
 class MainActivity : FlutterActivity(), GamepadsCompatibleActivity {
     private var onKey: ((KeyEvent) -> Boolean)? = null
     private var onMotion: ((MotionEvent) -> Boolean)? = null
@@ -28,19 +31,16 @@ class MainActivity : FlutterActivity(), GamepadsCompatibleActivity {
     /** Chi aspetta la fine dello streaming. Riceve risposta quando SuperExp torna davanti. */
     private var waiting: MethodChannel.Result? = null
     private var left = false
+    private val engine by lazy { Engine(this) }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "superexp/android").setMethodCallHandler { call, result ->
             when (call.method) {
                 "deviceName" -> result.success(deviceName())
-                "moonlight" -> result.success(moonlight())
-                "openMoonlight" -> result.success(open(moonlight()?.let(packageManager::getLaunchIntentForPackage)))
-                "getMoonlight" -> result.success(
-                    open(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$MOONLIGHT"))) ||
-                        open(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/moonlight-stream/moonlight-android/releases/latest")))
-                )
-                "stream" -> stream(call.argument("uuid"), call.argument("pc")!!, call.argument("app")!!, result)
+                "linked" -> ask(result) { engine.isLinked(call.apollo()) }
+                "link" -> ask(result) { engine.link(call.apollo(), call.argument("pin")!!) }
+                "stream" -> stream(call, result)
                 "install" -> result.success(install(File(call.arguments as String)))
                 else -> result.notImplemented()
             }
@@ -67,29 +67,29 @@ class MainActivity : FlutterActivity(), GamepadsCompatibleActivity {
     private fun deviceName(): String =
         Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() } ?: Build.MODEL
 
-    private fun moonlight(): String? = listOf(MOONLIGHT, ARTEMIS).firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }
-
     private fun open(intent: Intent?): Boolean = try {
         intent?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } != null
     } catch (_: ActivityNotFoundException) {
         false
     }
 
-    /** La stessa attività che Moonlight usa per le sue scorciatoie. Apre la voce [app] senza passare dalle sue schermate. */
-    private fun stream(uuid: String?, pc: String, app: String, result: MethodChannel.Result) {
-        val target = moonlight() ?: return result.success(false)
-        val intent = Intent(Intent.ACTION_DEFAULT)
-            .setClassName(target, "com.limelight.ShortcutTrampoline")
-            .putExtra("UUID", uuid)
-            .putExtra("Name", pc)
-            .putExtra("AppName", app)
-            // Se Moonlight era già aperto, sotto al gioco resterebbe il suo elenco: a fine partita si vedrebbe quello e non SuperExp.
-            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        waiting?.success(true)
-        waiting = null
-        left = false
-        if (open(intent)) waiting = result else result.success(false)
+    private fun MethodCall.apollo() = Apollo(argument("host")!!, argument("port")!!)
+
+    /** Chiede ad Apollo fuori dal filo principale. Se non risponde, dall'altra parte arriva l'errore "unreachable". */
+    private fun <T> ask(result: MethodChannel.Result, then: (T) -> Unit = result::success, question: () -> T) = thread {
+        val answer = runCatching(question).onFailure { Log.w("SuperExp", "Apollo non ha risposto", it) }
+        runOnUiThread { answer.fold(then) { result.error("unreachable", it.message, null) } }
     }
+
+    private fun stream(call: MethodCall, result: MethodChannel.Result) =
+        ask(result, then = { game: Intent? ->
+            if (game == null) return@ask result.error("no_entry", null, null)
+            Game.problem = null
+            Game.stats = null
+            left = false
+            waiting = result
+            startActivity(game)
+        }) { engine.prepare(call.apollo(), call.argument("app")!!, Choices(call.arguments<Map<String, Any?>>()!!)) }
 
     override fun onPause() {
         super.onPause()
@@ -99,7 +99,7 @@ class MainActivity : FlutterActivity(), GamepadsCompatibleActivity {
     override fun onResume() {
         super.onResume()
         if (!left) return
-        waiting?.success(true)
+        waiting?.success(mapOf("problem" to Game.problem, "loss" to Game.stats?.get(0), "decode" to Game.stats?.get(1)))
         waiting = null
     }
 
@@ -122,10 +122,4 @@ class MainActivity : FlutterActivity(), GamepadsCompatibleActivity {
     override fun registerMotionEventHandler(handler: (MotionEvent) -> Boolean) { onMotion = handler }
     override fun registerInputDeviceListener(listener: InputManager.InputDeviceListener, handler: Handler?) =
         (getSystemService(INPUT_SERVICE) as InputManager).registerInputDeviceListener(listener, handler)
-
-    private companion object {
-        const val MOONLIGHT = "com.limelight"
-        /** Versione di Moonlight scritta dall'autore di Apollo. */
-        const val ARTEMIS = "com.limelight.noir"
-    }
 }

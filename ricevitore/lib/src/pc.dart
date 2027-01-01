@@ -41,10 +41,10 @@ class PcProblem implements Exception {
 
 /// Le regolazioni che valgono sul PC e non dentro Moonlight. Null lascia la scelta di Apollo.
 class PcTuning {
-  const PcTuning({this.lossProtection, this.maxMbps, this.encoder});
-  final int? lossProtection, maxMbps;
+  const PcTuning({this.lossProtection, this.encoder});
+  final int? lossProtection;
   final String? encoder;
-  Map<String, dynamic> toJson() => {'lossProtection': lossProtection, 'maxMbps': maxMbps, 'encoder': encoder};
+  Map<String, dynamic> toJson() => {'lossProtection': lossProtection, 'encoder': encoder};
 }
 
 const _discoveryPort = 47810;
@@ -142,7 +142,39 @@ class PcClient {
 
   Future<String?> runningGame() async => (await _send('GET', '/v1/status'))!['running'] as String?;
 
-  Future<void> launch(String gameId) => _post('/v1/launch', {'id': gameId});
+  /// Con un launcher, [page] è il gioco di cui aprire la pagina.
+  Future<void> launch(String id, {String? page}) => _post('/v1/launch', {'id': id, 'game': ?page});
+
+  Future<List<Launcher>> launchers() => _ifKnown(const [], () async {
+        final list = (await _send('GET', '/v1/launchers'))!['launchers'] as List;
+        return [for (final l in list) Launcher.fromJson(l as Map<String, dynamic>)];
+      });
+
+  /// I giochi che si possono installare, oppure null se non sono cambiati dalla [revision].
+  Future<(String, List<StoreGame>)?> store(String? revision) => _ifKnown(null, () async {
+        final j = (await _post('/v1/store/sync', {'revision': revision}))!;
+        final games = j['games'] as List?;
+        return games == null ? null : (j['revision'] as String, [for (final g in games) StoreGame.fromJson(g as Map<String, dynamic>)]);
+      });
+
+  // Un trasmettitore di prima non conosce queste domande e risponde senza spiegazioni.
+  Future<T> _ifKnown<T>(T otherwise, Future<T> Function() ask) async {
+    try {
+      return await ask();
+    } on PcProblem catch (e) {
+      if (e.code != 'host_error') rethrow;
+      return otherwise;
+    }
+  }
+
+  Future<List<int>?> storeCover(String name) async {
+    final reply = await _open('GET', '/v1/store/artwork/$name', null);
+    final bytes = [for (final part in await reply.toList()) ...part];
+    return reply.statusCode == 200 ? bytes : null;
+  }
+
+  /// Comincia a disinstallare. Quando è finito il gioco sparisce dalla libreria.
+  Future<void> uninstall(String gameId) => _command('/v1/uninstall', {'id': gameId});
 
   /// Chiude il gioco aperto. Il PC risponde subito: quando è chiuso davvero lo dice [runningGame].
   Future<void> quitGame(String gameId) => _command('/v1/close', {'id': gameId});
@@ -185,7 +217,7 @@ class PcClient {
 
   Future<Map<String, dynamic>?> _send(String method, String path, [Object? body, Duration? wait]) async => (await _exchange(method, path, body, wait)).$2;
 
-  Future<(int, Map<String, dynamic>?)> _exchange(String method, String path, Object? body, [Duration? wait]) async {
+  Future<(int, Map<String, dynamic>?)> _exchange(String method, String path, [Object? body, Duration? wait]) async {
     final reply = await _open(method, path, body, wait);
     final text = await utf8.decodeStream(reply);
     final json = text.isEmpty ? null : jsonDecode(text) as Map<String, dynamic>;

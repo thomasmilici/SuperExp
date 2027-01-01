@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
+using QRCoder;
 using SuperExp.Core.Apollo;
 
 namespace SuperExp.App;
@@ -20,9 +22,9 @@ internal sealed class MainWindow : Form
     private readonly Agent _agent;
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(15, 20, 27) };
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 500 };
-    private string? _sent, _gameTrouble;
-    private SetupOutcome _outcome;
-    private bool _ready, _preparing, _updating, _updateFailed, _apolloRunning, _prepared, _tunable;
+    private string? _sent, _gameTrouble, _steamTrouble;
+    private SetupOutcome _outcome, _passwordOutcome;
+    private bool _steamWait, _ready, _preparing, _renewing, _updating, _updateFailed, _apolloRunning, _prepared, _tunable;
 
     public MainWindow(Agent agent)
     {
@@ -78,6 +80,7 @@ internal sealed class MainWindow : Form
         const string cover = "locandine/";
         var content = path.StartsWith(cover, StringComparison.Ordinal)
             ? _agent.Host?.Catalog.FileOf(path[cover.Length..]) is { } file && File.Exists(file) ? File.OpenRead(file) : null
+            : path == "android.svg" && _agent.AndroidApp is { } app ? QrCode(app)
             : Assembly.GetExecutingAssembly().GetManifestResourceStream("pagina/" + path);
         if (content is null) return environment.CreateWebResourceResponse(null, 404, "Not Found", "");
         var type = Path.GetExtension(path) switch
@@ -90,6 +93,14 @@ internal sealed class MainWindow : Form
             _ => "image/jpeg",
         };
         return environment.CreateWebResourceResponse(content, 200, "OK", $"Content-Type: {type}\r\nX-Content-Type-Options: nosniff");
+    }
+
+    // Poca correzione degli errori: su uno schermo basta, e con un indirizzo lungo tiene i quadretti grandi.
+    private static MemoryStream QrCode(Uri address)
+    {
+        using var data = QRCodeGenerator.GenerateQrCode(address.ToString(), QRCodeGenerator.ECCLevel.L);
+        using var code = new SvgQRCode(data);
+        return new(Encoding.UTF8.GetBytes(code.GetGraphic(1, "#000", "#fff", sizingMode: SvgQRCode.SizingMode.ViewBoxAttribute)));
     }
 
     private void Receive(string message)
@@ -117,11 +128,16 @@ internal sealed class MainWindow : Form
             case "avvio": Autostart.Enabled = root.TryGetProperty("attivo", out var on) && on.ValueKind == JsonValueKind.True; break;
             case "cerca": _agent.Rescan(); break;
             // I messaggi aspettano: una finestra di scelta aperta qui dentro bloccherebbe la pagina.
-            case "scegli": BeginInvoke(ChooseGame); break;
+            case "scegli": BeginInvoke(() => Choose("Scegli il programma del gioco", games => games.AddManual)); break;
+            case "scegli-launcher": BeginInvoke(() => Choose("Scegli il programma del launcher", games => games.AddLauncher)); break;
             case "rinomina": _agent.Games?.RenameManual(Text("id"), Text("nome")); _agent.Rescan(); break;
             case "dimentica": _agent.Games?.RemoveManual(Text("id")); _agent.Rescan(); break;
+            case "steam-pagina": Process.Start(new ProcessStartInfo("https://steamcommunity.com/dev/apikey") { UseShellExecute = true })?.Dispose(); break;
+            case "steam-collega": ConnectSteam(Text("chiave")); break;
+            case "steam-scollega": ConnectSteam(null); break;
             case "prepara": Prepare(); break;
             case "apollo-entra": _ = _agent.CheckApolloAsync(new ApolloLogin(Text("nome"), Text("password"))); break;
+            case "apollo-nuova": RenewPassword(); break;
             case "apollo-copia" when ApolloDoor.Read() is { } login: Clipboard.SetText(login.Password); break;
             case "apollo-apri": Process.Start(new ProcessStartInfo(Apollo.WebPage.ToString()) { UseShellExecute = true })?.Dispose(); break;
             case "aggiorna": InstallUpdate(); break;
@@ -129,12 +145,22 @@ internal sealed class MainWindow : Form
         Push();
     }
 
-    private void ChooseGame()
+    private void Choose(string title, Func<GameSources, Func<string, string?>> add)
     {
-        using var choice = new OpenFileDialog { Title = "Scegli il programma del gioco", Filter = "Programmi (*.exe)|*.exe", DereferenceLinks = true };
+        using var choice = new OpenFileDialog { Title = title, Filter = "Programmi (*.exe)|*.exe", DereferenceLinks = true };
         if (choice.ShowDialog(this) != DialogResult.OK || _agent.Games is not { } games) return;
-        _gameTrouble = games.AddManual(choice.FileName);
+        _gameTrouble = add(games)(choice.FileName);
         if (_gameTrouble is null) _agent.Rescan(); else Push();
+    }
+
+    private async void ConnectSteam(string? key)
+    {
+        if (_steamWait) return;
+        (_steamWait, _steamTrouble) = (true, null);
+        Push();
+        _steamTrouble = await _agent.ConnectSteamAsync(key);
+        _steamWait = false;
+        if (!IsDisposed) Push();
     }
 
     public async void InstallUpdate()
@@ -163,6 +189,16 @@ internal sealed class MainWindow : Form
         if (!IsDisposed) Push();
     }
 
+    private async void RenewPassword()
+    {
+        if (_renewing) return;
+        (_renewing, _passwordOutcome) = (true, SetupOutcome.Ready);
+        Push();
+        _passwordOutcome = await _agent.RenewApolloPasswordAsync();
+        _renewing = false;
+        if (!IsDisposed) Push();
+    }
+
     /// <summary>Manda alla pagina lo stato, se è cambiato.</summary>
     public async void Push()
     {
@@ -181,7 +217,10 @@ internal sealed class MainWindow : Form
             {
                 installato = installed,
                 attivo = _apolloRunning,
-                accesso = _agent.ApolloAccess switch { ApolloAccess.Ready => "pronto", ApolloAccess.NeedsPassword => "password", _ => null },
+                aspetta = _agent.AwaitingPassword,
+                riprova = _agent.CanRetry,
+                rinnovo = _renewing,
+                esitoRinnovo = _passwordOutcome.ToString(),
                 sbagliata = _agent.WrongPassword,
                 nostra = _agent.ApolloAccess == ApolloAccess.Ready && ApolloDoor.Read()?.Name == ApolloWeb.OwnName,
             },
@@ -190,12 +229,22 @@ internal sealed class MainWindow : Form
             regolabile = _tunable,
             preparazione = _preparing,
             aggiornamento = _agent.Update,
+            android = _agent.AndroidApp,
             inAggiornamento = _updating,
             aggiornamentoFallito = _updateFailed,
             avvio = Autostart.Enabled,
             inCorso = _agent.PlayingTitle,
             giochi = host?.Catalog.Library.Games.Select(g => new { id = g.Id, titolo = g.Title, locandina = g.Cover, fonte = g.Id.Split(':')[0] }) ?? [],
+            launcher = host?.Catalog.Launchers.Select(l => new { id = l.Id, titolo = l.Name, mio = _agent.Games?.IsManual(l.Id) ?? false }) ?? [],
             problemaGioco = _gameTrouble,
+            steam = new
+            {
+                presente = host?.Catalog.Launchers.Any(l => l.Id == "launcher:steam") ?? false,
+                collegato = _agent.Stores?.SteamConnected ?? false,
+                giochi = _agent.Stores?.SteamGames ?? 0,
+                attesa = _steamWait,
+                problema = _steamTrouble,
+            },
             dispositivi = host?.Devices.All.Select(d => new { id = d.Id, nome = d.Name }) ?? [],
             richiesta = host?.Pairing.Pending is { } p ? new { id = p.Id, nome = p.Name, codice = p.Code } : null,
         }, Json);

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conn_client_latency">Latenza media di decodifica:</string>
+    <string name="conn_client_latency_hw">del solo decodificatore:</string>
+    <string name="conn_hardware_latency">Latenza media del decodificatore:</string>
+    <string name="perf_overlay_streamdetails">Video: %1$s %2$.2f FPS</string>
+    <string name="perf_overlay_decoder">Decodificatore: %1$s</string>
+    <string name="perf_overlay_incomingfps">Immagini al secondo in arrivo: %1$.2f</string>
+    <string name="perf_overlay_renderingfps">Immagini al secondo mostrate: %1$.2f</string>
+    <string name="perf_overlay_netdrops">Immagini perse dalla rete: %1$.2f%%</string>
+    <string name="perf_overlay_netlatency">Ritardo medio della rete: %1$d ms (varia di %2$d ms)</string>
+    <string name="perf_overlay_hostprocessinglatency">Tempo di lavoro del PC, minimo/massimo/medio: %1$.1f/%2$.1f/%3$.1f ms</string>
+    <string name="perf_overlay_dectime">Tempo medio di decodifica: %1$.2f ms</string>
+    <string name="error_usb_prohibited">L\'amministratore di questo dispositivo non permette l\'accesso USB.</string>
+    <string name="conn_establishing_title">Apro il gioco</string>
+    <string name="conn_establishing_msg">Mi collego al PC</string>
+    <string name="video_decoder_init_failed">Questo dispositivo non riesce a mostrare il video con queste impostazioni. Abbassa la risoluzione o le immagini al secondo.</string>
+    <string name="conn_error_msg">Lo streaming non è partito. Passaggio non riuscito:</string>
+    <string name="check_ports_msg">Sul PC il firewall deve lasciar passare:</string>
+    <string name="no_video_received_error">Dal PC non arriva il video. Controlla il firewall del PC e la rete di casa.</string>
+    <string name="no_frame_received_error">La rete non regge questa qualità. Abbassa la banda o avvicinati al router.</string>
+    <string name="early_termination_error">Il PC ha interrotto la trasmissione mentre partiva. Chiudi i programmi che mostrano video protetti e riprova; se non basta, riavvia il PC.</string>
+    <string name="frame_conversion_error">Il PC non riesce a preparare il video. Spegni l\'HDR o cambia la risoluzione.</string>
+    <string name="conn_terminated_msg">Il collegamento con il PC si è interrotto.</string>
+    <string name="error_code_prefix">Codice:</string>
+    <string name="slow_connection_msg">Rete lenta: abbassa la banda</string>
+    <string name="poor_connection_msg">Rete debole</string>
+    <string name="conn_metered">Attenzione: questa rete può avere un costo a consumo.</string>
+    <string name="toast_controller_type_changed">Il gioco potrebbe vedere un controller diverso, per usare i sensori di movimento.</string>
+    <string name="no_h264">Questo dispositivo non sa mostrare video H.264 con la sua scheda grafica.</string>
+    <string name="no_hdr_screen">Questo schermo non mostra l\'HDR: si gioca senza.</string>
+    <string name="no_hdr_decoder">Questo dispositivo non riceve video HDR: si gioca senza.</string>
+    <string name="no_hevc">Questo dispositivo non riceve video HEVC: ne uso un altro.</string>
+    <string name="no_av1">Questo dispositivo non riceve video AV1: ne uso un altro.</string>
+    <string name="mouse_on">Il controller muove il mouse</string>
+    <string name="mouse_off">Il controller torna al gioco</string>
+</resources>

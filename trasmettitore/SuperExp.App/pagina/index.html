@@ -18,6 +18,18 @@
 
 <main>
   <div class="avviso" id="avviso" hidden><p id="testo-avviso"></p><button id="aggiorna">Aggiorna</button></div>
+  <form class="apollo" id="apollo-password" role="alert" hidden>
+    <p><strong><span id="apollo-chi"></span> aspetta la password di Apollo.</strong> Apollo è il programma che manda il gioco sullo schermo. Scrivi il nome e la password che hai scelto quando l’hai installato: non sono quelli di Windows. Serve una volta sola.</p>
+    <div class="azioni">
+      <input id="apollo-nome" placeholder="Nome" aria-label="Nome in Apollo" autocomplete="off" spellcheck="false" required>
+      <input id="apollo-segreta" type="password" placeholder="Password" aria-label="Password di Apollo" autocomplete="off" required>
+      <button>Collega</button>
+    </div>
+    <div class="scordata"><button type="button" id="apollo-nuova">Non la ricordo</button><p class="nota">SuperExp ne crea una nuova e Windows ti chiede il permesso. La vecchia non vale più, i dispositivi già collegati restano.</p></div>
+    <p class="errore" id="apollo-sbagliata" role="alert" hidden>Apollo non accetta questo nome e questa password.</p>
+    <p class="errore" id="apollo-esito" role="alert" hidden></p>
+  </form>
+  <p class="fatto" id="apollo-riprova" role="status" hidden></p>
   <section id="pc">
     <h1 id="titolo-pc">Un momento</h1>
     <p class="sotto" id="sotto-pc"></p>
@@ -27,15 +39,6 @@
 
     <ul class="controlli" id="controlli"></ul>
 
-    <form class="apollo" id="apollo-password" hidden>
-      <p><strong>Apollo ha già una password.</strong> Scrivila una volta: così i nuovi dispositivi si collegano allo streaming da soli. Resta cifrata su questo PC.</p>
-      <div class="azioni">
-        <input id="apollo-nome" placeholder="Nome" aria-label="Nome in Apollo" autocomplete="off" spellcheck="false" required>
-        <input id="apollo-segreta" type="password" placeholder="Password" aria-label="Password di Apollo" autocomplete="off" required>
-        <button>Collega</button>
-      </div>
-      <p class="errore" id="apollo-sbagliata" role="alert" hidden>Apollo non accetta questo nome e questa password.</p>
-    </form>
     <p class="nota" id="apollo-nostra" hidden>La password di Apollo l’ha creata SuperExp. Per aprire le sue impostazioni usa il nome <code>superexp</code>.
       <button class="testuale" id="apollo-copia">Copia la password</button> · <button class="testuale" id="apollo-apri">Apri Apollo</button></p>
 
@@ -50,13 +53,30 @@
     <div class="testa"><h1>Giochi su questo PC</h1><div class="azioni"><button id="scegli">Aggiungi un gioco</button><button id="cerca">Cerca di nuovo</button></div></div>
     <p class="sotto" id="problema-gioco" role="alert" hidden></p>
     <form class="rinomina" id="rinomina" hidden>
-      <label for="nome-gioco">Titolo del gioco</label>
+      <label for="nome-gioco">Nome</label>
       <input id="nome-gioco" maxlength="200" required autocomplete="off">
       <div class="azioni"><button class="primario">Salva</button><button type="button" id="annulla">Annulla</button></div>
-      <p class="nota">Con il titolo esatto SuperExp trova da solo locandina e scheda.</p>
+      <p class="nota">Con il titolo esatto di un gioco SuperExp trova da solo locandina e scheda.</p>
     </form>
     <ul class="griglia" id="elenco"></ul>
     <p class="vuoto" id="nessun-gioco">Non ho trovato giochi. Riconosco quelli installati con Steam, Xbox, Epic, EA, Ubisoft, GOG, Battle.net, Rockstar, Riot e Amazon. Gli altri si aggiungono a mano.</p>
+
+    <div class="testa"><h2>Launcher da aprire sulla TV</h2><button id="scegli-launcher">Aggiungi un launcher</button></div>
+    <p class="nota">Dalla TV si aprono questi negozi per sfogliare, installare e disinstallare. Accedi a ciascuno su questo PC, una volta sola: sulla TV lo troverai già pronto.</p>
+    <ul class="righe" id="launcher"></ul>
+    <p class="vuoto" id="nessun-launcher">Non ho trovato launcher su questo PC.</p>
+
+    <div id="steam" hidden>
+      <div class="testa"><h2>I tuoi giochi di Steam sulla TV</h2><button id="steam-mostra">Collega Steam</button><button id="steam-scollega" hidden>Scollega</button></div>
+      <p class="nota" id="steam-perche">Se vuoi, dalla TV vedi anche i giochi che possiedi ma non hai installato.</p>
+      <p class="sotto" id="steam-stato" role="status" hidden></p>
+      <form class="rinomina" id="steam-modulo" hidden>
+        <label for="steam-chiave">Chiave di Steam</label>
+        <input id="steam-chiave" type="password" maxlength="64" required autocomplete="off" spellcheck="false">
+        <div class="azioni"><button class="primario" id="steam-collega">Collega</button><button type="button" id="steam-pagina">Apri la pagina di Steam</button></div>
+        <p class="nota">La crei sul sito di Steam con il tuo account: come nome di dominio puoi scrivere «localhost». SuperExp la usa solo per leggere l’elenco dei tuoi giochi e la tiene cifrata su questo PC. È personale come una password: non darla a nessuno. Puoi revocarla dalla stessa pagina.</p>
+      </form>
+    </div>
   </section>
 
   <section id="aggiungi" hidden>
@@ -84,8 +104,8 @@
         <p class="nota">Per Windows 10 e 11 a 64 bit.</p>
       </div>
       <div class="scheda affiancata" id="android" hidden>
-        <img src="android.svg" alt="Codice QR con la pagina da cui scaricare l’app">
-        <div><ol><li>Inquadra il codice con il telefono o il tablet.</li><li><span>Scarica <code>superexp-ricevitore-android.apk</code> e aprilo. Android chiede una volta il permesso di installarlo.</span></li><li>Apri SuperExp: ti aiuta a preparare Moonlight, l’app gratuita che porta il gioco sullo schermo.</li></ol>
+        <img id="qr-android" src="android.svg" alt="Codice QR per scaricare l’app">
+        <div><ol><li id="passo-android">Inquadra il codice con il telefono o il tablet e scarica superexp-ricevitore-android.apk.</li><li>Apri il file scaricato. Android chiede una volta il permesso di installarlo.</li><li>Apri SuperExp e conferma sul PC il codice che compare.</li></ol>
         <p class="nota">Su una TV Android apri <strong>github.com/thomasmilici/SuperExp/releases</strong> da un browser, oppure copia il file con una chiavetta.</p></div>
       </div>
     </div>

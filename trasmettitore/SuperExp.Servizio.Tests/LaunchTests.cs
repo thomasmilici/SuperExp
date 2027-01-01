@@ -1,4 +1,5 @@
 using SuperExp.Core.Steam;
+using SuperExp.Core.Stores;
 using SuperExp.Servizio;
 
 namespace SuperExp.Servizio.Tests;
@@ -12,6 +13,8 @@ public sealed class LaunchTests
     {
         var catalog = new Catalog();
         catalog.Replace([Game("steam:1"), Game("steam:2")]);
+        catalog.Launchers = [new LauncherCard("launcher:steam", "Steam", true)];
+        catalog.ReplaceStore([new StoreGame("negozio:steam:7", "Sette", "launcher:steam", "steam:7"), new StoreGame("negozio:xbox:9A", "Nove", "launcher:xbox", null)]);
         _desk = new LaunchDesk(catalog, () => _now);
     }
 
@@ -21,7 +24,7 @@ public sealed class LaunchTests
     public void Il_ponte_ritira_il_gioco_prenotato_una_volta_sola()
     {
         Assert.Equal(LaunchResult.Reserved, _desk.Reserve("steam:1"));
-        Assert.Equal("steam:1", _desk.Take());
+        Assert.Equal(new Reservation("steam:1", null), _desk.Take());
         Assert.Null(_desk.Take());
     }
 
@@ -56,6 +59,34 @@ public sealed class LaunchTests
     {
         _desk.Reserve("steam:1");
         _desk.Reserve("steam:2");
-        Assert.Equal("steam:2", _desk.Take());
+        Assert.Equal(new Reservation("steam:2", null), _desk.Take());
+    }
+
+    [Fact]
+    public void Un_launcher_si_apre_da_solo_o_sulla_pagina_di_un_gioco()
+    {
+        Assert.Equal(LaunchResult.Reserved, _desk.Reserve("launcher:steam"));
+        Assert.Equal(new Reservation("launcher:steam", null), _desk.Take());
+        Assert.Equal(LaunchResult.Reserved, _desk.Reserve("launcher:steam", "steam:2"));
+        Assert.Equal(new Reservation("launcher:steam", "steam:2"), _desk.Take());
+    }
+
+    [Fact]
+    public void Un_gioco_del_catalogo_si_installa_dal_suo_launcher()
+    {
+        Assert.Equal(LaunchResult.Reserved, _desk.Reserve("launcher:steam", "negozio:steam:7"));
+        Assert.Equal(new Reservation("launcher:steam", "negozio:steam:7"), _desk.Take());
+    }
+
+    [Theory]
+    [InlineData("launcher:epic", null)]
+    [InlineData("launcher:steam", "negozio:xbox:9A")]
+    [InlineData("negozio:steam:7", null)]
+    [InlineData("launcher:steam", "steam:3")]
+    [InlineData("launcher:steam", "620 & calc.exe")]
+    public void Un_launcher_che_non_c_e_o_un_gioco_ignoto_non_si_aprono(string id, string? game)
+    {
+        Assert.Equal(LaunchResult.UnknownGame, _desk.Reserve(id, game));
+        Assert.Null(_desk.Take());
     }
 }

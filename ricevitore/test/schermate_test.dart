@@ -19,7 +19,8 @@ import 'package:superexp/src/moonlight.dart';
 import 'package:superexp/src/pc.dart';
 import 'package:superexp/src/rete.dart';
 import 'package:superexp/src/schermate/avanzate.dart';
-import 'package:superexp/src/schermate/comuni.dart' show route;
+import 'package:superexp/src/schermate/avvio.dart' show GameCircle;
+import 'package:superexp/src/schermate/comuni.dart' show route, screen;
 import 'package:superexp/src/schermate/menu.dart';
 import 'package:superexp/src/stato.dart';
 import 'package:superexp/src/streaming.dart';
@@ -61,6 +62,38 @@ class _FakePc extends AppState {
     sleeps++;
     running = null;
     link = Link.offline;
+    notifyListeners();
+  }
+
+  /// I launcher aperti, con il gioco di cui si vuole la pagina.
+  final opened = <(String, String?)>[];
+  final removed = <String>[];
+  bool removes = true;
+
+  @override
+  Future<void> openLauncher(Launcher launcher, Screen screen, {Game? page}) async {
+    opened.add((launcher.id, page?.id));
+    launching = launcher.game;
+    notifyListeners();
+    await Future<void>.delayed(const Duration(seconds: 1));
+    launching = null;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> install(StoreGame game, Screen screen) => openLauncher(launchers.firstWhere((l) => l.id == game.launcher), screen, page: Game(id: game.id, title: game.title));
+
+  @override
+  File? storeCover(StoreGame game) => null;
+
+  @override
+  Future<void> uninstall(Game game) async {
+    removing = game;
+    notifyListeners();
+    await Future<void>.delayed(const Duration(seconds: 1));
+    removing = null;
+    removed.add(game.id);
+    removes ? games = [...games.where((g) => g.id != game.id)] : problem = 'Non si è disinstallato.';
     notifyListeners();
   }
 
@@ -318,7 +351,7 @@ void main() {
       await press(tester, GamepadButton.x);
       below();
       await press(tester, GamepadButton.b);
-      for (final label in ['Libreria', 'Cerca', 'Moonlight', 'Regolazioni']) {
+      for (final label in ['Libreria', 'Cerca', 'Qualità dello streaming']) {
         await press(tester, GamepadButton.start);
         await tester.tap(find.text(label));
         await tester.pumpAndSettle();
@@ -389,7 +422,7 @@ void main() {
         touchable();
         await everythingReachable(tester);
         await press(tester, GamepadButton.b);
-        for (final label in ['Libreria', 'Cerca', 'Moonlight', 'Regolazioni']) {
+        for (final label in ['Libreria', 'Cerca', 'Qualità dello streaming']) {
           await press(tester, GamepadButton.start);
           touchable();
           await tester.tap(find.text(label));
@@ -442,44 +475,27 @@ void main() {
     });
   }
 
-  testWidgets('su Android senza Moonlight si spiega come prepararlo, e si torna al gioco', (tester) async {
-    final asked = <String>[];
-    var installed = false;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('superexp/android'), (call) async {
-      asked.add(call.method);
-      return call.method == 'moonlight' && installed ? 'com.limelight' : null;
-    });
-    await start(tester, moonlight: MoonlightAndroid());
-    await press(tester, GamepadButton.a);
-    expect(find.text('Installa Moonlight'), findsOneWidget);
-    await press(tester, GamepadButton.a);
-    expect(asked.last, 'getMoonlight');
-
-    // Al ritorno dal negozio la schermata se ne accorge da sola.
-    installed = true;
-    for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
-      tester.binding.handleAppLifecycleStateChanged(s);
-    }
-    await tester.pumpAndSettle();
-    expect(find.text('Apri Moonlight'), findsOneWidget);
-    await press(tester, GamepadButton.dpadRight);
-    await press(tester, GamepadButton.a);
-    expect(find.text('Apri Moonlight'), findsNothing);
-    await press(tester, GamepadButton.y);
-    expect(state.later, isNotEmpty);
-  });
-
-  testWidgets('su Android la qualità rimanda a Moonlight, che ha le sue impostazioni', (tester) async {
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('superexp/android'), (call) async => call.method == 'moonlight' ? 'com.limelight' : null);
+  testWidgets('su Android ci sono le stesse regolazioni, tranne quelle che il suo motore non ha', (tester) async {
     await start(tester, moonlight: MoonlightAndroid());
     await press(tester, GamepadButton.start);
-    expect(find.text('Qualità dello streaming'), findsNothing);
-    await tester.tap(find.text('Moonlight'));
+    await tester.tap(find.text('Qualità dello streaming'));
     await tester.pumpAndSettle();
-    expect(find.text('Apri Moonlight'), findsOneWidget);
-    expect(find.textContaining('risoluzione'), findsOneWidget);
-    await press(tester, GamepadButton.b);
-    expect(find.text('Moonlight'), findsOneWidget);
+    await tester.tap(find.text('Avanzate'));
+    await tester.pumpAndSettle();
+    expect(find.text('Risoluzione'), findsOneWidget);
+    expect(find.textContaining('4:4:4'), findsNothing);
+    await tester.tap(find.text('Fluidità'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ritmo regolare'), findsOneWidget);
+    expect(find.text('Decodifica'), findsNothing);
+    expect(find.text('Immagine senza strappi'), findsNothing);
+  });
+
+  testWidgets('con il tablet in verticale si gioca lo stesso in orizzontale', (tester) async {
+    tester.view.display.size = const Size(1600, 2560);
+    addTearDown(tester.view.display.reset);
+    final Screen(:width, :height) = screen();
+    expect((width, height), (2560, 1600));
   });
 
   testWidgets('durante lo streaming il controller non muove la Home', (tester) async {
@@ -951,6 +967,223 @@ void main() {
       });
     }
   });
+
+  group('launcher', () {
+    const steam = Launcher('launcher:steam', 'Steam', usesPad: true), epic = Launcher('launcher:epic', 'Epic Games');
+
+    Future<_FakePc> openLaunchers(WidgetTester tester, {List<Launcher> launchers = const [epic, steam]}) async {
+      await start(tester, pc: (archive) => _FakePc(archive)..launchers = launchers);
+      await press(tester, GamepadButton.start);
+      for (var i = 0; i < 3; i++) {
+        await press(tester, GamepadButton.dpadDown);
+      }
+      expect(focused('Installa giochi'), isTrue);
+      await press(tester, GamepadButton.a);
+      return state as _FakePc;
+    }
+
+    testWidgets('dal menu si apre un launcher sulla TV, e si sa come tornare', (tester) async {
+      final pc = await openLaunchers(tester);
+      expect(focused('Epic Games'), isTrue);
+      await everythingReachable(tester);
+      await press(tester, GamepadButton.dpadUp);
+      await press(tester, GamepadButton.dpadDown);
+      send(GamepadButton.a, 1);
+      await tester.pump(const Duration(milliseconds: 30));
+      send(GamepadButton.a, 0);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Sto aprendo'), findsOneWidget);
+      expect(find.textContaining('Menu, View, L1 e R1'), findsNWidgets(2), reason: 'prima di aprire e mentre si apre');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(pc.opened, [('launcher:steam', null)]);
+      expect(focused('Steam'), isTrue, reason: 'si torna da dove si era partiti');
+    });
+
+    testWidgets('con tanti launcher si arriva fino in fondo', (tester) async {
+      final pc = await openLaunchers(tester, launchers: [for (var i = 0; i < 14; i++) Launcher('launcher:$i', 'Launcher $i')]);
+      await everythingReachable(tester);
+      for (var i = 0; i < 14; i++) {
+        await press(tester, GamepadButton.dpadDown);
+      }
+      await press(tester, GamepadButton.a);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(pc.opened.single.$1, 'launcher:13');
+    });
+
+    testWidgets('senza launcher si spiega perché e si torna indietro', (tester) async {
+      await openLaunchers(tester, launchers: const []);
+      expect(find.textContaining('versione nuova'), findsOneWidget);
+      expect(focused('Indietro'), isTrue);
+      await press(tester, GamepadButton.a);
+      expect(focused('Installa giochi'), isTrue);
+    });
+
+    Future<_FakePc> openStore(WidgetTester tester, {int count = 60}) async {
+      await start(tester, pc: (archive) => _FakePc(archive)
+        ..launchers = const [epic, steam]
+        ..store = [for (var i = 0; i < count; i++) StoreGame(id: 'negozio:steam:$i', title: 'Avventura $i', launcher: 'launcher:steam', cover: '$i', game: 'steam:$i', size: 7503421440, description: 'Una frase.')]);
+      await press(tester, GamepadButton.start);
+      for (var i = 0; i < 3; i++) {
+        await press(tester, GamepadButton.dpadDown);
+      }
+      await press(tester, GamepadButton.a);
+      expect(focused('I tuoi giochi Steam'), isTrue);
+      await everythingReachable(tester);
+      for (var i = 0; i < 3; i++) {
+        await press(tester, GamepadButton.dpadUp);
+      }
+      await press(tester, GamepadButton.a);
+      return state as _FakePc;
+    }
+
+    testWidgets('dal catalogo si arriva alla pagina del launcher che installa', (tester) async {
+      final pc = await openStore(tester);
+      expect(find.textContaining('già sul PC'), findsOneWidget, reason: 'il primo è nella libreria');
+      for (var i = 0; i < 3; i++) {
+        await press(tester, GamepadButton.dpadRight);
+      }
+      await press(tester, GamepadButton.a);
+      expect(find.text('Una frase.'), findsOneWidget);
+      expect(find.textContaining('7,5 GB'), findsOneWidget);
+      expect(focused('Installa'), isTrue);
+      await everythingReachable(tester);
+      await press(tester, GamepadButton.a);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(pc.opened, [('launcher:steam', 'negozio:steam:3')]);
+      expect(find.text('Una frase.'), findsOneWidget, reason: 'si torna da dove si era partiti');
+    });
+
+    testWidgets('un gioco del catalogo già sul PC porta alla sua scheda', (tester) async {
+      final pc = await openStore(tester);
+      await press(tester, GamepadButton.a);
+      expect(focused('Apri la scheda'), isTrue);
+      await press(tester, GamepadButton.a);
+      expect(find.text('Descrizione'), findsOneWidget);
+      expect(pc.opened, isEmpty);
+    });
+
+    testWidgets('nel catalogo si scende fino in fondo e si cerca per nome', (tester) async {
+      await openStore(tester);
+      for (var i = 0; i < 12; i++) {
+        await press(tester, GamepadButton.dpadDown);
+      }
+      expect(find.text('59'), findsOneWidget, reason: 'senza locandina il titolo sta su più righe');
+      await press(tester, GamepadButton.y);
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit4, character: '4');
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit2, character: '2');
+      await tester.pumpAndSettle();
+      expect(find.text('1 gioco trovato.'), findsOneWidget);
+      await press(tester, GamepadButton.rightBumper);
+      await press(tester, GamepadButton.a);
+      expect(focused('Installa'), isTrue);
+    });
+
+    Future<_FakePc> openSheet(WidgetTester tester, {String? launcher = 'launcher:steam', bool removable = false}) async {
+      await start(tester, pc: (archive) {
+        final pc = _FakePc(archive)..launchers = const [epic, steam];
+        return pc..games = [for (final g in pc.games) Game(id: g.id, title: g.title, lastPlayed: g.lastPlayed, info: g.info, launcher: launcher, removable: removable)];
+      });
+      await press(tester, GamepadButton.dpadRight);
+      await press(tester, GamepadButton.a);
+      expect(find.text('Descrizione'), findsOneWidget);
+      await press(tester, GamepadButton.x);
+      return state as _FakePc;
+    }
+
+    testWidgets('dalla scheda si disinstalla, solo dopo averlo confermato', (tester) async {
+      final pc = await openSheet(tester, removable: true);
+      expect(focused('Annulla'), isTrue, reason: 'premere A due volte non deve togliere nulla');
+      await press(tester, GamepadButton.a);
+      await tester.pump(const Duration(seconds: 1));
+      expect(pc.removed, isEmpty);
+      await press(tester, GamepadButton.x);
+      await everythingReachable(tester);
+      await press(tester, GamepadButton.b);
+      await press(tester, GamepadButton.x);
+      await press(tester, GamepadButton.dpadDown);
+      await press(tester, GamepadButton.a);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(pc.removed, ['steam:1']);
+      expect(find.text('Non è più sul PC'), findsOneWidget);
+      await press(tester, GamepadButton.a);
+      expect(focused('Scheda'), isTrue, reason: 'si torna da dove si era partiti');
+    });
+
+    testWidgets('se la disinstallazione non riesce lo si legge', (tester) async {
+      final pc = await openSheet(tester, removable: true);
+      pc.removes = false;
+      await press(tester, GamepadButton.dpadDown);
+      await press(tester, GamepadButton.a);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Non si è disinstallato.'), findsOneWidget);
+      await press(tester, GamepadButton.a);
+      expect(focused('Annulla') || focused('Disinstalla'), isTrue);
+    });
+
+    testWidgets('gli altri giochi si disinstallano dal loro launcher', (tester) async {
+      final pc = await openSheet(tester);
+      await press(tester, GamepadButton.dpadDown);
+      expect(focused('Apri Steam'), isTrue);
+      await press(tester, GamepadButton.a);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(pc.opened, [('launcher:steam', 'steam:1')]);
+      expect(pc.removed, isEmpty);
+    });
+
+    for (final size in [const Size(2340, 1080) / phoneDensity, ...tablets.values]) {
+      testWidgets('launcher, catalogo e disinstallazione stanno interi anche su ${size.width.round()} x ${size.height.round()}', (tester) async {
+        await start(tester, title: 'Il lunghissimo e straordinario viaggio del cavaliere senza nome: edizione definitiva', screen: size * 2, density: 2, pc: (archive) {
+          final pc = _FakePc(archive, moonlight: MoonlightAndroid())
+            ..launchers = const [epic, steam]
+            ..store = [for (var i = 0; i < 9; i++) StoreGame(id: 'negozio:steam:$i', title: 'Il lunghissimo e straordinario viaggio del cavaliere senza nome $i', launcher: 'launcher:steam', cover: '$i', size: 7503421440, description: 'Una frase lunga che racconta il gioco. ' * 8)];
+          return pc..games = [for (final g in pc.games) Game(id: g.id, title: g.title, info: g.info, launcher: 'launcher:steam', removable: true)];
+        });
+        void below() {
+          final bar = tester.getBottomLeft(find.byType(BarraAlta).last).dy;
+          expect(tester.getTopLeft(find.byType(Titolo).last).dy, greaterThanOrEqualTo(bar));
+          // I comandi in basso non devono coprire quello che si può scegliere.
+          expect(tester.getBottomLeft(find.byType(Selezionabile).last).dy, lessThanOrEqualTo(tester.getSize(find.byType(SuperExpApp)).height));
+        }
+
+        await press(tester, GamepadButton.start);
+        await tester.tap(find.text('Installa giochi'));
+        await tester.pumpAndSettle();
+        below();
+        await everythingReachable(tester);
+        for (var i = 0; i < 3; i++) {
+          await press(tester, GamepadButton.dpadUp);
+        }
+        await press(tester, GamepadButton.a);
+        await everythingReachable(tester);
+        await press(tester, GamepadButton.a);
+        expect(focused('Installa'), isTrue);
+        below();
+        for (var i = 0; i < 4; i++) {
+          await press(tester, GamepadButton.b);
+        }
+        await press(tester, GamepadButton.x);
+        await press(tester, GamepadButton.x);
+        expect(focused('Annulla'), isTrue);
+        below();
+        await everythingReachable(tester);
+        if (size.width < size.height) {
+          expect(tester.getTopLeft(find.byType(Titolo).last).dy, greaterThanOrEqualTo(tester.getBottomLeft(find.byType(GameCircle).last).dy), reason: 'il titolo non sta sopra l’immagine');
+        }
+      });
+    }
+
+    testWidgets('un gioco aggiunto a mano non si disinstalla da qui', (tester) async {
+      await openSheet(tester, launcher: null);
+      expect(find.text('Descrizione'), findsOneWidget);
+      expect(find.text('Disinstalla'), findsNothing);
+    });
+  });
 }
 
 class _StreamRefused extends Moonlight {
@@ -959,5 +1192,5 @@ class _StreamRefused extends Moonlight {
   @override
   Future<SessionStats?> watch(PairedPc pc, StreamSettings settings, Screen screen, Network network) async => null;
   @override
-  bool get takesOptions => true;
+  bool get onComputer => true;
 }

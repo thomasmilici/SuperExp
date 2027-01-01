@@ -22,6 +22,9 @@ abstract final class Tema {
 
   /// Schermo più alto che largo, come un tablet in verticale: ciò che sta di fianco va messo sotto.
   static bool stretto(BuildContext context) => MediaQuery.sizeOf(context).width < 1400;
+
+  /// Telefoni, e tablet in verticale o quasi quadrati: gli elementi più grandi vanno accorciati.
+  static bool fitto(BuildContext context) => MediaQuery.sizeOf(context).shortestSide < 1079 || MediaQuery.sizeOf(context).width < 1919;
   static const raggio = 10.0;
 
   static const breve = Duration(milliseconds: 220);

@@ -67,10 +67,22 @@ class AppState extends ChangeNotifier {
   /// Il PC sta chiudendo il gioco, su richiesta fatta da qui.
   bool closing = false;
 
+  /// Launcher che il PC sa aprire sulla TV.
+  List<Launcher> launchers = const [];
+
+  /// Giochi che si possono installare dai launcher.
+  List<StoreGame> store = const [];
+  String? _storeRevision;
+  final _covers = <String>{}, _noCover = <String>{};
+  bool _loadingCovers = false;
+
+  /// Gioco che il PC sta disinstallando, su richiesta fatta da qui.
+  Game? removing;
+
   /// Ultimo problema da spiegare a chi gioca.
   String? problem;
 
-  /// Il problema si risolve da qui: si mostra come preparare Moonlight.
+  /// Il problema si risolve da qui: si propone di installare Moonlight.
   bool setup = false;
 
   /// SuperExp sta installando Moonlight.
@@ -250,6 +262,14 @@ class AppState extends ChangeNotifier {
   Future<void> _sync(PcClient client) async {
     final library = await client.sync(_revision);
     running = await client.runningGame();
+    launchers = await client.launchers();
+    final offered = await client.store(_storeRevision);
+    if (offered != null) {
+      _storeRevision = offered.$1;
+      store = offered.$2;
+      if (store.isNotEmpty) archive.keepCovers({for (final g in store) g.cover});
+    }
+    _noCover.clear();
     link = Link.connected;
     if (library != null) {
       _revision = library.$1;
@@ -273,6 +293,47 @@ class AppState extends ChangeNotifier {
       notifyListeners();
     }
     if (complete && wanted.isNotEmpty) archive.keepImages(wanted);
+  }
+
+  List<StoreGame> storeOf(String launcher) => [...store.where((g) => g.launcher == launcher)];
+
+  /// La locandina di un gioco da installare. Se manca la chiede al PC, e quando arriva le schermate si aggiornano.
+  File? storeCover(StoreGame game) {
+    final file = archive.cover(game.cover);
+    if (file.existsSync()) return file;
+    if (paired && link == Link.connected && !_noCover.contains(game.cover)) {
+      _covers
+        ..remove(game.cover)
+        ..add(game.cover);
+      unawaited(_loadCovers());
+    }
+    return null;
+  }
+
+  Future<void> _loadCovers() async {
+    if (_loadingCovers) return;
+    _loadingCovers = true;
+    final client = PcClient.of(_pc!);
+    // Prima le ultime chieste: chi scorre in fretta ha già superato le altre.
+    Future<void> work() async {
+      while (_covers.isNotEmpty) {
+        final name = _covers.last;
+        _covers.remove(name);
+        List<int>? bytes;
+        try {
+          bytes = await client.storeCover(name);
+        } on Exception {
+          // Si riprova al prossimo aggiornamento, come per quelle che il negozio non ha.
+        }
+        bytes == null ? _noCover.add(name) : archive.saveCover(name, bytes);
+        if (bytes != null) notifyListeners();
+      }
+    }
+
+    await Future<void>.delayed(Duration.zero); // mentre si disegna non si può avvisare chi disegna
+    await Future.wait([for (var i = 0; i < 4; i++) work()]);
+    client.close();
+    _loadingCovers = false;
   }
 
   void toggleLater(Game game) => _shelf(shelf.toggleLater(game.id));
@@ -348,7 +409,7 @@ class AppState extends ChangeNotifier {
   // Un PC non ancora preparato non impedisce di giocare: il motivo si legge nella qualità avanzata.
   Future<void> _tune(PcClient client) async {
     try {
-      await client.tune(streaming.onPc(network, moonlightTakesOptions: moonlight.takesOptions));
+      await client.tune(streaming.onPc(network));
       tuningProblem = null;
     } on PcProblem catch (e) {
       tuningProblem = e.message;
@@ -374,7 +435,18 @@ class AppState extends ChangeNotifier {
 
   /// Prenota il gioco sul PC, apre Moonlight e torna quando lo streaming finisce.
   /// Il risultato dice se il gioco è rimasto aperto sul PC.
-  Future<bool> play(Game game, Screen screen) async {
+  Future<bool> play(Game game, Screen screen) => _stream(game, screen);
+
+  /// Apre un launcher sulla TV e torna quando lo si lascia. Con [page] si apre sulla pagina di un gioco, se il launcher lo permette.
+  Future<void> openLauncher(Launcher launcher, Screen screen, {Game? page}) => _stream(launcher.game, screen, page: page?.id);
+
+  /// Apre il launcher sulla pagina da cui si installa un gioco del catalogo.
+  Future<void> install(StoreGame game, Screen screen) async {
+    final launcher = launchers.where((l) => l.id == game.launcher).firstOrNull;
+    if (launcher != null) await _stream(launcher.game, screen, page: game.id);
+  }
+
+  Future<bool> _stream(Game game, Screen screen, {String? page}) async {
     if (launching != null || !paired) return false;
     launching = game;
     problem = null;
@@ -386,21 +458,16 @@ class AppState extends ChangeNotifier {
       await moonlight.check(_pc!);
       // Cambiare Apollo lo fa ripartire: con il gioco già aperto lo streaming da riprendere andrebbe perso.
       if (running != game.id) await _tune(client);
-      await client.launch(game.id);
+      await client.launch(game.id, page: page);
       final startedAt = DateTime.now();
       try {
         final stats = await moonlight.watch(_pc!, streaming, screen, network);
         // Con la banda scelta a mano una perdita dice poco della rete.
         if (stats != null) _learn(network.after(stats, DateTime.now().difference(startedAt), learn: streaming.adapt && streaming.mbps == 0));
       } finally {
-        _played(startedAt, DateTime.now().difference(startedAt));
+        if (!isLauncher(game.id)) _played(startedAt, DateTime.now().difference(startedAt));
       }
       left = await _stillOpen(client, game);
-      if (!left && running == null && moonlight is MoonlightAndroid && DateTime.now().difference(startedAt) < const Duration(minutes: 1)) {
-        // Moonlight non dice come è andata: se si torna subito e sul PC non c'è niente di aperto, di solito manca un passaggio.
-        problem = 'Se il gioco non è partito, controlla questi passaggi.';
-        setup = true;
-      }
     } on StreamProblem catch (e) {
       problem = e.message;
       setup = e.setup;
@@ -428,7 +495,12 @@ class AppState extends ChangeNotifier {
   Future<bool> _stillOpen(PcClient client, Game game) async {
     try {
       running = await client.runningGame();
-      return running == game.id;
+      // Un launcher non resta aperto: il PC lo lascia pochi secondi dopo lo streaming. Prima non si può avviare altro.
+      for (var i = 0; i < 15 && isLauncher(game.id) && running == game.id; i++) {
+        await Future<void>.delayed(const Duration(seconds: 1));
+        running = await client.runningGame();
+      }
+      return running == game.id && !isLauncher(game.id);
     } on Exception {
       return false; // se ne accorge l'aggiornamento subito dopo
     }
@@ -450,6 +522,24 @@ class AppState extends ChangeNotifier {
       problem = 'Il gioco non si è chiuso. Prova a chiuderlo dal PC.';
     });
     closing = false;
+    notifyListeners();
+  }
+
+  /// Disinstalla un gioco e aspetta che sparisca dalla libreria del PC.
+  Future<void> uninstall(Game game) async {
+    if (removing != null) return;
+    removing = game;
+    notifyListeners();
+    await _tell((client) async {
+      await client.uninstall(game.id);
+      for (var i = 0; i < 60; i++) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+        await _sync(client);
+        if (games.every((g) => g.id != game.id)) return;
+      }
+      problem = '${game.title} è ancora sul PC. Prova a disinstallarlo dal suo launcher.';
+    });
+    removing = null;
     notifyListeners();
   }
 

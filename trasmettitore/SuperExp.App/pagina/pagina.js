@@ -8,9 +8,14 @@ const esiti = {
   InstallFailed: 'Apollo non si è installato. Riavvia il PC e riprova.',
   Failed: 'La preparazione non è finita. Riprova; se succede ancora, riavvia il PC.',
 };
+const esitiPassword = {
+  Denied: 'Windows non ha avuto il permesso, quindi la password è ancora quella di prima. Riprova e scegli Sì.',
+  Busy: 'C’è un gioco in streaming. Chiudilo e riprova: Apollo si deve riavviare.',
+  Failed: 'La password non è cambiata. Riavvia il PC e riprova.',
+};
 const fonti = { steam: 'Steam', xbox: 'Xbox', epic: 'Epic', ea: 'EA', ubisoft: 'Ubisoft', gog: 'GOG',
   battlenet: 'Battle.net', rockstar: 'Rockstar', riot: 'Riot', amazon: 'Amazon', manuale: 'Aggiunto da te' };
-let stato = null, pagina = 'pc', noti = null, inModifica = null;
+let stato = null, pagina = 'pc', noti = null, inModifica = null, collegaSteam = false;
 
 // Nomi di giochi e dispositivi arrivano da fuori: entrano solo come testo.
 function crea(tag, testo, classe) {
@@ -42,7 +47,7 @@ function controllo(nome, va, testo) {
   return li;
 }
 
-// Solo per i giochi aggiunti a mano: gli altri seguono il loro launcher.
+// Solo per giochi e launcher aggiunti a mano: gli altri seguono quello che c’è sul PC.
 function comandi(g) {
   const riga = crea('div', '', 'comandi'), rinomina = crea('button', 'Rinomina', 'testuale'), togli = crea('button', 'Togli', 'testuale');
   rinomina.setAttribute('aria-label', `Rinomina ${g.titolo}`);
@@ -90,9 +95,25 @@ function disegna() {
     controllo('Regolazioni', s.regolabile, s.regolabile ? 'Si cambiano dalla TV' : 'Da attivare'),
     controllo('Giochi', giochi > 0, giochi === 1 ? '1 trovato' : giochi ? `${giochi} trovati` : 'Nessuno trovato'));
 
-  $('apollo-password').hidden = !s.apollo.attivo || s.apollo.accesso !== 'password';
+  // Solo se un dispositivo nuovo non può collegarsi senza. In ogni pagina: di solito è aperta "Aggiungi un dispositivo".
+  $('apollo-password').hidden = !s.apollo.attivo || !s.apollo.aspetta;
+  $('apollo-chi').textContent = s.apollo.aspetta ?? '';
+  for (const e of $('apollo-password').elements) e.disabled = s.apollo.rinnovo;
+  $('apollo-nuova').textContent = s.apollo.rinnovo ? 'Un momento' : 'Non la ricordo';
+  const rinnovo = s.apollo.rinnovo ? null : esitiPassword[s.apollo.esitoRinnovo];
+  $('apollo-esito').hidden = !rinnovo;
+  $('apollo-esito').textContent = rinnovo ?? '';
+  $('apollo-riprova').hidden = !s.apollo.riprova;
+  $('apollo-riprova').textContent = s.apollo.riprova ? `Apollo è collegato. Ora riprova da ${s.apollo.riprova}.` : '';
   $('apollo-sbagliata').hidden = !s.apollo.sbagliata;
   $('apollo-nostra').hidden = !s.apollo.attivo || !s.apollo.nostra;
+
+  // Senza rete resta il codice di riserva, che porta alla pagina delle versioni.
+  if (s.android && $('qr-android').dataset.indirizzo !== s.android) {
+    $('qr-android').dataset.indirizzo = s.android;
+    $('qr-android').src = `android.svg?${encodeURIComponent(s.android)}`;
+    $('passo-android').textContent = 'Inquadra il codice con il telefono o il tablet e apri l’indirizzo: l’app si scarica subito.';
+  }
 
   $('dispositivi').replaceChildren(...s.dispositivi.map(d => {
     const li = crea('li', d.nome), togli = crea('button', 'Togli');
@@ -120,6 +141,23 @@ function disegna() {
     return li;
   }));
   $('nessun-gioco').hidden = giochi > 0;
+  $('launcher').replaceChildren(...s.launcher.map(l => {
+    const li = crea('li', l.titolo);
+    if (l.mio) li.append(comandi(l));
+    return li;
+  }));
+  $('nessun-launcher').hidden = s.launcher.length > 0;
+  $('steam').hidden = !s.steam.presente;
+  if (s.steam.collegato) collegaSteam = false;
+  $('steam-modulo').hidden = !collegaSteam;
+  $('steam-mostra').hidden = s.steam.collegato || collegaSteam;
+  $('steam-perche').hidden = s.steam.collegato;
+  $('steam-scollega').hidden = !s.steam.collegato;
+  $('steam-collega').disabled = s.steam.attesa;
+  const detto = s.steam.attesa ? 'Un momento, chiedo a Steam.' : s.steam.problema ?? (!s.steam.collegato ? '' : s.steam.giochi === 1 ? 'Collegato: 1 gioco.' : `Collegato: ${s.steam.giochi} giochi.`);
+  $('steam-stato').textContent = detto;
+  $('steam-stato').hidden = !detto;
+  if (s.steam.collegato) $('steam-chiave').value = '';
   $('problema-gioco').textContent = s.problemaGioco ?? '';
   $('problema-gioco').hidden = !s.problemaGioco;
 
@@ -156,6 +194,7 @@ $('apollo-password').onsubmit = e => {
   chiedi('apollo-entra', { nome: $('apollo-nome').value, password: $('apollo-segreta').value });
   $('apollo-segreta').value = '';
 };
+$('apollo-nuova').onclick = () => chiedi('apollo-nuova');
 $('apollo-copia').onclick = e => {
   chiedi('apollo-copia');
   e.target.textContent = 'Copiata';
@@ -165,6 +204,11 @@ $('apollo-apri').onclick = () => chiedi('apollo-apri');
 $('aggiorna').onclick = () => chiedi('aggiorna');
 $('cerca').onclick = () => chiedi('cerca');
 $('scegli').onclick = () => chiedi('scegli');
+$('scegli-launcher').onclick = () => chiedi('scegli-launcher');
+$('steam-mostra').onclick = () => { collegaSteam = true; disegna(); $('steam-chiave').focus(); };
+$('steam-pagina').onclick = () => chiedi('steam-pagina');
+$('steam-scollega').onclick = () => chiedi('steam-scollega');
+$('steam-modulo').onsubmit = e => { e.preventDefault(); chiedi('steam-collega', { chiave: $('steam-chiave').value }); };
 $('annulla').onclick = () => $('rinomina').hidden = true;
 $('rinomina').onsubmit = e => {
   e.preventDefault();

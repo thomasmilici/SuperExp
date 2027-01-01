@@ -1,7 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../android.dart';
 import '../aspetto/componenti.dart';
 import '../aspetto/tema.dart';
 import '../comandi.dart';
@@ -11,8 +10,8 @@ import '../streaming.dart';
 import 'avanzate.dart';
 import 'cerca.dart';
 import 'comuni.dart';
+import 'launcher.dart';
 import 'libreria.dart';
-import 'moonlight.dart';
 
 /// Pannello laterale: la schermata sotto resta visibile, scurita.
 class MenuScreen extends StatelessWidget {
@@ -21,7 +20,6 @@ class MenuScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = StateScope.of(context);
-    final moonlight = state.moonlight;
     final fondo = Tinte.neutre.fondo;
     return PadScreen(
       on: {Pad.b: () => back(context), Pad.menu: () => back(context)},
@@ -53,12 +51,9 @@ class MenuScreen extends StatelessWidget {
               const SizedBox(height: 10),
               Voce('Cerca', onPressed: () => open(context, const SearchScreen())),
               const SizedBox(height: 10),
-              if (moonlight is MoonlightAndroid) ...[
-                Voce('Moonlight', note: 'Qualità e preparazione', onPressed: () => openMoonlight(context, moonlight)),
-                const SizedBox(height: 10),
-                Voce('Regolazioni', note: 'Prova della rete, banda e protezione', onPressed: () => open(context, const AdvancedScreen())),
-              ] else
-                Voce('Qualità dello streaming', note: state.quality.label, onPressed: () => open(context, const QualityScreen())),
+              Voce('Qualità dello streaming', note: state.quality.label, onPressed: () => open(context, const QualityScreen())),
+              const SizedBox(height: 10),
+              Voce('Installa giochi', note: 'Dai negozi del tuo PC', onPressed: () => open(context, const LaunchersScreen())),
               const SizedBox(height: 10),
               Voce('Aggiorna la libreria', note: state.link == Link.connected ? 'Collegato a ${state.pcName}' : '${state.pcName} non risponde', onPressed: state.refresh),
               const SizedBox(height: 10),
@@ -80,7 +75,17 @@ class QualityScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final state = StateScope.of(context);
+    final state = StateScope.of(context), fitta = Tema.fitto(context);
+    Widget carta(Quality q) => Expanded(
+          child: Carta(
+            title: q.label, text: q.description, selected: q == state.quality,
+            figura: (context, colore) => _Figura(q, colore, state.featured),
+            onPressed: () => state.chooseQuality(q),
+          ),
+        );
+    Widget fila(List<Quality> scelte) => Row(children: [
+          for (final q in scelte) ...[if (q != scelte.first) const SizedBox(width: 28), carta(q)],
+        ]);
     return PadScreen(
       on: {Pad.b: () => back(context)},
       hints: const [('A', 'Usa'), ('B', 'Indietro')],
@@ -91,25 +96,21 @@ class QualityScreen extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(Tema.margine, 0, Tema.margine, 84),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                const Titolo('Qualità dello streaming', larghezza: 1240, corpo: 84),
+                Titolo('Qualità dello streaming', larghezza: fitta ? 860 : 1240, corpo: fitta ? 66 : 84),
                 const SizedBox(height: 18),
                 Text('Vale su questo schermo, dal prossimo gioco che avvii.', style: Tema.base.copyWith(fontSize: 30)),
-                const SizedBox(height: 40),
-                Row(children: [
-                  for (final q in Quality.values) ...[
-                    if (q != Quality.values.first) const SizedBox(width: 28),
-                    Carta(
-                      title: q.label, text: q.description, selected: q == state.quality,
-                      figura: (context, colore) => _Figura(q, colore, state.featured),
-                      onPressed: () => state.chooseQuality(q),
-                    ),
-                  ],
-                ]),
-                const SizedBox(height: 40),
+                SizedBox(height: fitta ? 32 : 40),
+                if (Tema.stretto(context)) ...[
+                  fila(Quality.values.sublist(0, 2)),
+                  const SizedBox(height: 28),
+                  fila(Quality.values.sublist(2)),
+                ] else
+                  fila(Quality.values),
+                SizedBox(height: fitta ? 32 : 40),
                 Row(children: [
                   Pulsante('Avanzate', onPressed: () => open(context, const AdvancedScreen())),
                   const SizedBox(width: 36),
-                  Text('${state.streaming.changed ? 'Con le tue modifiche. ' : ''}${planLine(state)}', style: Tema.base),
+                  Expanded(child: Text('${state.streaming.changed ? 'Con le tue modifiche. ' : ''}${planLine(state)}', maxLines: 2, overflow: TextOverflow.ellipsis, style: Tema.base)),
                 ]),
               ]),
             ),
@@ -137,21 +138,23 @@ class _Figura extends StatelessWidget {
     };
     final foto = StateScope.of(context).image(game?.hero);
     return Column(children: [
-      Container(
-        width: 343, height: 193,
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: colore, width: 2)),
-        child: Align(
-          alignment: Alignment.bottomLeft,
-          child: FractionallySizedBox(
-            widthFactor: parte, heightFactor: parte,
-            child: Opacity(
-              // Automatica cambia da schermo a schermo: si vede in trasparenza.
-              opacity: quality == Quality.auto ? .55 : 1,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: foto == null
-                    ? DecoratedBox(decoration: BoxDecoration(color: Stanza.of(context).luce))
-                    : Image.file(foto, fit: BoxFit.cover, alignment: const Alignment(.42, 0), cacheWidth: 960, filterQuality: FilterQuality.medium),
+      AspectRatio(
+        aspectRatio: 16 / 9,
+        child: DecoratedBox(
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: colore, width: 2)),
+          child: Align(
+            alignment: Alignment.bottomLeft,
+            child: FractionallySizedBox(
+              widthFactor: parte, heightFactor: parte,
+              child: Opacity(
+                // Automatica cambia da schermo a schermo: si vede in trasparenza.
+                opacity: quality == Quality.auto ? .55 : 1,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: foto == null
+                      ? DecoratedBox(decoration: BoxDecoration(color: Stanza.of(context).luce))
+                      : Image.file(foto, fit: BoxFit.cover, alignment: const Alignment(.42, 0), cacheWidth: 960, filterQuality: FilterQuality.medium),
+                ),
               ),
             ),
           ),

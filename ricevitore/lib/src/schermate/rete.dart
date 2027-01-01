@@ -35,7 +35,6 @@ class _NetworkScreenState extends State<NetworkScreen> {
     final network = state.network;
     if (!state.streaming.adapt) return '"Adatta alla rete" è spenta: resta tutto come l’hai scelto.';
     final ready = state.tuningProblem == null;
-    if (!ready && !state.moonlight.takesOptions) return 'Per adattare lo streaming serve il PC. ${state.tuningProblem}';
     final limit = (network.limit! / 1000).round();
     return 'SuperExp userà al massimo $limit Mbps${network.guard > 0 && ready ? ' e più protezione dalle perdite' : ''}. Il resto è di riserva.';
   }

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/widgets.dart';
 
@@ -51,10 +50,10 @@ Future<void> openPanel(BuildContext context, Widget panel) => Navigator.of(conte
       transitionsBuilder: (_, animation, _, child) => FadeTransition(opacity: animation, child: child),
     ));
 
-/// Lo schermo su cui si gioca.
+/// Lo schermo su cui si gioca, sempre in orizzontale: un tablet tenuto in verticale si gira quando parte il gioco.
 Screen screen() {
-  final display = PlatformDispatcher.instance.views.first.display;
-  return Screen(display.size.width.round(), display.size.height.round(), display.refreshRate);
+  final display = WidgetsBinding.instance.platformDispatcher.views.first.display;
+  return Screen(display.size.longestSide.round(), display.size.shortestSide.round(), display.refreshRate);
 }
 
 /// Un numero con al più una cifra dopo la virgola.
@@ -64,7 +63,6 @@ String percent(double v) => '${shortNumber(v)}%';
 /// Che cosa si chiede al PC su questo schermo, in una riga.
 String planLine(AppState state) {
   final settings = state.streaming;
-  if (!state.moonlight.takesOptions) return 'Risoluzione, fotogrammi e formato si scelgono in Moonlight.';
   final plan = settings.on(screen(), state.network), free = settings.on(screen());
   final adapted = plan.height != free.height || plan.fps != free.fps || plan.kbps != free.kbps;
   return 'Su questo schermo: ${heightLabel(plan.height)} a ${plan.fps} fotogrammi, ${plan.mbps} Mbps${adapted ? ', adattati alla tua rete' : ''}.';
@@ -134,7 +132,7 @@ class _StatusBarState extends State<StatusBar> {
     final ok = state.link == Link.connected;
     return BarraAlta(
       ok: ok,
-      status: !ok ? 'PC non raggiungibile' : ready < total ? 'Immagini dal PC, $ready di $total' : state.running != null ? 'Gioco aperto sul PC' : 'PC pronto',
+      status: !ok ? 'PC non raggiungibile' : ready < total ? 'Immagini dal PC, $ready di $total' : state.removing != null ? 'Disinstallo ${state.removing!.title}' : isLauncher(state.running) ? 'Launcher aperto sul PC' : state.running != null ? 'Gioco aperto sul PC' : 'PC pronto',
       progress: ok && ready < total ? ready / total : null,
       time: '${now.hour}:${now.minute.toString().padLeft(2, '0')}',
     );

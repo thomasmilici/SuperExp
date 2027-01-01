@@ -6,7 +6,7 @@ using SuperExp.Servizio;
 namespace SuperExp.App;
 
 /// <summary>Com'è andata la preparazione. I numeri passano tra i due processi: non si riusano.</summary>
-internal enum SetupOutcome { Ready = 0, Failed = 1, DownloadFailed = 3, InstallFailed = 4, Denied = 5 }
+internal enum SetupOutcome { Ready = 0, Failed = 1, DownloadFailed = 3, InstallFailed = 4, Denied = 5, Busy = 6 }
 
 /// <summary>Le uniche operazioni che chiedono il permesso di amministratore, tutte insieme e una volta sola.</summary>
 internal static class Setup
@@ -15,11 +15,16 @@ internal static class Setup
     private const string RuleName = "SuperExp";
 
     /// <summary>Chiede il permesso e prepara il PC.</summary>
-    public static async Task<SetupOutcome> RequestAsync()
+    public static Task<SetupOutcome> RequestAsync() => RequestAsync("prepara");
+
+    /// <summary>Chiede il permesso e dà ad Apollo una password nuova. All'altro processo arriva solo l'impronta.</summary>
+    public static Task<SetupOutcome> RequestPasswordAsync(string salt, string seal) => RequestAsync("password-apollo", salt, seal);
+
+    private static async Task<SetupOutcome> RequestAsync(params string[] arguments)
     {
         try
         {
-            using var process = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "prepara") { UseShellExecute = true, Verb = "runas" })!;
+            using var process = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, arguments) { UseShellExecute = true, Verb = "runas" })!;
             await process.WaitForExitAsync();
             return Enum.IsDefined((SetupOutcome)process.ExitCode) ? (SetupOutcome)process.ExitCode : SetupOutcome.Failed;
         }
@@ -49,6 +54,14 @@ internal static class Setup
         catch (Exception e) { Log.Write($"Regolazioni di Apollo non attive: {e.Message}"); }
         Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\SuperExp", "Preparato", program);
         return ok ? SetupOutcome.Ready : SetupOutcome.Failed;
+    }
+
+    /// <summary>Lato amministratore.</summary>
+    public static SetupOutcome SetPassword(string salt, string seal)
+    {
+        Apollo.SetPassword(salt, seal);
+        Log.Write("Apollo ha una password nuova.");
+        return SetupOutcome.Ready;
     }
 
     public static bool IsDone =>

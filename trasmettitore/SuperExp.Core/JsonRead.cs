@@ -15,4 +15,6 @@ internal static class JsonRead
         value is { ValueKind: JsonValueKind.String } v && v.GetString()?.Trim() is { Length: > 0 } text ? text : null;
 
     public static int? Number(this JsonElement? value) => value is { ValueKind: JsonValueKind.Number } v && v.TryGetInt32(out var n) ? n : null;
+
+    public static long? Long(this JsonElement? value) => value is { ValueKind: JsonValueKind.Number } v && v.TryGetInt64(out var n) ? n : null;
 }

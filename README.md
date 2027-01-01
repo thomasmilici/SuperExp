@@ -32,7 +32,7 @@ curl -fsSL https://raw.githubusercontent.com/thomasmilici/SuperExp/main/installa
 ### Alla prima installazione
 
 - **Windows** può mostrare un avviso, perché i pacchetti non hanno un certificato a pagamento: scegli "Ulteriori informazioni", poi "Esegui comunque".
-- **Android** chiede una volta il permesso di installare app scaricate dal browser. Serve anche Moonlight, gratuito: SuperExp lo propone e spiega come abbinarlo.
+- **Android** chiede una volta il permesso di installare app scaricate dal browser. Non serve altro: il motore di [Moonlight](https://github.com/moonlight-stream/moonlight-android) è già dentro.
 - Apri SuperExp sui due dispositivi, nella stessa rete, e controlla che mostrino lo stesso codice.
 
 Il ricevitore per Windows si installa anche da PowerShell:
@@ -43,7 +43,11 @@ irm https://raw.githubusercontent.com/thomasmilici/SuperExp/main/installa/window
 
 ## Apollo e Moonlight
 
-Lo streaming passa da [Apollo](https://github.com/ClassicOldSong/Apollo), sul PC da gioco, e da [Moonlight](https://github.com/moonlight-stream/moonlight-qt), sulla TV. Non sono dentro i pacchetti di SuperExp: se mancano, SuperExp li scarica dalle pagine ufficiali, li installa e li collega tra loro. Su Windows serve confermare il permesso di amministratore. Quelli già installati restano come sono.
+Lo streaming passa da [Apollo](https://github.com/ClassicOldSong/Apollo), sul PC da gioco, e da [Moonlight](https://github.com/moonlight-stream/moonlight-qt), sulla TV. Su Windows e Linux non sono dentro i pacchetti di SuperExp: se mancano, SuperExp li scarica dalle pagine ufficiali, li installa e li collega tra loro. Su Windows serve confermare il permesso di amministratore. Quelli già installati restano come sono.
+
+## Licenze
+
+L'app Android contiene il motore di Moonlight per Android ed è distribuita con licenza GPL versione 3: [testo e modifiche](ricevitore/android/motore/LEGGIMI.md).
 
 ## Per chi sviluppa
 

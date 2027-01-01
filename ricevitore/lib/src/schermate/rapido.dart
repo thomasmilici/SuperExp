@@ -1,17 +1,14 @@
 import 'package:flutter/widgets.dart';
 
-import '../android.dart';
 import '../aspetto/componenti.dart';
 import '../aspetto/scelte.dart';
 import '../aspetto/tema.dart';
 import '../comandi.dart';
 import '../modello.dart';
 import '../stato.dart';
-import 'avanzate.dart';
 import 'comuni.dart';
 import 'libreria.dart';
 import 'menu.dart';
-import 'moonlight.dart';
 import 'ritorno.dart';
 
 /// Lo stato di tutto in un colpo d'occhio, sopra la schermata in cui si è.
@@ -41,7 +38,7 @@ class _QuickPanelState extends State<QuickPanel> {
     final running = state.games.where((g) => g.id == state.running).firstOrNull;
     final week = state.playTime.week(DateTime.now()), total = week.fold(0, (a, b) => a + b);
     final most = week.indexed.reduce((a, b) => b.$2 > a.$2 ? b : a).$1;
-    final streaming = state.streaming, moonlight = state.moonlight;
+    final streaming = state.streaming;
     const gap = SizedBox(width: 20, height: 20);
 
     return PadScreen(
@@ -89,39 +86,25 @@ class _QuickPanelState extends State<QuickPanel> {
                 figura: Settimana(week),
               ),
               gap,
-              if (moonlight is MoonlightAndroid)
-                Row(children: [
-                  Expanded(child: Cella('Moonlight', value: 'Qualità', note: 'E preparazione', onPressed: () => openMoonlight(context, moonlight))),
-                  gap,
-                  Expanded(
-                    child: Cella(
-                      'Rete',
-                      value: state.network.measured ? state.network.verdict.title : 'Da provare',
-                      note: state.network.measured ? 'Fino a ${state.network.mbps} Mbps' : 'E altre regolazioni',
-                      onPressed: () => open(context, const AdvancedScreen()),
-                    ),
+              Row(children: [
+                Expanded(
+                  child: Cella(
+                    'Qualità',
+                    value: streaming.on(screen(), state.network).label,
+                    note: streaming.changed ? 'Scelta a mano' : 'Profilo ${streaming.quality.label}',
+                    onPressed: () => open(context, const QualityScreen()),
                   ),
-                ])
-              else
-                Row(children: [
-                  Expanded(
-                    child: Cella(
-                      'Qualità',
-                      value: streaming.on(screen(), state.network).label,
-                      note: streaming.changed ? 'Scelta a mano' : 'Profilo ${streaming.quality.label}',
-                      onPressed: () => open(context, const QualityScreen()),
-                    ),
+                ),
+                gap,
+                Expanded(
+                  child: Cella(
+                    'HDR',
+                    value: streaming.hdr ? 'Acceso' : 'Spento',
+                    note: 'Dal prossimo gioco',
+                    onPressed: () => state.setStreaming(streaming.copyWith(hdr: !streaming.hdr)),
                   ),
-                  gap,
-                  Expanded(
-                    child: Cella(
-                      'HDR',
-                      value: streaming.hdr ? 'Acceso' : 'Spento',
-                      note: 'Dal prossimo gioco',
-                      onPressed: () => state.setStreaming(streaming.copyWith(hdr: !streaming.hdr)),
-                    ),
-                  ),
-                ]),
+                ),
+              ]),
               const SizedBox(height: 28),
               if (connected)
                 Pulsante(_sure && running != null ? 'Un gioco è aperto: sospendi lo stesso' : 'Sospendi il PC', onPressed: () => _sleep(state))
