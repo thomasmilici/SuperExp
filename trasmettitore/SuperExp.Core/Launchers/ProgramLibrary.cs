@@ -62,8 +62,10 @@ public static partial class ProgramLibrary
         var launcher = Path.Combine(folder, "AmericasLauncher.exe");
         var gameFolder = Path.Combine(folder, "game");
         var artwork = new GameArtwork(Path.Combine(gameFolder, "xbs_logo_480.png"), Path.Combine(gameFolder, "xbs_splash.png"), Path.Combine(gameFolder, "xbs_logo_store.png"));
+        // Con il runner Vodka il processo giocabile non è game_scarlett_master.exe e non sta nella cartella del gioco.
+        var runtime = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "vodka-continued", "vodka-continued.exe");
         return File.Exists(launcher) && File.Exists(Path.Combine(gameFolder, "game_scarlett_master.exe"))
-            ? new LauncherGame("americas:gta6", title, gameFolder, launcher, Artwork: artwork) : null;
+            ? new LauncherGame("americas:gta6", title, gameFolder, launcher, Artwork: artwork, RuntimeProgram: runtime) : null;
     }
 
     /// <summary>Il programma di un launcher, cercato tra quelli installati.</summary>

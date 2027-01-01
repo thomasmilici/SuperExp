@@ -75,6 +75,10 @@ public sealed class LaunchersTests : IDisposable
         Assert.Equal(("americas:gta6", "Grand Theft Auto VI", Path.Combine(folder, "game"), Path.Combine(folder, "AmericasLauncher.exe")),
             (game.Id, game.Title, game.InstallPath, game.Open));
         Assert.Null(game.Client);
+        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "vodka-continued", "vodka-continued.exe"), game.RuntimeProgram);
+        Assert.True(game.Owns(game.RuntimeProgram));
+        Assert.True(game.Owns(Path.Combine(folder, "game", "game_scarlett_master.exe")));
+        Assert.False(game.Owns(Path.Combine(folder, "AmericasLauncher.exe")));
         Assert.Equal((Path.Combine(folder, "game", "xbs_logo_480.png"), Path.Combine(folder, "game", "xbs_splash.png"), Path.Combine(folder, "game", "xbs_logo_store.png")),
             (game.Artwork!.Cover, game.Artwork.Hero, game.Artwork.Logo));
     }

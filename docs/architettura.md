@@ -141,7 +141,7 @@ Fonti da confermare una per una **[P]**.
 | Rockstar | programmi di Windows, `-uninstall=` **[P]** | `Launcher.exe -launchTitleInFolder "cartella"` **[P]** | Come Ubisoft |
 | Riot | programmi di Windows, `--uninstall-product=` **[P]** | `RiotClientServices.exe --launch-product=… --launch-patchline=…` **[P]** | Come Ubisoft |
 | Amazon | programmi di Windows, `Amazon Game Remover.exe -m Game -p` **[P]** | `amazon-games://play/…` **[P]** | Come Ubisoft |
-| Americas Launcher | programmi di Windows, `AmericasLauncher.exe` e `game\game_scarlett_master.exe` **[V]** | `AmericasLauncher.exe` **[P]** | Il launcher resta obbligatorio; solo la sottocartella `game` identifica il gioco. Locandina e sfondo vengono dagli asset locali `xbs_logo_480.png` e `xbs_splash.png` **[V]** |
+| Americas Launcher | programmi di Windows, `AmericasLauncher.exe` e `game\game_scarlett_master.exe` **[V]** | `AmericasLauncher.exe` **[V]** | Il launcher resta obbligatorio. Si sorvegliano la sottocartella `game` e l'eventuale runner `%LOCALAPPDATA%\vodka-continued\vodka-continued.exe`: senza quest'ultimo, dopo dieci minuti di gioco SuperExp chiudeva la sessione credendo che non fosse mai partito **[V]**. Locandina e sfondo vengono dagli asset locali `xbs_logo_480.png` e `xbs_splash.png` **[V]** |
 | Manuali | `manuali.json`, scritto dalla finestra del trasmettitore | il programma scelto sul PC | Nessuno dal ricevitore: dalla rete non si aggiunge niente |
 
 Le fonti dei launcher che non abbiamo potuto provare vengono dal codice pubblico di Playnite e di GLC.

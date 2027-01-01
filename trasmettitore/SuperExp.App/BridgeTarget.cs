@@ -34,7 +34,7 @@ internal sealed record BridgeTarget(string Id, string Title, string? Hero, Func<
     public static BridgeTarget From(LauncherGame game, GameArtwork art) => new(
         game.Id, game.Title, art.Hero,
         cancel => OpenAsync(game, cancel),
-        pid => GameProbe.RunsFrom(pid, game.InstallPath));
+        pid => game.Owns(GameProbe.ExecutablePath(pid)));
 
     private static async Task OpenAsync(LauncherApp app, string? page, CancellationToken cancel)
     {
