@@ -9,13 +9,13 @@ Scegli un gioco dal divano, giocalo in streaming dal tuo PC. Sulla TV arriva sol
 Servono due app: una sul PC con i giochi, una sullo schermo dove vuoi giocare.
 
 <!-- download: i collegamenti li aggiorna il rilascio -->
-**Versione 0.1.0-prova.9**
+**Versione 0.1.0-prova.10**
 
 | Dove la installi | App | |
 | :-- | :-- | :-- |
-| **PC da gioco**<br>Windows 10 e 11 | Trasmettitore | <a href="https://github.com/thomasmilici/SuperExp/releases/download/v0.1.0-prova.9/superexp-trasmettitore-windows-x64.exe"><img src="assets/scarica.svg" width="132" alt="Scarica il trasmettitore per Windows"></a> |
-| **Telefono, tablet o TV**<br>Android | Ricevitore | <a href="https://github.com/thomasmilici/SuperExp/releases/download/v0.1.0-prova.9/superexp-ricevitore-android.apk"><img src="assets/scarica.svg" width="132" alt="Scarica il ricevitore per Android"></a> |
-| **Mini PC**<br>Windows 10 e 11 | Ricevitore | <a href="https://github.com/thomasmilici/SuperExp/releases/download/v0.1.0-prova.9/superexp-ricevitore-windows-x64.exe"><img src="assets/scarica.svg" width="132" alt="Scarica il ricevitore per Windows"></a> |
+| **PC da gioco**<br>Windows 10 e 11 | Trasmettitore | <a href="https://github.com/thomasmilici/SuperExp/releases/download/v0.1.0-prova.10/superexp-trasmettitore-windows-x64.exe"><img src="assets/scarica.svg" width="132" alt="Scarica il trasmettitore per Windows"></a> |
+| **Telefono, tablet o TV**<br>Android | Ricevitore | <a href="https://github.com/thomasmilici/SuperExp/releases/download/v0.1.0-prova.10/superexp-ricevitore-android.apk"><img src="assets/scarica.svg" width="132" alt="Scarica il ricevitore per Android"></a> |
+| **Mini PC**<br>Windows 10 e 11 | Ricevitore | <a href="https://github.com/thomasmilici/SuperExp/releases/download/v0.1.0-prova.10/superexp-ricevitore-windows-x64.exe"><img src="assets/scarica.svg" width="132" alt="Scarica il ricevitore per Windows"></a> |
 | **Mini PC**<br>Ubuntu e Debian | Ricevitore | [Comando da copiare](https://github.com/thomasmilici/SuperExp#mini-pc-con-ubuntu-o-debian) |
 <!-- fine download -->
 
