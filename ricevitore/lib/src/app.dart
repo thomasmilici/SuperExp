@@ -3,14 +3,12 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
-import 'android.dart';
 import 'aspetto/tema.dart';
 import 'schermate/avvio.dart';
 import 'schermate/collega.dart';
 import 'schermate/comuni.dart';
 import 'schermate/home.dart';
 import 'schermate/installa.dart';
-import 'schermate/moonlight.dart';
 import 'stato.dart';
 import 'streaming.dart';
 
@@ -100,7 +98,6 @@ class _OverlayState extends State<_Overlay> {
   Widget build(BuildContext context) {
     final child = widget.child;
     final state = StateScope.of(context);
-    final moonlight = state.moonlight;
     final launching = state.launching, problem = state.paired ? state.problem : null;
     final covered = launching != null || problem != null;
     _remember(covered);
@@ -108,9 +105,7 @@ class _OverlayState extends State<_Overlay> {
       ExcludeFocus(excluding: covered, child: child),
       if (launching != null)
         LaunchScreen(launching)
-      else if (problem != null && state.setup && moonlight is MoonlightAndroid)
-        MoonlightScreen(moonlight, problem: problem, onClose: state.clearProblem)
-      else if (problem != null && state.setup && moonlight is MoonlightDesktop)
+      else if (problem != null && state.setup && state.moonlight is MoonlightDesktop)
         InstallScreen(problem)
       else if (problem != null)
         ProblemScreen(problem),

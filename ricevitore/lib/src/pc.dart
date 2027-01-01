@@ -41,10 +41,10 @@ class PcProblem implements Exception {
 
 /// Le regolazioni che valgono sul PC e non dentro Moonlight. Null lascia la scelta di Apollo.
 class PcTuning {
-  const PcTuning({this.lossProtection, this.maxMbps, this.encoder});
-  final int? lossProtection, maxMbps;
+  const PcTuning({this.lossProtection, this.encoder});
+  final int? lossProtection;
   final String? encoder;
-  Map<String, dynamic> toJson() => {'lossProtection': lossProtection, 'maxMbps': maxMbps, 'encoder': encoder};
+  Map<String, dynamic> toJson() => {'lossProtection': lossProtection, 'encoder': encoder};
 }
 
 const _discoveryPort = 47810;
@@ -185,7 +185,7 @@ class PcClient {
 
   Future<Map<String, dynamic>?> _send(String method, String path, [Object? body, Duration? wait]) async => (await _exchange(method, path, body, wait)).$2;
 
-  Future<(int, Map<String, dynamic>?)> _exchange(String method, String path, Object? body, [Duration? wait]) async {
+  Future<(int, Map<String, dynamic>?)> _exchange(String method, String path, [Object? body, Duration? wait]) async {
     final reply = await _open(method, path, body, wait);
     final text = await utf8.decodeStream(reply);
     final json = text.isEmpty ? null : jsonDecode(text) as Map<String, dynamic>;

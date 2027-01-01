@@ -1,0 +1,33 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.CAPTURE_KEYBOARD"/>
+    <uses-feature android:name="android.hardware.wifi" android:required="false"/>
+    <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
+    <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false"/>
+    <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false"/>
+    <uses-feature android:name="android.hardware.type.pc" android:required="false"/>
+
+    <!-- Apollo risponde in chiaro alla prima domanda, prima di conoscere il dispositivo. Il resto è cifrato. -->
+    <application android:usesCleartextTraffic="true">
+        <activity
+            android:name=".Game"
+            android:exported="false"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection"
+            android:noHistory="true"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
+            android:enableOnBackInvokedCallback="false"
+            android:launchMode="singleTask"
+            android:theme="@style/StreamTheme"
+            android:preferMinimalPostProcessing="true">
+            <!-- Sugli Shield di NVIDIA: comandi senza attesa e mouse senza accelerazione. -->
+            <meta-data android:name="com.nvidia.immediateInput" android:value="true"/>
+            <meta-data android:name="com.nvidia.rawCursorInput" android:value="true"/>
+        </activity>
+        <service android:name=".binding.input.driver.UsbDriverService" android:exported="false"/>
+    </application>
+</manifest>

@@ -19,7 +19,7 @@ import 'package:superexp/src/moonlight.dart';
 import 'package:superexp/src/pc.dart';
 import 'package:superexp/src/rete.dart';
 import 'package:superexp/src/schermate/avanzate.dart';
-import 'package:superexp/src/schermate/comuni.dart' show route;
+import 'package:superexp/src/schermate/comuni.dart' show route, screen;
 import 'package:superexp/src/schermate/menu.dart';
 import 'package:superexp/src/stato.dart';
 import 'package:superexp/src/streaming.dart';
@@ -318,7 +318,7 @@ void main() {
       await press(tester, GamepadButton.x);
       below();
       await press(tester, GamepadButton.b);
-      for (final label in ['Libreria', 'Cerca', 'Moonlight', 'Regolazioni']) {
+      for (final label in ['Libreria', 'Cerca', 'Qualità dello streaming']) {
         await press(tester, GamepadButton.start);
         await tester.tap(find.text(label));
         await tester.pumpAndSettle();
@@ -389,7 +389,7 @@ void main() {
         touchable();
         await everythingReachable(tester);
         await press(tester, GamepadButton.b);
-        for (final label in ['Libreria', 'Cerca', 'Moonlight', 'Regolazioni']) {
+        for (final label in ['Libreria', 'Cerca', 'Qualità dello streaming']) {
           await press(tester, GamepadButton.start);
           touchable();
           await tester.tap(find.text(label));
@@ -442,44 +442,27 @@ void main() {
     });
   }
 
-  testWidgets('su Android senza Moonlight si spiega come prepararlo, e si torna al gioco', (tester) async {
-    final asked = <String>[];
-    var installed = false;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('superexp/android'), (call) async {
-      asked.add(call.method);
-      return call.method == 'moonlight' && installed ? 'com.limelight' : null;
-    });
-    await start(tester, moonlight: MoonlightAndroid());
-    await press(tester, GamepadButton.a);
-    expect(find.text('Installa Moonlight'), findsOneWidget);
-    await press(tester, GamepadButton.a);
-    expect(asked.last, 'getMoonlight');
-
-    // Al ritorno dal negozio la schermata se ne accorge da sola.
-    installed = true;
-    for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
-      tester.binding.handleAppLifecycleStateChanged(s);
-    }
-    await tester.pumpAndSettle();
-    expect(find.text('Apri Moonlight'), findsOneWidget);
-    await press(tester, GamepadButton.dpadRight);
-    await press(tester, GamepadButton.a);
-    expect(find.text('Apri Moonlight'), findsNothing);
-    await press(tester, GamepadButton.y);
-    expect(state.later, isNotEmpty);
-  });
-
-  testWidgets('su Android la qualità rimanda a Moonlight, che ha le sue impostazioni', (tester) async {
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('superexp/android'), (call) async => call.method == 'moonlight' ? 'com.limelight' : null);
+  testWidgets('su Android ci sono le stesse regolazioni, tranne quelle che il suo motore non ha', (tester) async {
     await start(tester, moonlight: MoonlightAndroid());
     await press(tester, GamepadButton.start);
-    expect(find.text('Qualità dello streaming'), findsNothing);
-    await tester.tap(find.text('Moonlight'));
+    await tester.tap(find.text('Qualità dello streaming'));
     await tester.pumpAndSettle();
-    expect(find.text('Apri Moonlight'), findsOneWidget);
-    expect(find.textContaining('risoluzione'), findsOneWidget);
-    await press(tester, GamepadButton.b);
-    expect(find.text('Moonlight'), findsOneWidget);
+    await tester.tap(find.text('Avanzate'));
+    await tester.pumpAndSettle();
+    expect(find.text('Risoluzione'), findsOneWidget);
+    expect(find.textContaining('4:4:4'), findsNothing);
+    await tester.tap(find.text('Fluidità'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ritmo regolare'), findsOneWidget);
+    expect(find.text('Decodifica'), findsNothing);
+    expect(find.text('Immagine senza strappi'), findsNothing);
+  });
+
+  testWidgets('con il tablet in verticale si gioca lo stesso in orizzontale', (tester) async {
+    tester.view.display.size = const Size(1600, 2560);
+    addTearDown(tester.view.display.reset);
+    final Screen(:width, :height) = screen();
+    expect((width, height), (2560, 1600));
   });
 
   testWidgets('durante lo streaming il controller non muove la Home', (tester) async {
@@ -959,5 +942,5 @@ class _StreamRefused extends Moonlight {
   @override
   Future<SessionStats?> watch(PairedPc pc, StreamSettings settings, Screen screen, Network network) async => null;
   @override
-  bool get takesOptions => true;
+  bool get onComputer => true;
 }

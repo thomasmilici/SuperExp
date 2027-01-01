@@ -2,6 +2,8 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // Solo per i controller degli Shield di NVIDIA, usati dal motore di Moonlight.
+        maven("https://jitpack.io") { content { includeGroup("com.github.cgutman") } }
     }
 }
 

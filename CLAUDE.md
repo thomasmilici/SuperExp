@@ -26,7 +26,7 @@ Console da salotto: ricevitore (Ubuntu, Windows, Android) e trasmettitore (PC da
 - Test: `cd ricevitore && flutter analyze && flutter test`. Con il PC finto acceso: `flutter test --run-skipped -t pc`. Per provare anche avvio, chiusura e sospensione: `MOONLIGHT_FINTO=<cartella vuota> PATH=$PWD/test/finto:$PATH` davanti al comando
 - In finestra e da tastiera: `flutter run -d linux -- --finestra`. Frecce, Invio (A), Esc (B), X, Y, Q ed E (L1 e R1), M (Menu), P (View: pannello rapido). Nella ricerca le lettere scrivono.
 - Pacchetto Linux: `bash ricevitore/pacchetto-linux.sh`
-- Android: `bash ricevitore/pacchetto-android.sh`. La parte che parla con Android è in `lib/src/android.dart` e `android/app/src/main/kotlin/`. La chiave di firma sta solo nei segreti di GitHub: senza `SUPEREXP_CHIAVE` il pacchetto è di prova. Su un emulatore: `flutter build apk --release --target-platform android-x64`
+- Android: `bash ricevitore/pacchetto-android.sh`. La parte che parla con Android è in `lib/src/android.dart` e `android/app/src/main/kotlin/`; `android/motore/` è Moonlight per Android (GPL: leggi il suo `LEGGIMI.md` prima di toccarlo). Abbinamento e streaming si provano con il pacchetto release. La chiave di firma sta solo nei segreti di GitHub: senza `SUPEREXP_CHIAVE` il pacchetto è di prova. Su un emulatore: `flutter build apk --release --target-platform android-x64`
 
 ## Installazione
 

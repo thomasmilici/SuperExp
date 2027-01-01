@@ -1,6 +1,3 @@
-import 'dart:io';
-
-import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:superexp/src/android.dart';
@@ -8,95 +5,132 @@ import 'package:superexp/src/pc.dart';
 import 'package:superexp/src/rete.dart';
 import 'package:superexp/src/streaming.dart';
 
-const _serverInfo = '''<?xml version="1.0" encoding="utf-8"?>
-<root status_code="200"><hostname>SALOTTO &amp; CO</hostname><uniqueid>0A1B-22</uniqueid><state>SUNSHINE_SERVER_FREE</state></root>''';
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  HttpOverrides.global = null; // qui il PC finto risponde davvero
   const channel = MethodChannel('superexp/android');
-  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   final asked = <MethodCall>[];
-  Map<String, Object?> replies = {};
-  HttpServer? apollo;
+  late Map<String, Future<Object?> Function(Map<Object?, Object?> a)> replies;
 
-  const pc = PairedPc(address: '127.0.0.1', port: 1, name: 'PC', fingerprint: '', token: '');
+  const pc = PairedPc(address: '192.168.0.9', port: 1, name: 'PC', fingerprint: '', token: '');
+  const screen = Screen(1920, 1080, 60);
+  const unreachable = 'unreachable';
+  Matcher problem(String words) => throwsA(isA<StreamProblem>().having((p) => p.message, 'messaggio', contains(words)));
 
   setUp(() {
     asked.clear();
-    replies = {'moonlight': 'com.limelight', 'stream': true};
-    messenger.setMockMethodCallHandler(channel, (call) async {
+    replies = {'linked': (_) async => true, 'stream': (_) async => <Object?, Object?>{}};
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
       asked.add(call);
-      return replies[call.method];
+      final arguments = call.arguments;
+      return replies[call.method]?.call(arguments is Map ? arguments : const {});
     });
   });
-  tearDown(() async {
-    await apollo?.close(force: true);
-    apollo = null;
+
+  Iterable<String> names() => asked.map((c) => c.method);
+
+  group('abbinamento con Apollo', () {
+    test('se è già fatto non si ripete', () async {
+      await MoonlightAndroid(deliver: (_, _) => fail('non serve')).check(pc);
+      expect(names(), ['linked']);
+      expect(asked.single.arguments, {'host': '192.168.0.9', 'port': 47989});
+    });
+
+    test('altrimenti lo fa da solo: lo stesso codice va ad Apollo e al PC, che si richiede finché Apollo non aspetta', () async {
+      final pins = <String>[];
+      replies['linked'] = (_) async => false;
+      replies['link'] = (_) async {
+        while (pins.length < 3) {
+          await Future<void>.delayed(const Duration(milliseconds: 1));
+        }
+        return true;
+      };
+      await MoonlightAndroid(pause: const Duration(milliseconds: 1), deliver: (_, pin) async {
+        pins.add(pin);
+        return pins.length == 3;
+      }).check(pc);
+      final sent = (asked.last.arguments as Map)['pin'];
+      expect(sent, matches(r'^\d{4}$'));
+      expect(pins, [sent, sent, sent]);
+    });
+
+    test('due richieste insieme, dopo il collegamento al PC e dal primo gioco, abbinano una volta sola', () async {
+      replies['linked'] = (_) async => false;
+      replies['link'] = (_) async => true;
+      final moonlight = MoonlightAndroid(deliver: (_, _) async => true);
+      await Future.wait([moonlight.check(pc), moonlight.check(pc)]);
+      expect(names(), ['linked', 'link']);
+    });
+
+    test('se Apollo rifiuta lo dice', () async {
+      replies['linked'] = (_) async => false;
+      replies['link'] = (_) async => false;
+      await expectLater(MoonlightAndroid(deliver: (_, _) async => true).check(pc), problem('abbinare'));
+    });
+
+    test('se Apollo chiude mentre il PC aspetta, non si resta appesi', () async {
+      replies['linked'] = (_) async => false;
+      replies['link'] = (_) => throw PlatformException(code: unreachable);
+      await expectLater(MoonlightAndroid(pause: const Duration(milliseconds: 1), deliver: (_, _) async => false).check(pc), problem('Apollo non risponde'));
+    });
+
+    test('il motivo del PC arriva com’è, per esempio la password di Apollo', () async {
+      replies['linked'] = (_) async => false;
+      replies['link'] = (_) => Future.delayed(const Duration(milliseconds: 20), () => throw PlatformException(code: unreachable));
+      await expectLater(
+        MoonlightAndroid(deliver: (_, _) => throw const PcProblem('apollo_password', 'Scrivi la password sul PC.')).check(pc),
+        throwsA(isA<PcProblem>().having((p) => p.code, 'codice', 'apollo_password')),
+      );
+      // La richiesta rimasta in sospeso fallisce dopo: non deve diventare un errore di nessuno.
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+    });
   });
 
-  Future<MoonlightAndroid> withApollo() async {
-    apollo = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    apollo!.listen((r) => (r.response..write(r.uri.path == '/serverinfo' ? _serverInfo : '')).close());
-    return MoonlightAndroid(apolloPort: apollo!.port);
-  }
-
-  test('senza Moonlight rimanda alla preparazione', () async {
-    replies['moonlight'] = null;
-    final moonlight = await withApollo();
-    await expectLater(moonlight.check(pc), throwsA(isA<StreamProblem>().having((p) => p.setup, 'setup', isTrue)));
+  test('se Apollo non risponde lo dice prima di prenotare il gioco', () async {
+    replies['linked'] = (_) => throw PlatformException(code: unreachable);
+    await expectLater(MoonlightAndroid().check(pc), problem('Apollo non risponde'));
   });
 
-  test('se Apollo non risponde lo dice prima di uscire da SuperExp', () async {
-    await expectLater(MoonlightAndroid(apolloPort: 1).check(pc), throwsA(isA<StreamProblem>().having((p) => p.setup, 'setup', isFalse)));
-    expect(asked.map((c) => c.method), isNot(contains('stream')));
-  });
+  group('streaming', () {
+    Future<SessionStats?> watch(StreamSettings settings, [Network network = const Network()]) => MoonlightAndroid().watch(pc, settings, screen, network);
 
-  test('apre la voce SuperExp del PC giusto, con il nome che gli dà Moonlight', () async {
-    final moonlight = await withApollo();
-    await moonlight.check(pc);
-    await moonlight.watch(pc, const StreamSettings(), const Screen(1920, 1080, 60), const Network());
-    expect(asked.last.arguments, {'uuid': '0A1B-22', 'pc': 'SALOTTO & CO', 'app': 'SuperExp'});
-  });
-
-  test('se Moonlight non si apre lo spiega', () async {
-    replies['stream'] = false;
-    final moonlight = await withApollo();
-    await expectLater(moonlight.watch(pc, const StreamSettings(), const Screen(1920, 1080, 60), const Network()), throwsA(isA<StreamProblem>()));
-  });
-
-  group('installare Moonlight', () {
-    late Directory folder;
-    setUp(() => folder = Directory.systemTemp.createTempSync('superexp'));
-    tearDown(() => folder.deleteSync(recursive: true));
-
-    Future<MoonlightAndroid> serving(String body, {String? sum}) async {
-      apollo = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      apollo!.listen((r) {
-        if (r.uri.path != '/moonlight.apk') r.response.statusCode = 404;
-        (r.response..write(body)).close();
+    test('chiede la voce SuperExp con tutte le regolazioni scelte', () async {
+      await watch(const StreamSettings(
+        quality: Quality.fast, mbps: 30, codec: VideoCodec.hevc, audio: AudioLayout.surround51,
+        hdr: true, pacing: true, smallPackets: true, audioOnPc: true, swapButtons: true, stats: true,
+      ));
+      expect(asked.single.arguments, {
+        'host': '192.168.0.9', 'port': 47989, 'app': 'SuperExp',
+        'width': 1920, 'height': 1080, 'fps': 60, 'kbps': 30000,
+        'codec': 'hevc', 'audio': 'surround51', 'hdr': true, 'pacing': true, 'smallPackets': true, 'audioOnPc': true, 'swapButtons': true, 'stats': true,
       });
-      final home = 'http://127.0.0.1:${apollo!.port}';
-      return MoonlightAndroid(packages: ['$home/sparito.apk', '$home/moonlight.apk'], sum: sum ?? '${sha256.convert(body.codeUnits)}', folder: () async => folder);
-    }
-
-    test('lo scarica da sé, anche se il primo indirizzo non c’è più, e chiede ad Android di installarlo', () async {
-      replies['install'] = true;
-      final moonlight = await serving('pacchetto');
-      expect(await moonlight.install(), isTrue);
-      expect(asked.single.method, 'install');
-      expect(File(asked.single.arguments as String).readAsStringSync(), 'pacchetto');
     });
 
-    test('un pacchetto diverso da quello atteso non si installa: si apre il negozio', () async {
-      final moonlight = await serving('altro', sum: 'a' * 64);
-      expect(await moonlight.install(), isFalse);
-      expect(asked.map((c) => c.method), ['getMoonlight']);
+    test('con una rete debole chiede meno banda', () async {
+      await watch(const StreamSettings(), Network(mbps: 20, measuredAt: DateTime(2027)));
+      expect((asked.single.arguments as Map)['kbps'], lessThanOrEqualTo(14000));
+    });
+
+    test('a fine partita dice quante immagini si sono perse', () async {
+      replies['stream'] = (_) async => {'problem': null, 'loss': 1.5, 'decode': 6.0};
+      final stats = await watch(const StreamSettings());
+      expect((stats!.loss, stats.decode), (1.5, 6.0));
+    });
+
+    test('se il video non è mai arrivato non inventa statistiche', () async => expect(await watch(const StreamSettings()), isNull));
+
+    test('mostra il motivo se qualcosa va storto', () async {
+      replies['stream'] = (_) async => {'problem': 'Dal PC non arriva il video.'};
+      await expectLater(watch(const StreamSettings()), problem('Dal PC non arriva il video.'));
+    });
+
+    test('se ad Apollo manca la voce SuperExp, dice che cosa fare sul PC', () async {
+      replies['stream'] = (_) => throw PlatformException(code: 'no_entry');
+      await expectLater(watch(const StreamSettings()), problem('Prepara questo PC'));
     });
   });
 
   test('il PC vede il nome del telefono, non "localhost"', () async {
-    replies['deviceName'] = 'Tablet del salotto';
+    replies['deviceName'] = (_) async => 'Tablet del salotto';
     expect(await androidDeviceName(), 'Tablet del salotto');
   });
 }

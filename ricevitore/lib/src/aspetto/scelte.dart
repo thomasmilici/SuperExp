@@ -58,6 +58,7 @@ class Regolazione extends StatelessWidget {
           autofocus: autofocus,
           spinta: 14,
           builder: (context, acceso) {
+            final stretto = Tema.stretto(context);
             final colore = tra(Tema.testo, Tema.nero, acceso), stile = Tema.base.copyWith(fontSize: 31, fontWeight: FontWeight.w600, color: colore);
             Widget freccia(int verso, bool attiva) => CustomPaint(size: const Size.square(28), painter: _FrecciaPainter(colore.withValues(alpha: attiva ? 1 : .25), verso));
             return Container(
@@ -65,9 +66,9 @@ class Regolazione extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 40),
               decoration: BoxDecoration(color: tra(Stanza.of(context).piano.withValues(alpha: .8), Tema.acceso, acceso), borderRadius: BorderRadius.circular(43)),
               child: Row(children: [
-                Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: stile)),
+                Expanded(child: Text(label, maxLines: stretto ? 2 : 1, overflow: TextOverflow.ellipsis, style: stretto ? stile.copyWith(fontSize: 27, height: 1.2) : stile)),
                 SizedBox(
-                  width: 430,
+                  width: stretto ? 380 : 430,
                   child: Row(children: [
                     freccia(-1, index > 0),
                     Expanded(child: Text(values[index], maxLines: 1, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: stile)),

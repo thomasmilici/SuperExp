@@ -42,8 +42,4 @@
         </provider>
         <meta-data android:name="flutterEmbedding" android:value="2"/>
     </application>
-    <queries>
-        <package android:name="com.limelight"/>
-        <package android:name="com.limelight.noir"/>
-    </queries>
 </manifest>
