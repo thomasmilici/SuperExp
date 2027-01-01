@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/widgets.dart';
 
 import '../aspetto/componenti.dart';
@@ -42,51 +44,46 @@ class GameScreen extends StatelessWidget {
       if (info?.genres.isNotEmpty ?? false) ('Genere', info!.genres.take(2).join(', ')),
       ('Giocato', whenPlayed(game.lastPlayed, DateTime.now())),
     ];
+    // In verticale la copertina di fianco non ci sta: si vede intera, sopra al titolo.
+    final narrow = Tema.stretto(context);
+    final cover = state.image(game.cover);
+    final coverHeight = min(MediaQuery.sizeOf(context).height - 1130, 560.0);
+    final score = [if (info?.metacritic != null) ...[_Score(info!.metacritic!), const SizedBox(width: 22), const _Fact('Metacritic', 'su 100'), const SizedBox(width: 54)]];
+    final details = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_Facts(facts.take(2)), const SizedBox(height: 18), _Facts(facts.skip(2))]);
     return PadScreen(
       on: {Pad.b: () => back(context), Pad.quick: () => openPanel(context, const QuickPanel()), Pad.y: () => state.toggleLater(game)},
       hints: [('A', 'Scegli'), ('Y', later ? 'Togli da Gioca dopo' : 'Gioca dopo'), ('B', 'Indietro')],
       child: GameRoom(
         game: game,
-        show: Proiezione.copertina,
+        show: narrow ? Proiezione.sfondo : Proiezione.copertina,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const StatusBar(),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(Tema.margine, 24, Tema.margine, 116),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.end, children: [
+                if (narrow && cover != null && coverHeight > 240) ...[
+                  ClipRRect(borderRadius: BorderRadius.circular(Tema.raggio), child: Image.file(cover, height: coverHeight, width: coverHeight * 2 / 3, fit: BoxFit.cover, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => const SizedBox())),
+                  const SizedBox(height: 44),
+                ],
                 Titolo(game.title, larghezza: 900, corpo: 136),
                 if (info?.description != null) ...[
                   const SizedBox(height: 32),
                   SizedBox(width: 900, child: Text(info!.description!, maxLines: 3, overflow: TextOverflow.ellipsis, style: Tema.grande)),
                 ],
                 const SizedBox(height: 40),
-                Row(children: [
+                Wrap(spacing: 26, runSpacing: 22, children: [
                   Pulsante(state.running == game.id ? 'Riprendi' : 'Gioca', gioca: true, autofocus: true, onPressed: () => play(context, game)),
-                  const SizedBox(width: 26),
                   Pulsante(later ? 'Togli da Gioca dopo' : 'Metti in Gioca dopo', onPressed: () => state.toggleLater(game)),
-                  const SizedBox(width: 26),
                   Pulsante(favorite ? 'Togli dai preferiti' : 'Aggiungi ai preferiti', onPressed: () => state.toggleFavorite(game)),
                 ]),
                 const SizedBox(height: 60),
                 // La colonna si ferma dove comincia la copertina.
-                SizedBox(
-                  width: 1080,
-                  child: Row(children: [
-                    if (info?.metacritic != null) ...[
-                      _Score(info!.metacritic!),
-                      const SizedBox(width: 22),
-                      const _Fact('Metacritic', 'su 100'),
-                      const SizedBox(width: 54),
-                    ],
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        _Facts(facts.take(2)),
-                        const SizedBox(height: 18),
-                        _Facts(facts.skip(2)),
-                      ]),
-                    ),
-                  ]),
-                ),
+                if (narrow) ...[
+                  if (score.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 36), child: Row(children: score)),
+                  details,
+                ] else
+                  SizedBox(width: 1080, child: Row(children: [...score, Expanded(child: details)])),
               ]),
             ),
           ),

@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 opzioni=()
 [[ -z "${VERSIONE:-}" ]] || opzioni+=(--build-name "$VERSIONE" --dart-define=VERSIONE="$VERSIONE")
 [[ -z "${NUMERO:-}" ]] || opzioni+=(--build-number "$NUMERO")
-flutter build apk --release --target-platform android-arm,android-arm64 "${opzioni[@]}"
+flutter build apk --release "${opzioni[@]}"
 uscita=build/pacchetto-android
 rm -rf "$uscita"; mkdir -p "$uscita"
 cp build/app/outputs/flutter-apk/app-release.apk "$uscita/superexp-ricevitore-android.apk"

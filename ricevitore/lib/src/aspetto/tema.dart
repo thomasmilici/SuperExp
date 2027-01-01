@@ -19,6 +19,9 @@ abstract final class Tema {
   static const sfumatura = LinearGradient(colors: [Color(0xFF8B8FF8), Color(0xFF6F9BF9), Color(0xFF4FD6F7)]);
 
   static const margine = 96.0;
+
+  /// Schermo più alto che largo, come un tablet in verticale: ciò che sta di fianco va messo sotto.
+  static bool stretto(BuildContext context) => MediaQuery.sizeOf(context).width < 1400;
   static const raggio = 10.0;
 
   static const breve = Duration(milliseconds: 220);

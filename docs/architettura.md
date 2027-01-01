@@ -225,7 +225,9 @@ Dopo l'installazione, il ricevitore si usa dall'inizio alla fine senza mouse e t
 - Se un launcher chiede qualcosa, "Mostra sulla TV" lascia muovere il puntatore con il controller: Moonlight offre già questa modalità **[V]**, la comodità va provata **[P]**.
 - **Restano fuori:** prima installazione, consensi di amministratore di Windows e blocco con PIN del PC. Windows li protegge apposta.
 
-**Con il dito.** Su telefoni e tablet tutto si usa anche toccando: il primo tocco su una locandina la sceglie, il secondo la apre, e i comandi scritti in basso sono pulsanti. Sugli schermi sotto i 500 dp di lato corto le schermate si disegnano su 960 punti di altezza invece di 1080: testi e pulsanti risultano più grandi **[D]**. Lo schermo resta sempre orizzontale.
+**Con il dito.** Su telefoni e tablet tutto si usa anche toccando: il primo tocco su una locandina la sceglie, il secondo la apre, e i comandi scritti in basso sono pulsanti. Le schermate nascono per 1920x1080; su telefoni e tablet si ingrandiscono finché ogni pulsante è alto almeno 48 dp, la misura di un dito, e su un tablet grande si fermano a 56 per mostrare più giochi **[D]**. I telefoni scendono sotto quella misura, perché lo schermo è alto poco più di 400 dp, e restano in orizzontale.
+
+**Sui tablet** lo schermo gira in tutti i versi. In verticale quello che sta di fianco va sotto (tastiera e risultati, marchio e testo), la copertina della scheda si vede intera sopra al titolo e in Home le locandine prendono lo spazio in più. Un test apre le schermate in sei misure di tablet, le percorre con il controller e controlla la grandezza di tutto ciò che si tocca.
 
 Verifica: un test automatico percorre ogni schermata usando solo eventi del controller e fallisce se un comando non è raggiungibile.
 

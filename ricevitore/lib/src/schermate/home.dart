@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/widgets.dart';
 
 import '../aspetto/componenti.dart';
@@ -34,11 +36,12 @@ class _HomeScreenState extends State<HomeScreen> {
     final selected = _selected ?? featured;
     void go(int step) => setState(() => _tab = (tab + step) % _labels.length);
 
-    // Su un telefono le scritte sono più grandi: il posto lo cedono le locandine.
-    final covers = MediaQuery.sizeOf(context).height < 1000 ? 172.0 : 220.0;
+    // Il posto che avanza in altezza, come su un tablet, va alle locandine. Su un telefono lo cedono alle scritte.
+    final Size(:width, :height) = MediaQuery.sizeOf(context);
+    final covers = height < 1000 ? 172.0 : min((220 + (height - 1080) * .3).clamp(196.0, 360.0), (width - 2 * Tema.margine) / 3.2);
 
     return PadScreen(
-      menuLabel: state.update == null ? 'Menu' : 'Menu: aggiornamento disponibile',
+      menuLabel: state.update == null ? 'Menu' : Tema.stretto(context) ? 'Aggiorna' : 'Menu: aggiornamento disponibile',
       on: {
         Pad.menu: () => openPanel(context, const MenuScreen()),
         Pad.quick: () => openPanel(context, const QuickPanel()),
@@ -65,12 +68,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
             ),
           ),
-          const SizedBox(height: 26),
+          const SizedBox(height: 26 - Schede.spazio),
           Padding(
             padding: const EdgeInsets.only(left: Tema.margine - 14),
             child: Schede(labels: _labels, active: tab, onChanged: (i) => setState(() => _tab = i)),
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 28 - Schede.spazio),
           SizedBox(
             height: covers * 1.5,
             child: ListView(
