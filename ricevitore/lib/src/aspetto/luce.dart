@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 import 'tema.dart';
@@ -10,7 +11,7 @@ import 'tema.dart';
 class Selezionabile extends StatefulWidget {
   const Selezionabile({
     super.key, required this.builder, required this.onPressed, this.onSelected, this.autofocus = false,
-    this.scala = 1, this.spinta = 0,
+    this.scala = 1, this.spinta = 0, this.dueTocchi = false,
   });
 
   final Widget Function(BuildContext context, double acceso) builder;
@@ -20,6 +21,9 @@ class Selezionabile extends StatefulWidget {
 
   /// Quanto cresce e di quanto si sposta di lato quando è acceso.
   final double scala, spinta;
+
+  /// Con il dito il primo tocco sceglie e il secondo conferma: per le voci che avviano qualcosa di lungo.
+  final bool dueTocchi;
 
   static _SelezionabileState? _attivo;
   static Offset _centro = const Offset(960, 540);
@@ -67,18 +71,22 @@ class _SelezionabileState extends State<Selezionabile> {
         onFocusChange: _onFocus,
         mouseCursor: SystemMouseCursors.click,
         actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onPressed())},
-        child: GestureDetector(
-          onTap: widget.onPressed,
-          child: TweenAnimationBuilder(
-            tween: Tween<double>(end: _scelto ? 1 : 0),
-            duration: Tema.breve,
-            curve: Tema.curva,
-            builder: (context, acceso, _) => Transform(
-              alignment: Alignment.center,
-              transform: Matrix4.translationValues(widget.spinta * acceso, 0, 0)..scaleByDouble(1 + (widget.scala - 1) * acceso, 1 + (widget.scala - 1) * acceso, 1, 1),
-              child: widget.builder(context, acceso),
-            ),
+        child: Builder(
+          builder: (context) => GestureDetector(
+            onTapUp: (tocco) => widget.dueTocchi && !_scelto && tocco.kind == PointerDeviceKind.touch ? Focus.of(context).requestFocus() : widget.onPressed(),
+            child: _figura,
           ),
+        ),
+      );
+
+  Widget get _figura => TweenAnimationBuilder(
+        tween: Tween<double>(end: _scelto ? 1 : 0),
+        duration: Tema.breve,
+        curve: Tema.curva,
+        builder: (context, acceso, _) => Transform(
+          alignment: Alignment.center,
+          transform: Matrix4.translationValues(widget.spinta * acceso, 0, 0)..scaleByDouble(1 + (widget.scala - 1) * acceso, 1 + (widget.scala - 1) * acceso, 1, 1),
+          child: widget.builder(context, acceso),
         ),
       );
 }

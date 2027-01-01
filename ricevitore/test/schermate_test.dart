@@ -6,11 +6,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gamepads/gamepads.dart';
+import 'package:superexp/src/android.dart';
 import 'package:superexp/src/app.dart';
 import 'package:superexp/src/archivio.dart';
-import 'package:superexp/src/aspetto/luce.dart';
+import 'package:superexp/src/aspetto/componenti.dart';
 import 'package:superexp/src/aspetto/tema.dart';
-import 'package:superexp/src/aspetto/titolo.dart';
 import 'package:superexp/src/comandi.dart';
 import 'package:superexp/src/modello.dart';
 import 'package:superexp/src/pc.dart';
@@ -23,6 +23,9 @@ void main() {
   late AppState state;
   late StreamController<NormalizedGamepadEvent> pad;
   late Controller controller;
+
+  /// Giochi che si è provato ad avviare.
+  final started = <String>[];
 
   // Con i caratteri veri: quelli finti dei test hanno larghezze diverse e nascondono i testi troppo lunghi.
   setUpAll(() async {
@@ -41,7 +44,7 @@ void main() {
     folder.deleteSync(recursive: true);
   });
 
-  Future<void> start(WidgetTester tester, {int games = 3, bool paired = true, String title = 'Gioco'}) async {
+  Future<void> start(WidgetTester tester, {int games = 3, bool paired = true, String title = 'Gioco', Moonlight? moonlight}) async {
     final archive = Archive(folder.path);
     // La ricerca del PC pulsa senza fine: con le animazioni ridotte le prove possono aspettare che tutto si fermi.
     tester.platformDispatcher.accessibilityFeaturesTestValue = FakeAccessibilityFeatures(disableAnimations: !paired);
@@ -59,7 +62,9 @@ void main() {
           ).toJson(),
       ],
     });
-    state = AppState(archive);
+    started.clear();
+    state = AppState(archive, moonlight: moonlight ?? _NoMoonlight());
+    state.addListener(() => state.launching != null && state.launching!.id != started.lastOrNull ? started.add(state.launching!.id) : null);
     controller = Controller(events: pad.stream);
     tester.view.physicalSize = const Size(2560, 1440);
     tester.view.devicePixelRatio = 1;
@@ -77,6 +82,26 @@ void main() {
     await tester.pump(const Duration(milliseconds: 30));
     send(button, 0);
     await tester.pumpAndSettle();
+  }
+
+  /// Prova tutte le frecce da ogni voce raggiunta, finché non se ne trovano altre.
+  Future<void> everythingReachable(WidgetTester tester) async {
+    const arrows = [GamepadButton.dpadDown, GamepadButton.dpadRight, GamepadButton.dpadUp, GamepadButton.dpadLeft];
+    FocusNode focus() => FocusManager.instance.primaryFocus!;
+    final reached = {focus()}, queue = [focus()];
+    while (queue.isNotEmpty) {
+      final from = queue.removeLast();
+      for (final arrow in arrows) {
+        from.requestFocus();
+        await tester.pumpAndSettle();
+        await press(tester, arrow);
+        if (reached.add(focus())) queue.add(focus());
+      }
+    }
+    final all = {for (final item in find.byType(Selezionabile).evaluate()) if (item.renderObject!.attached && ModalRoute.isCurrentOf(item)!) item};
+    final lit = {for (final node in reached) node.context!.findAncestorStateOfType<State<Selezionabile>>()?.context};
+    expect(all, isNotEmpty);
+    expect(lit, containsAll(all));
   }
 
   testWidgets("all'apertura c'è l'ultimo gioco, già pronto da avviare", (tester) async {
@@ -152,6 +177,85 @@ void main() {
     expect(state.later.single.title, 'Gioco 1');
   });
 
+  testWidgets('un tasto tenuto premuto vale una volta, anche se il sistema lo ripete', (tester) async {
+    await start(tester);
+    for (var i = 0; i < 4; i++) {
+      send(GamepadButton.y, 1); // Android ripete l'evento finché il tasto è giù
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    send(GamepadButton.y, 0);
+    await tester.pumpAndSettle();
+    expect(state.later, hasLength(1));
+    await press(tester, GamepadButton.y);
+    expect(state.later, isEmpty);
+  });
+
+  testWidgets('con il dito i comandi in basso si toccano', (tester) async {
+    await start(tester);
+    await tester.tap(find.text('Gioca dopo').last);
+    await tester.pumpAndSettle();
+    expect(state.later.single.title, 'Gioco 1');
+    await tester.tap(find.text('Menu'));
+    await tester.pumpAndSettle();
+    expect(find.text('Libreria'), findsOneWidget);
+    await tester.tap(find.text('Indietro'));
+    await tester.pumpAndSettle();
+    expect(find.text('Libreria'), findsNothing);
+  });
+
+  testWidgets('con il dito il primo tocco sceglie il gioco, il secondo lo avvia', (tester) async {
+    await start(tester);
+    final cover = find.byWidgetPredicate((w) => w is Locandina && w.title == 'Gioco 2');
+    await tester.tap(cover);
+    await tester.pumpAndSettle();
+    expect(started, isEmpty);
+    await press(tester, GamepadButton.y);
+    expect(state.later.single.title, 'Gioco 2');
+    await tester.tap(cover);
+    await tester.pumpAndSettle();
+    expect(started, ['steam:2']);
+  });
+
+  testWidgets('su Android senza Moonlight si spiega come prepararlo, e si torna al gioco', (tester) async {
+    final asked = <String>[];
+    var installed = false;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('superexp/android'), (call) async {
+      asked.add(call.method);
+      return call.method == 'moonlight' && installed ? 'com.limelight' : null;
+    });
+    await start(tester, moonlight: MoonlightAndroid());
+    await press(tester, GamepadButton.a);
+    expect(find.text('Installa Moonlight'), findsOneWidget);
+    await press(tester, GamepadButton.a);
+    expect(asked.last, 'getMoonlight');
+
+    // Al ritorno dal negozio la schermata se ne accorge da sola.
+    installed = true;
+    for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Apri Moonlight'), findsOneWidget);
+    await press(tester, GamepadButton.dpadRight);
+    await press(tester, GamepadButton.a);
+    expect(find.text('Apri Moonlight'), findsNothing);
+    await press(tester, GamepadButton.y);
+    expect(state.later, isNotEmpty);
+  });
+
+  testWidgets('su Android la qualità rimanda a Moonlight, che ha le sue impostazioni', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('superexp/android'), (call) async => call.method == 'moonlight' ? 'com.limelight' : null);
+    await start(tester, moonlight: MoonlightAndroid());
+    await press(tester, GamepadButton.start);
+    expect(find.text('Qualità dello streaming'), findsNothing);
+    await tester.tap(find.text('Moonlight'));
+    await tester.pumpAndSettle();
+    expect(find.text('Apri Moonlight'), findsOneWidget);
+    expect(find.textContaining('risoluzione'), findsOneWidget);
+    await press(tester, GamepadButton.b);
+    expect(find.text('Moonlight'), findsOneWidget);
+  });
+
   testWidgets('durante lo streaming il controller non muove la Home', (tester) async {
     await start(tester);
     controller.enabled = false;
@@ -201,26 +305,6 @@ void main() {
     expect(find.text('Aggiorna SuperExp'), findsOneWidget);
     expect(find.text('Versione 0.2.0'), findsOneWidget);
   });
-
-  /// Prova tutte le frecce da ogni voce raggiunta, finché non se ne trovano altre.
-  Future<void> everythingReachable(WidgetTester tester) async {
-    const arrows = [GamepadButton.dpadDown, GamepadButton.dpadRight, GamepadButton.dpadUp, GamepadButton.dpadLeft];
-    FocusNode focus() => FocusManager.instance.primaryFocus!;
-    final reached = {focus()}, queue = [focus()];
-    while (queue.isNotEmpty) {
-      final from = queue.removeLast();
-      for (final arrow in arrows) {
-        from.requestFocus();
-        await tester.pumpAndSettle();
-        await press(tester, arrow);
-        if (reached.add(focus())) queue.add(focus());
-      }
-    }
-    final all = {for (final item in find.byType(Selezionabile).evaluate()) if (item.renderObject!.attached && ModalRoute.isCurrentOf(item)!) item};
-    final lit = {for (final node in reached) node.context!.findAncestorStateOfType<State<Selezionabile>>()?.context};
-    expect(all, isNotEmpty);
-    expect(lit, containsAll(all));
-  }
 
   testWidgets('dal controller si raggiunge ogni voce di ogni schermata', (tester) async {
     await start(tester, games: 5);
@@ -287,4 +371,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.renderObject<RenderParagraph>(find.descendant(of: find.text('482 913'), matching: find.byType(RichText))).didExceedMaxLines, isFalse);
   });
+}
+
+class _NoMoonlight extends Moonlight {
+  @override
+  Future<void> check(PairedPc pc) async => throw const StreamProblem('Moonlight non è installato.');
+  @override
+  Future<void> watch(PairedPc pc, Quality quality, Screen screen) async {}
 }

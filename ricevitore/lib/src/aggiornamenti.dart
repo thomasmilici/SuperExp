@@ -1,7 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import 'android.dart';
 
 /// Versione di questa copia, scritta quando si crea il pacchetto. Vuota per chi compila da sé.
 const appVersion = String.fromEnvironment('VERSIONE');
@@ -30,6 +34,10 @@ String? updateFrom(Map<String, dynamic> release, String current) {
   return isNewer(version, current) ? version : null;
 }
 
+/// Impronta di [file] scritta in un SHA256SUMS.
+String? sumFor(String file, String sums) =>
+    RegExp('^([0-9a-fA-F]{64}) [ *]${RegExp.escape(file)}\\s*\$', multiLine: true).firstMatch(sums)?.group(1)?.toLowerCase();
+
 /// Chiede a GitHub l'ultima versione pubblicata. Senza rete non succede nulla: si riprova il giorno dopo.
 Future<String?> checkUpdate() async {
   if (appVersion.isEmpty) return null;
@@ -47,7 +55,10 @@ Future<String?> checkUpdate() async {
 }
 
 /// Lo stesso script dell'installazione, contenuto nel pacchetto: scarica, controlla l'impronta e sostituisce.
-Future<bool> installUpdate() async {
+///
+/// Su Android non c'è uno script: si scarica il pacchetto e lo installa il sistema, che chiede conferma e riapre SuperExp.
+Future<bool> installUpdate(String version) async {
+  if (Platform.isAndroid) return _installOnAndroid(version);
   final folder = p.dirname(_executable);
   try {
     final result = Platform.isWindows
@@ -56,6 +67,33 @@ Future<bool> installUpdate() async {
     return result.exitCode == 0;
   } on ProcessException {
     return false;
+  }
+}
+
+const androidPackage = 'superexp-ricevitore-android.apk';
+
+Future<bool> _installOnAndroid(String version) async {
+  final web = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+  Future<HttpClientResponse> get(String file) async {
+    final request = await web.getUrl(Uri.parse('https://github.com/thomasmilici/SuperExp/releases/download/v$version/$file'));
+    final reply = await request.close().timeout(const Duration(seconds: 15));
+    return reply.statusCode == 200 ? reply : throw HttpException('$file: ${reply.statusCode}');
+  }
+
+  try {
+    final expected = sumFor(androidPackage, await utf8.decodeStream(await get('SHA256SUMS')));
+    if (expected == null) return false;
+    final folder = Directory(p.join((await getTemporaryDirectory()).path, 'aggiornamento'));
+    if (folder.existsSync()) folder.deleteSync(recursive: true);
+    folder.createSync();
+    final apk = File(p.join(folder.path, androidPackage));
+    await (await get(androidPackage)).timeout(const Duration(seconds: 30)).pipe(apk.openWrite());
+    if ('${await sha256.bind(apk.openRead()).first}' != expected) return false;
+    return await androidInstall(apk.path);
+  } on Exception {
+    return false;
+  } finally {
+    web.close(force: true);
   }
 }
 

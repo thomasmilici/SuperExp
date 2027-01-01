@@ -29,6 +29,7 @@ class Controller {
 
   late final StreamSubscription<NormalizedGamepadEvent> _subscription;
   final _held = <TraversalDirection>{};
+  final _down = <GamepadButton>{};
   double _stickX = 0, _stickY = 0;
   TraversalDirection? _direction;
   Timer? _repeat;
@@ -51,6 +52,7 @@ class Controller {
   void _onEvent(NormalizedGamepadEvent e) {
     if (!enabled || !_inFront) {
       _held.clear();
+      _down.clear();
       _stickX = _stickY = 0;
       _move(null);
       return;
@@ -71,7 +73,10 @@ class Controller {
     if (direction != null) pressed ? _held.add(direction) : _held.remove(direction);
     _move(_held.lastOrNull ?? _fromStick());
 
-    if (e.button == null || !pressed || direction != null) return;
+    if (e.button == null || direction != null) return;
+    // Android ripete l'evento finché il tasto è giù: conta solo il primo.
+    if (!pressed) _down.remove(e.button);
+    if (!pressed || !_down.add(e.button!)) return;
     final intent = switch (e.button) {
       GamepadButton.a => const ActivateIntent(),
       GamepadButton.b => const PadIntent(Pad.b),
@@ -122,6 +127,15 @@ class PadScreen extends StatelessWidget {
     SingleActivator(LogicalKeyboardKey.keyM): PadIntent(Pad.menu),
   };
 
+  void _touch(String key) => switch (key) {
+        'A' => Controller.send(const ActivateIntent()),
+        'B' => on[Pad.b]?.call(),
+        'X' => on[Pad.x]?.call(),
+        'Y' => on[Pad.y]?.call(),
+        '≡' => on[Pad.menu]?.call(),
+        _ => null,
+      };
+
   @override
   Widget build(BuildContext context) => Shortcuts(
         shortcuts: _keys,
@@ -133,7 +147,7 @@ class PadScreen extends StatelessWidget {
               child,
               Align(
                 alignment: Alignment.bottomCenter,
-                child: BarraComandi(menu: on.containsKey(Pad.menu) ? menuLabel : null, hints: hints),
+                child: BarraComandi(menu: on.containsKey(Pad.menu) ? menuLabel : null, hints: hints, onTocco: _touch),
               ),
             ]),
           ),
