@@ -141,10 +141,16 @@ class PcClient {
 
   Future<void> sleep() => _command('/v1/sleep', const {});
 
+  /// Consegna al PC il codice con cui Moonlight si sta abbinando ad Apollo. Falso se Apollo non lo sta ancora aspettando.
+  Future<bool> deliverPin(String pin) async {
+    final reply = await _command('/v1/stream/pair', {'pin': pin});
+    return reply == 204;
+  }
+
   // Un trasmettitore di prima non conosce questi comandi e risponde senza spiegazioni.
-  Future<void> _command(String path, Object body) async {
+  Future<int> _command(String path, Object body) async {
     try {
-      await _post(path, body);
+      return (await _exchange('POST', path, body)).$1;
     } on PcProblem catch (e) {
       if (e.code != 'host_error') rethrow;
       throw const PcProblem('old_host', 'Per farlo da qui serve la versione nuova di SuperExp anche sul PC.');
@@ -159,14 +165,16 @@ class PcClient {
 
   Future<Map<String, dynamic>?> _post(String path, Object body) => _send('POST', path, body);
 
-  Future<Map<String, dynamic>?> _send(String method, String path, [Object? body]) async {
+  Future<Map<String, dynamic>?> _send(String method, String path, [Object? body]) async => (await _exchange(method, path, body)).$2;
+
+  Future<(int, Map<String, dynamic>?)> _exchange(String method, String path, Object? body) async {
     final reply = await _open(method, path, body);
     final text = await utf8.decodeStream(reply);
     final json = text.isEmpty ? null : jsonDecode(text) as Map<String, dynamic>;
     if (reply.statusCode >= 400) {
       throw PcProblem(json?['code'] as String? ?? 'host_error', json?['message'] as String? ?? 'Il PC ha risposto con un errore.');
     }
-    return json;
+    return (reply.statusCode, json);
   }
 
   Future<HttpClientResponse> _open(String method, String path, Object? body) async {

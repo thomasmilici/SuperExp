@@ -1,0 +1,7 @@
+#!/bin/sh
+# Un Moonlight finto per le prove. Si ricorda di essere abbinato con un file in MOONLIGHT_FINTO.
+case "$1" in
+  list) [ -e "$MOONLIGHT_FINTO/abbinato" ] || exit 255 ;;
+  pair) echo "$4" >"$MOONLIGHT_FINTO/codice"; touch "$MOONLIGHT_FINTO/abbinato"; exec sleep 60 ;;
+  stream) exec sleep 6 ;;
+esac

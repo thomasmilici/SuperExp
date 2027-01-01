@@ -24,7 +24,7 @@ internal static class Program
                 [] => RunAgent(visible: true),
                 ["--nascosto"] => RunAgent(visible: false),
                 ["ponte"] => RunBridge(),
-                ["prepara"] => Setup.Run(),
+                ["prepara"] => (int)Setup.RunAsync().GetAwaiter().GetResult(),
                 _ => 2, // nessun altro argomento è previsto
             };
         }

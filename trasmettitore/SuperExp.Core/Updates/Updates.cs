@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -29,23 +28,17 @@ public sealed partial class Updates(HttpClient web, string current)
     public async Task<string?> DownloadAsync(string version, string package, string folder, CancellationToken cancel = default)
     {
         var root = $"https://github.com/{Repository}/releases/download/v{version}/";
-        var file = Path.Combine(folder, package);
+        string? expected;
         try
         {
-            var expected = (await web.GetStringAsync(root + "SHA256SUMS", cancel)).Split('\n')
+            expected = (await web.GetStringAsync(root + "SHA256SUMS", cancel)).Split('\n')
                 .Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 .FirstOrDefault(p => p.Length == 2 && p[1].TrimStart('*') == package)?[0];
-            await using (var from = await web.GetStreamAsync(root + package, cancel))
-            await using (var to = File.Create(file))
-                await from.CopyToAsync(to, cancel);
-            await using (var downloaded = File.OpenRead(file))
-                if (string.Equals(expected, Convert.ToHexString(await SHA256.HashDataAsync(downloaded, cancel)), StringComparison.OrdinalIgnoreCase))
-                    return file;
         }
-        catch (Exception e) when (e is HttpRequestException or IOException) { }
-        catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { }
-        File.Delete(file);
-        return null;
+        catch (HttpRequestException) { return null; }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { return null; }
+        await using var file = await VerifiedDownload.OpenAsync(web, new Uri(root + package), expected, Path.Combine(folder, package), cancel);
+        return file?.Name;
     }
 
     private bool IsNewer(string candidate)

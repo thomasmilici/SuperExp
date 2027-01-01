@@ -39,7 +39,7 @@ Lo schermo virtuale nasce quando parte lo streaming **[V]**, quindi il gioco si 
 | Ricevitore | Flutter | Un solo codice per Ubuntu, Windows e Android; disegna da sé, senza browser | Tauri: la libreria per controller su cui si appoggia non copre Android **[V]**. Electron: niente Android, più memoria |
 | Controller | Pacchetto Flutter con supporto ai tre sistemi | Ne esistono diversi **[V]**; la qualità su Linux va misurata **[P]** | Codice nativo per ogni sistema: solo come riserva |
 | Trasmettitore | C# / .NET LTS | Accesso diretto a sessioni, energia, processi e servizi di Windows | Node, Python: più fragili per servizi e sessioni |
-| Streaming | Moonlight e Apollo installati a parte, usati come processi esterni | Meno codice da mantenere, aggiornamenti indipendenti | Incorporare Moonlight: troppo per la prima versione |
+| Streaming | Moonlight e Apollo usati come processi esterni; se mancano li installa e li configura SuperExp, scaricandoli dalle pagine ufficiali (sezione 8) | Meno codice da mantenere, aggiornamenti indipendenti | Incorporare Moonlight: troppo per la prima versione. Metterli nei pacchetti: più pesanti, e ogni loro versione obbligherebbe a una nostra |
 
 ## 4. Struttura interna
 
@@ -80,6 +80,7 @@ La connessione è cifrata, con certificato fissato e token, quindi non servono a
 | GET | `/v1/artwork/{hash}` | nessuna | immagine | 10 s |
 | POST | `/v1/launch` | `{id}` | nessuna: il gioco è prenotato per 60 s | 10 s |
 | POST | `/v1/close` | `{id}` | nessuna: il PC comincia a chiudere il gioco; 409 se ne è aperto un altro | 10 s |
+| POST | `/v1/stream/pair` | `{pin}`: il codice di 4 cifre appena dato a Moonlight | nessuna se Apollo lo ha accettato; 202 se Moonlight non ha ancora bussato; 409 `apollo_password` o `stream_unavailable` | 15 s |
 | POST | `/v1/sleep` | nessuna | nessuna: il PC si sospende dopo un secondo | 10 s |
 
 **Avvio.** Apollo ha una sola voce, "SuperExp", che lancia il ponte. Il ricevitore prenota il gioco e apre lo streaming; Apollo avvia il ponte, il ponte ritira la prenotazione dall'agente e apre il gioco. Così le voci di Apollo non vanno riscritte a ogni gioco e dalla rete non arriva mai un comando.
@@ -96,7 +97,7 @@ La libreria viaggia sempre intera: anche con centinaia di giochi sono poche cent
 
 **Eventi** (non ancora presenti, per ora il ricevitore chiede `/v1/status`): `host.ready`, `library.sync.started`, `library.sync.completed`, `game.launching`, `game.needsAttention`, `game.ready`, `game.exited {reason: normal|crash}`, `host.error`, `host.shuttingDown`, `update.available`. Heartbeat ogni 5 s; tre mancati significano scollegato.
 
-**Errori:** `{code, message, retryable}` con codici `unauthorized`, `unknown_game`, `already_running`, `pc_in_use`, `launcher_attention`, `launch_timeout`, `stream_unavailable`, `protocol_mismatch`.
+**Errori:** `{code, message, retryable}` con codici `unauthorized`, `unknown_game`, `already_running`, `pc_in_use`, `launcher_attention`, `launch_timeout`, `stream_unavailable`, `apollo_password`, `bad_pin`, `protocol_mismatch`.
 
 ## 6. Dati di un gioco
 
@@ -125,6 +126,33 @@ Fonti da confermare una per una **[P]**.
 - **Uscita:** Start + Select + L1 + R1 è già in Moonlight **[V]**; il gioco resta aperto e riaprendo la stessa app si riprende **[P]**.
 - **Fine sessione:** Apollo segue il processo avviato e ne ha le opzioni (`auto-detach`, `wait-all`, `exit-timeout`) **[V]**. Il ponte deve vivere più di 5 secondi, altrimenti Apollo lo considera staccato **[V]**. La voce "SuperExp" va registrata con `wait-all: false`: se Steam venisse aperto dal ponte, Apollo aspetterebbe anche la sua chiusura **[P]**.
 - **Scarto rispetto alle alternative:** una voce per ogni gioco obbliga a riscrivere `apps.json` a ogni sincronizzazione; avviare il gioco prima dello streaming lo fa nascere sullo schermo sbagliato.
+
+### Installare e configurare ciò che manca **[D]**
+
+SuperExp installa Apollo e Moonlight solo se mancano. Quelli già presenti non li tocca e non li aggiorna.
+
+| Cosa | Versione | Chi lo installa | Permesso |
+| --- | --- | --- | --- |
+| Apollo, sul PC da gioco | 0.4.6 | il trasmettitore, con "Installa Apollo e prepara" (`ApolloSetup.cs`) | amministratore, lo stesso della preparazione |
+| Moonlight, su Windows | 6.2.0 | l'installer del ricevitore alla prima installazione, oppure il ricevitore stesso (`installa/moonlight.ps1`) | amministratore |
+| Moonlight, su Linux | 6.2.0 | lo script di installazione, oppure il ricevitore stesso (`installa/linux.sh --solo-moonlight`) | nessuno: Flatpak per l'utente, o l'AppImage ufficiale in `~/.local/share/superexp/moonlight` se Flatpak non c'è |
+
+- **Versione e impronta fisse.** Ogni file scaricato si confronta con l'impronta SHA-256 scritta nel codice e resta bloccato finché l'installer non ha finito. Versione e impronta si cambiano insieme, dopo aver provato la nuova. Con Flatpak la versione la decide Flathub.
+- **Apollo porta con sé** un servizio di Windows, lo schermo virtuale, con il suo certificato tra quelli attendibili, il controller virtuale e proprie regole del firewall, che SuperExp non restringe **[V]**.
+- **Aggiornamenti dalla TV:** l'installer del ricevitore non cerca Moonlight, perché la richiesta di Windows si può accettare solo con mouse e tastiera. Se Moonlight manca, la schermata "Installa Moonlight" lo dice prima.
+
+**Abbinamento automatico.** Dopo l'abbinamento con SuperExp anche Moonlight si abbina ad Apollo da solo:
+
+1. il ricevitore chiede a Moonlight se è già abbinato (`moonlight list`, uscita 0 **[V]**); se lo è non fa altro;
+2. altrimenti sceglie un codice a caso di 4 cifre, lo dà a Moonlight (`moonlight pair --pin`) e lo manda al trasmettitore sul canale già cifrato e autenticato;
+3. il trasmettitore lo passa all'interfaccia web di Apollo, sullo stesso PC, e ripete finché Moonlight non ha bussato;
+4. Apollo dà tutti i permessi solo al primo dispositivo e ai successivi solo la vista **[V]**: SuperExp dà al nuovo dispositivo avvio, video e comandi di gioco, non appunti, file o comandi del PC.
+
+**Password di Apollo.** Se Apollo non ne ha una, SuperExp ne crea una casuale e la conserva con DPAPI per il solo utente; dalla finestra si può copiare. Se c'è già, la chiede una volta nella finestra del trasmettitore. Non passa mai dalla rete e non finisce nei registri.
+
+**Limite noto.** Apollo non dice chi sta chiedendo l'abbinamento: se un altro dispositivo di casa bussasse con lo stesso codice negli stessi secondi, potrebbe prendere il posto del ricevitore. Il codice è casuale, vale una volta e solo per quel tentativo.
+
+**Stato delle prove.** Abbinamento con Moonlight 6.2.0 vero e Sunshine su Linux **[V]**; installazione dell'AppImage **[V]**. Installazione e abbinamento veri su Windows: li ripete GitHub Actions su un PC temporaneo ("Installazione vera"). Richiesta di permesso di Windows vista da una persona, Flatpak dalla schermata del ricevitore e decodifica video con l'AppImage **[P]**.
 
 ## 9. Accensione, accesso e blocco
 
@@ -156,7 +184,7 @@ Ascolto solo sulla rete privata, regola firewall limitata alla sottorete. Nessun
 
 Il ricevitore conserva il token in un file leggibile solo dal suo utente. Il portachiavi di sistema **[D]** non va bene su una console che entra da sola: chiederebbe la password a ogni avvio. Il token vale solo per questo PC, solo in rete locale, e si revoca dal trasmettitore.
 
-**Permesso di amministratore.** Serve una volta sola, con "Prepara questo PC": regole del firewall limitate alla rete locale (la rete di casa è spesso segnata come pubblica, quindi il limite non può essere il profilo), voce "SuperExp" in Apollo con copia del file precedente, avvio di Apollo.
+**Permesso di amministratore.** Serve una volta sola, con "Prepara questo PC": regole del firewall limitate alla rete locale (la rete di casa è spesso segnata come pubblica, quindi il limite non può essere il profilo), installazione di Apollo se manca, voce "SuperExp" in Apollo con copia del file precedente, avvio di Apollo.
 
 **Finestra del trasmettitore [D].** È una pagina dentro il programma, mostrata con WebView2: non carica nulla da Internet e può chiedere solo una lista chiusa di comandi. Senza WebView2 il servizio funziona lo stesso.
 
@@ -257,7 +285,7 @@ Le impostazioni interne dell'encoder (preset NVENC) restano quelle consigliate e
 Il trasmettitore ha una pagina "Aggiungi un dispositivo" con tre schede.
 
 - **Android:** un codice QR porta all'APK dell'ultima Release. Il telefono chiede una volta il permesso di installare da fuori Play Store.
-- **Windows** e **Linux:** un comando da copiare, con i passaggi numerati. Gli script sono in `installa/`: scaricano l'ultima Release, ne controllano l'impronta con `SHA256SUMS` e installano Moonlight se manca.
+- **Windows** e **Linux:** un comando da copiare, con i passaggi numerati. Gli script sono in `installa/`: scaricano l'ultima Release, ne controllano l'impronta con `SHA256SUMS` e installano Moonlight se manca (sezione 8).
 
 Dopo l'installazione la stessa pagina mostra il codice per l'abbinamento, da confrontare con quello sulla TV. L'impronta protegge da download rovinati; chi controlla il repository controlla anche gli script, quindi l'accesso a GitHub va protetto con la verifica in due passaggi.
 

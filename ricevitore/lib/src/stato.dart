@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'aggiornamenti.dart';
 import 'archivio.dart';
 import 'modello.dart';
+import 'moonlight.dart';
 import 'pc.dart';
 import 'streaming.dart';
 
@@ -13,7 +14,7 @@ enum Link { searching, notFound, confirming, connected, offline }
 
 /// Stato unico dell'app: le schermate lo leggono e chiamano i suoi comandi.
 class AppState extends ChangeNotifier {
-  AppState(this.archive) {
+  AppState(this.archive, {Moonlight? moonlight}) : moonlight = moonlight ?? Moonlight.here() {
     final pc = archive.read('pc'), library = archive.read('libreria'), shelf = archive.read('scelte'), settings = archive.read('impostazioni');
     if (pc != null) _pc = PairedPc.fromJson(pc);
     if (library != null) {
@@ -27,6 +28,7 @@ class AppState extends ChangeNotifier {
   }
 
   final Archive archive;
+  final Moonlight moonlight;
   PairedPc? _pc;
   String? _revision;
   Timer? _timer, _daily;
@@ -52,6 +54,12 @@ class AppState extends ChangeNotifier {
 
   /// Ultimo problema da spiegare a chi gioca.
   String? problem;
+
+  /// Il problema si risolve da qui: si mostra come preparare Moonlight.
+  bool setup = false;
+
+  /// SuperExp sta installando Moonlight.
+  bool installing = false;
 
   /// Versione più nuova da installare.
   String? update;
@@ -132,7 +140,48 @@ class AppState extends ChangeNotifier {
           code = null;
           client.close();
         }
-      }).then((_) => paired ? refresh() : null);
+      }).then((_) async {
+        if (!paired) return;
+        unawaited(prepareStreaming());
+        await refresh();
+      });
+
+  /// Subito dopo l'abbinamento sistema anche lo streaming, così il primo gioco parte senza sorprese.
+  Future<void> prepareStreaming() async {
+    final pc = _pc;
+    if (pc == null || launching != null) return;
+    try {
+      await moonlight.check(pc);
+    } on StreamProblem catch (e) {
+      problem = e.message;
+      setup = e.setup;
+    } on PcProblem catch (e) {
+      problem = e.message;
+    } on Exception {
+      return; // il PC si è appena spento: se ne riparla al primo gioco
+    }
+    notifyListeners();
+  }
+
+  /// Installa Moonlight, poi lo abbina.
+  Future<void> installStreaming() async {
+    final moonlight = this.moonlight;
+    if (installing || moonlight is! MoonlightDesktop) return;
+    installing = true;
+    notifyListeners();
+    final result = await moonlight.install();
+    installing = false;
+    switch (result) {
+      case MoonlightInstall.done:
+        clearProblem();
+        await prepareStreaming();
+      case MoonlightInstall.denied:
+        problem = 'Windows non ha avuto il permesso, quindi Moonlight non c’è ancora. Riprova e scegli Sì con il mouse o la tastiera.';
+      case MoonlightInstall.failed:
+        problem = 'Moonlight non si è installato. Controlla la connessione a Internet e riprova.';
+    }
+    notifyListeners();
+  }
 
   /// Aggiorna libreria e stato del PC. A PC spento resta quello che c'è.
   Future<void> refresh() async {
@@ -225,6 +274,7 @@ class AppState extends ChangeNotifier {
 
   void clearProblem() {
     problem = null;
+    setup = false;
     notifyListeners();
   }
 
@@ -234,32 +284,23 @@ class AppState extends ChangeNotifier {
     if (launching != null || !paired) return false;
     launching = game;
     problem = null;
+    setup = false;
     notifyListeners();
     final client = PcClient.of(_pc!);
     var left = false;
     try {
-      final moonlight = await findMoonlight();
-      if (moonlight == null) {
-        problem = 'Moonlight non è installato su questo dispositivo.';
-        return false;
-      }
+      await moonlight.check(_pc!);
       await client.launch(game.id);
-      final (program, prefix) = moonlight;
       final startedAt = DateTime.now();
-      final process = await Process.start(program, [...prefix, ...moonlightArguments(_pc!.address, streaming, screen)]);
-      // Se nessuno legge l'uscita, dopo un po' Moonlight si bloccherebbe.
-      unawaited(process.stdout.drain<void>());
-      unawaited(process.stderr.drain<void>());
-      final code = await process.exitCode;
-      final lasted = DateTime.now().difference(startedAt);
-      if (code != 0 || lasted < const Duration(seconds: 5)) {
-        problem = 'Lo streaming si è chiuso subito. Controlla che Apollo sia attivo sul PC e che Moonlight sia abbinato.';
+      try {
+        await moonlight.watch(_pc!, streaming, screen);
+      } finally {
+        _played(startedAt, DateTime.now().difference(startedAt));
       }
-      if (lasted.inMinutes > 0) {
-        playTime = playTime.add(startedAt, lasted);
-        archive.write('tempo', playTime.toJson());
-      }
-      left = await _stillOpen(client, game) && problem == null;
+      left = await _stillOpen(client, game);
+    } on StreamProblem catch (e) {
+      problem = e.message;
+      setup = e.setup;
     } on PcProblem catch (e) {
       problem = e.message;
     } on Exception {
@@ -272,6 +313,12 @@ class AppState extends ChangeNotifier {
     }
     unawaited(refresh());
     return left;
+  }
+
+  void _played(DateTime from, Duration lasted) {
+    if (lasted.inMinutes == 0) return;
+    playTime = playTime.add(from, lasted);
+    archive.write('tempo', playTime.toJson());
   }
 
   // Si chiede prima di togliere l'attesa, così la Home non compare per un attimo.
