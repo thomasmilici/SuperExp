@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:superexp/src/android.dart';
 import 'package:superexp/src/pc.dart';
+import 'package:superexp/src/rete.dart';
 import 'package:superexp/src/streaming.dart';
 
 const _serverInfo = '''<?xml version="1.0" encoding="utf-8"?>
@@ -54,14 +55,14 @@ void main() {
   test('apre la voce SuperExp del PC giusto, con il nome che gli dà Moonlight', () async {
     final moonlight = await withApollo();
     await moonlight.check(pc);
-    await moonlight.watch(pc, const StreamSettings(), const Screen(1920, 1080, 60));
+    await moonlight.watch(pc, const StreamSettings(), const Screen(1920, 1080, 60), const Network());
     expect(asked.last.arguments, {'uuid': '0A1B-22', 'pc': 'SALOTTO & CO', 'app': 'SuperExp'});
   });
 
   test('se Moonlight non si apre lo spiega', () async {
     replies['stream'] = false;
     final moonlight = await withApollo();
-    await expectLater(moonlight.watch(pc, const StreamSettings(), const Screen(1920, 1080, 60)), throwsA(isA<StreamProblem>()));
+    await expectLater(moonlight.watch(pc, const StreamSettings(), const Screen(1920, 1080, 60), const Network()), throwsA(isA<StreamProblem>()));
   });
 
   group('installare Moonlight', () {

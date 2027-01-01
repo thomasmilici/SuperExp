@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'pc.dart';
+import 'rete.dart';
 import 'streaming.dart';
 
 const _system = MethodChannel('superexp/android');
@@ -42,6 +43,9 @@ class MoonlightAndroid extends Moonlight {
   MoonlightAndroid({this.apolloPort = 47989, this.packages = _official, this.sum = _officialSum, this.folder = getTemporaryDirectory});
   final int apolloPort;
 
+  @override
+  bool get takesOptions => false;
+
   /// Moonlight 12.2 compilato e firmato da F-Droid: un solo file per tutti i processori, a un indirizzo che non cambia.
   /// Quando esce una versione nuova il file passa nell'archivio. L'impronta scritta qui esclude qualsiasi altro file.
   static const _official = ['https://f-droid.org/repo/com.limelight_315.apk', 'https://f-droid.org/archive/com.limelight_315.apk'];
@@ -70,10 +74,11 @@ class MoonlightAndroid extends Moonlight {
   }
 
   @override
-  Future<void> watch(PairedPc pc, StreamSettings settings, Screen screen) async {
+  Future<SessionStats?> watch(PairedPc pc, StreamSettings settings, Screen screen, Network network) async {
     final (name, id) = await _ask(pc);
     final opened = await _system.invokeMethod<bool>('stream', {'uuid': id, 'pc': name, 'app': 'SuperExp'});
     if (opened != true) throw const StreamProblem('Moonlight non si apre. Prova ad aggiornarlo.', setup: true);
+    return null;
   }
 
   /// Nome e identificativo con cui Moonlight conosce il PC. Apollo li dice a chiunque sulla rete di casa.

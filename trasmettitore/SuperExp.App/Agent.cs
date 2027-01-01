@@ -63,11 +63,12 @@ internal sealed class Agent : ApplicationContext
         {
             var host = await Host.StartAsync(new HostOptions(AppFolders.Data, Setup.ServicePort, IPAddress.Any));
             _games = new GameSources(host.Catalog);
-            _discovery = new Discovery(Setup.ServicePort, Environment.MachineName);
+            _discovery = new Discovery(Setup.ServicePort, Environment.MachineName, probe: host.Probe);
             _bridge = new BridgeServer(Program.BridgePipe, stop => _ui.InvokeAsync(async _ => await PlayAsync(stop)));
             host.CloseRequested += CloseGame;
             host.SleepRequested += Sleep;
             host.PinRequested = SendPinAsync;
+            host.Tuner = new ApolloTuner(() => host.Launches.Running is not null);
             _host = host;
             _ = CheckApolloAsync();
             _rescan.Start();

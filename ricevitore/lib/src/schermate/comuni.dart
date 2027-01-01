@@ -57,10 +57,17 @@ Screen screen() {
   return Screen(display.size.width.round(), display.size.height.round(), display.refreshRate);
 }
 
+/// Un numero con al più una cifra dopo la virgola.
+String shortNumber(double v) => (v < 10 ? v.toStringAsFixed(1) : '${v.round()}').replaceAll('.0', '').replaceAll('.', ',');
+String percent(double v) => '${shortNumber(v)}%';
+
 /// Che cosa si chiede al PC su questo schermo, in una riga.
-String planLine(StreamSettings settings) {
-  final plan = settings.on(screen());
-  return 'Su questo schermo: ${heightLabel(plan.height)} a ${plan.fps} fotogrammi, ${plan.mbps} Mbps.';
+String planLine(AppState state) {
+  final settings = state.streaming;
+  if (!state.moonlight.takesOptions) return 'Risoluzione, fotogrammi e formato si scelgono in Moonlight.';
+  final plan = settings.on(screen(), state.network), free = settings.on(screen());
+  final adapted = plan.height != free.height || plan.fps != free.fps || plan.kbps != free.kbps;
+  return 'Su questo schermo: ${heightLabel(plan.height)} a ${plan.fps} fotogrammi, ${plan.mbps} Mbps${adapted ? ', adattati alla tua rete' : ''}.';
 }
 
 /// Gioca e, se all'uscita il gioco è rimasto aperto sul PC, chiede che cosa farne.

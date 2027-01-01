@@ -17,6 +17,9 @@ import 'package:superexp/src/comandi.dart';
 import 'package:superexp/src/modello.dart';
 import 'package:superexp/src/moonlight.dart';
 import 'package:superexp/src/pc.dart';
+import 'package:superexp/src/rete.dart';
+import 'package:superexp/src/schermate/avanzate.dart';
+import 'package:superexp/src/schermate/comuni.dart' show route;
 import 'package:superexp/src/stato.dart';
 import 'package:superexp/src/streaming.dart';
 
@@ -62,6 +65,33 @@ class _FakePc extends AppState {
 
   @override
   Future<void> refresh() async {}
+
+  /// Che cosa risponde il PC quando gli si chiede se può cambiare Apollo.
+  String? notReady;
+
+  @override
+  Future<void> askTuning() async {
+    tuningProblem = notReady;
+    notifyListeners();
+  }
+
+  /// Com'è la rete, oppure null se la prova non riesce.
+  Network? found = const Network().measuredAs(mbps: 100, loss: .2, delay: 3.4, jitter: 2, at: DateTime(2027));
+  bool stopped = false;
+
+  @override
+  Future<void> measure() async {
+    measuring = (.5, 60);
+    measureProblem = null;
+    notifyListeners();
+    await Future<void>.delayed(const Duration(seconds: 1));
+    measuring = null;
+    found == null ? measureProblem = 'Il PC non risponde.' : network = found!;
+    notifyListeners();
+  }
+
+  @override
+  void stopMeasuring() => stopped = true;
 }
 
 /// Un dispositivo senza Moonlight, finché qualcuno non lo installa.
@@ -287,7 +317,7 @@ void main() {
       await press(tester, GamepadButton.x);
       below();
       await press(tester, GamepadButton.b);
-      for (final label in ['Libreria', 'Cerca', 'Moonlight']) {
+      for (final label in ['Libreria', 'Cerca', 'Moonlight', 'Regolazioni']) {
         await press(tester, GamepadButton.start);
         await tester.tap(find.text(label));
         await tester.pumpAndSettle();
@@ -346,7 +376,7 @@ void main() {
         touchable();
         await everythingReachable(tester);
         await press(tester, GamepadButton.b);
-        for (final label in ['Libreria', 'Cerca', 'Moonlight']) {
+        for (final label in ['Libreria', 'Cerca', 'Moonlight', 'Regolazioni']) {
           await press(tester, GamepadButton.start);
           touchable();
           await tester.tap(find.text(label));
@@ -786,17 +816,45 @@ void main() {
       expect(state.streaming.toJson(), const StreamSettings().toJson());
     });
 
-    testWidgets('ogni riga si raggiunge e si cambia', (tester) async {
+    testWidgets('ogni riga di ogni scheda si raggiunge e si cambia', (tester) async {
       await openAdvanced(tester);
-      await everythingReachable(tester);
-      for (var i = 0; i < 7; i++) {
-        await press(tester, GamepadButton.dpadUp);
+      for (final rows in [5, 4, 4, 4]) {
+        final before = state.streaming;
+        await everythingReachable(tester);
+        state.setStreaming(before); // cercando, destra e sinistra hanno cambiato i valori
+        for (var i = 0; i < 6; i++) {
+          await press(tester, GamepadButton.dpadUp);
+        }
+        for (var i = 0; i < rows; i++) {
+          // "Adatta alla rete" e "Immagine senza strappi" partono accese: A le spegne.
+          await press(tester, GamepadButton.a);
+          await press(tester, GamepadButton.dpadDown);
+        }
+        await press(tester, GamepadButton.rightBumper);
       }
-      for (var i = 0; i < 7; i++) {
-        await press(tester, GamepadButton.dpadRight);
-        await press(tester, GamepadButton.dpadDown);
-      }
-      expect(state.streaming.toJson(), const StreamSettings(height: 720, fps: 30, mbps: 10, codec: VideoCodec.hevc, hdr: true, audio: AudioLayout.surround51, stats: true).toJson());
+      expect(
+          state.streaming.toJson(),
+          const StreamSettings(
+            height: 720, fps: 30, codec: VideoCodec.hevc, hdr: true, fullColor: true,
+            adapt: false, mbps: 10, protection: Protection.low, smallPackets: true,
+            vsync: false, pacing: true, decoder: VideoDecoder.hardware, encoder: Encoder.fast,
+            audio: AudioLayout.surround51, audioOnPc: true, swapButtons: true, stats: true,
+          ).toJson());
+      expect(focused('Risoluzione'), isTrue, reason: 'dopo l’ultima scheda si torna alla prima');
+    });
+
+    testWidgets('la spiegazione segue la riga, e dice se il PC va ancora preparato', (tester) async {
+      await start(tester, pc: (a) => _FakePc(a, moonlight: _NoMoonlight())..notReady = 'Apri SuperExp sul PC.');
+      await press(tester, GamepadButton.back);
+      await press(tester, GamepadButton.dpadDown);
+      await press(tester, GamepadButton.a);
+      await press(tester, GamepadButton.dpadDown);
+      await press(tester, GamepadButton.a);
+      await press(tester, GamepadButton.rightBumper);
+      expect(find.textContaining('SuperExp misura la rete'), findsOneWidget);
+      await press(tester, GamepadButton.dpadDown);
+      await press(tester, GamepadButton.dpadDown);
+      expect(find.text('Non ancora attiva. Apri SuperExp sul PC.'), findsOneWidget);
     });
 
     testWidgets('scegliere un profilo toglie le modifiche a mano', (tester) async {
@@ -808,11 +866,82 @@ void main() {
       expect(state.streaming.changed, isFalse);
     });
   });
+
+  group('prova la rete', () {
+    Future<_FakePc> openProbe(WidgetTester tester, {Network? Function(_FakePc)? found, Size screen = const Size(2560, 1440), double density = 1}) async {
+      await start(tester, screen: screen, density: density, pc: (a) {
+        final pc = _FakePc(a, moonlight: _NoMoonlight());
+        if (found != null) pc.found = found(pc);
+        return pc;
+      });
+      unawaited(Navigator.of(tester.element(find.byType(BarraAlta))).push(route(const AdvancedScreen())));
+      await tester.pumpAndSettle();
+      await press(tester, GamepadButton.rightBumper);
+      for (var i = 0; i < 4; i++) {
+        await press(tester, GamepadButton.dpadDown);
+      }
+      expect(focused('Prova la rete'), isTrue);
+      await press(tester, GamepadButton.a);
+      return state as _FakePc;
+    }
+
+    testWidgets('mostra a che punto è, poi com’è la rete e che cosa cambia', (tester) async {
+      await openProbe(tester);
+      expect(find.text('60 Mbps'), findsOneWidget);
+      expect(focused('Annulla'), isTrue);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Rete buona'), findsOneWidget);
+      expect(find.text('100 Mbps'), findsOneWidget);
+      expect(find.text('0,2%'), findsOneWidget);
+      expect(find.text('3,4 ms'), findsOneWidget);
+      expect(find.textContaining('al massimo 70 Mbps e più protezione'), findsOneWidget);
+      expect(focused('Fatto'), isTrue);
+      await everythingReachable(tester);
+      await press(tester, GamepadButton.b);
+      expect(focused('Prova la rete'), isTrue);
+    });
+
+    testWidgets('si annulla e, se non riesce, lo spiega', (tester) async {
+      final pc = await openProbe(tester, found: (_) => null);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Prova non riuscita'), findsOneWidget);
+      expect(find.text('Il PC non risponde.'), findsOneWidget);
+      await press(tester, GamepadButton.dpadRight);
+      await press(tester, GamepadButton.a);
+      expect(focused('Annulla'), isTrue);
+      expect(pc.stopped, isFalse);
+      await press(tester, GamepadButton.a);
+      expect(pc.stopped, isTrue);
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    for (final MapEntry(key: name, value: size) in tablets.entries) {
+      testWidgets('tutte le regolazioni e la prova ci stanno anche su un tablet $name', (tester) async {
+        await openProbe(tester, screen: size * 2, density: 2);
+        final bar = tester.getBottomLeft(find.byType(BarraAlta).last).dy;
+        void below() => expect(tester.getTopLeft(find.byType(Titolo).last).dy, greaterThanOrEqualTo(bar));
+        below();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        below();
+        await everythingReachable(tester);
+        await press(tester, GamepadButton.b);
+        for (var i = 0; i < 4; i++) {
+          below();
+          await press(tester, GamepadButton.rightBumper);
+        }
+      });
+    }
+  });
 }
 
 class _StreamRefused extends Moonlight {
   @override
   Future<void> check(PairedPc pc) async => throw const StreamProblem('Moonlight non è installato.');
   @override
-  Future<void> watch(PairedPc pc, StreamSettings settings, Screen screen) async {}
+  Future<SessionStats?> watch(PairedPc pc, StreamSettings settings, Screen screen, Network network) async => null;
+  @override
+  bool get takesOptions => true;
 }

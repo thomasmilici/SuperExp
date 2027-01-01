@@ -49,7 +49,7 @@ Lo schermo virtuale nasce quando parte lo streaming **[V]**, quindi il gioco si 
 
 - *Agente*, nella sessione utente, senza privilegi elevati: rete, catalogo, avvio giochi, blocco sessione, icona e finestra.
 - *Ponte*, lanciato da Apollo.
-- *Aiutante con privilegi*, solo per installare, scrivere la voce in Apollo e aggiornare.
+- *Aiutante con privilegi*, solo per installare, scrivere la voce in Apollo, aggiornare e cambiare poche impostazioni di Apollo (sezione 11).
 - *Adattatori*, uno per launcher e uno per lo streaming (Apollo oggi, Sunshine domani).
 
 ## 5. Protocollo
@@ -82,6 +82,11 @@ La connessione è cifrata, con certificato fissato e token, quindi non servono a
 | POST | `/v1/close` | `{id}` | nessuna: il PC comincia a chiudere il gioco; 409 se ne è aperto un altro | 10 s |
 | POST | `/v1/stream/pair` | `{pin}`: il codice di 4 cifre appena dato a Moonlight | nessuna se Apollo lo ha accettato; 202 se Moonlight non ha ancora bussato; 409 `apollo_password` o `stream_unavailable` | 10 s |
 | POST | `/v1/sleep` | nessuna | nessuna: il PC si sospende dopo un secondo | 10 s |
+| GET | `/v1/stream/tuning` | nessuna | `{prepared}`: il PC può cambiare le impostazioni di Apollo | 10 s |
+| POST | `/v1/stream/tuning` | `{lossProtection?, maxMbps?, encoder?}`: numeri in un intervallo, oppure una di tre parole | nessuna: Apollo usa già i valori nuovi; 409 se c'è un gioco aperto o il PC non è preparato | 45 s |
+| POST | `/v1/network/probe` | `{mbps}`, da 1 a 300 | `{ticket}`: permesso per una prova, vale 10 s e solo per chi l'ha chiesto | 10 s |
+
+**Prova della rete.** Con il permesso ricevuto il ricevitore manda un saluto UDP alla porta della scoperta; il PC risponde per 1,2 secondi con pacchetti da 1400 byte, numerati, alla velocità chiesta. Senza permesso il PC non risponde, quindi la prova non può essere usata per riempire di dati un altro dispositivo.
 
 **Avvio.** Apollo ha una sola voce, "SuperExp", che lancia il ponte. Il ricevitore prenota il gioco e apre lo streaming; Apollo avvia il ponte, il ponte ritira la prenotazione dall'agente e apre il gioco. Così le voci di Apollo non vanno riscritte a ogni gioco e dalla rete non arriva mai un comando.
 
@@ -188,7 +193,9 @@ Ascolto solo sulla rete privata, regola firewall limitata alla sottorete. Nessun
 
 Il ricevitore conserva il token in un file leggibile solo dal suo utente. Il portachiavi di sistema **[D]** non va bene su una console che entra da sola: chiederebbe la password a ogni avvio. Il token vale solo per questo PC, solo in rete locale, e si revoca dal trasmettitore. Anche su Android è un file nella cartella privata dell'app, che le altre app non leggono, escluso dalle copie di sicurezza e dal passaggio a un telefono nuovo **[D]**: lì si abbina di nuovo.
 
-**Permesso di amministratore.** Serve una volta sola, con "Prepara questo PC": regole del firewall limitate alla rete locale (la rete di casa è spesso segnata come pubblica, quindi il limite non può essere il profilo), installazione di Apollo se manca, voce "SuperExp" in Apollo con copia del file precedente, avvio di Apollo.
+**Permesso di amministratore.** Serve una volta sola, con "Prepara questo PC": regole del firewall limitate alla rete locale (la rete di casa è spesso segnata come pubblica, quindi il limite non può essere il profilo), installazione di Apollo se manca, voce "SuperExp" in Apollo con copia del file precedente, avvio di Apollo, attività dell'aiutante.
+
+**Aiutante per le impostazioni di Apollo [D].** Apollo le legge solo all'avvio, da un file che l'utente non può scrivere. Cambiarle a ogni partita chiederebbe ogni volta il permesso di amministratore. Per questo "Prepara questo PC" installa uno script in `Program Files\SuperExp`, scrivibile solo dagli amministratori, e un'attività pianificata che lo esegue come sistema. Chi è seduto al PC può avviarla ma non cambiarla. Le scelte passano da una chiave del registro; lo script accetta solo cinque impostazioni (`fec_percentage`, `max_bitrate`, `nvenc_preset`, `qsv_preset`, `amd_quality`) e solo valori di un elenco chiuso, conserva una copia del file originale e, se Apollo non riparte, rimette quello di prima. La password di Apollo non serve. Su un PC già preparato le regolazioni si attivano con un clic dalla finestra di SuperExp.
 
 **Finestra del trasmettitore [D].** È una pagina dentro il programma, mostrata con WebView2: non carica nulla da Internet e può chiedere solo una lista chiusa di comandi. Senza WebView2 il servizio funziona lo stesso.
 
@@ -228,6 +235,8 @@ Le due app dichiarano la versione del protocollo: con versioni diverse ma compat
 | Blocco sessione | Senza console, la sessione si blocca entro il tempo scelto |
 | Android: streaming e ritorno | Il gioco parte da SuperExp e, uscendo, si torna a SuperExp, 5 volte su 5 |
 | Android: controller e TV | Ogni schermata si usa con un controller vero, anche su una TV Android |
+| Regolazioni di Apollo | Cambiando la protezione dalle perdite, il gioco dopo parte e Apollo usa il valore nuovo, 5 volte su 5 |
+| Prova della rete | Il limite trovato regge una partita di 20 minuti con meno dell'1% di immagini perse |
 
 Con ricevitore e trasmettitore sullo stesso PC si provano abbinamento, libreria e comandi. Lo streaming vero richiede un secondo dispositivo.
 
@@ -272,7 +281,7 @@ Apollo trasmette uno schermo, non una singola finestra **[V]**. Il risultato si 
 
 ## 19. Qualità dello streaming
 
-Un menu con quattro profili e una pagina Avanzate. Si salva per dispositivo e vale dal gioco successivo. Su Android al suo posto c'è la voce "Moonlight", che apre le sue impostazioni (sezione 8).
+Un menu con quattro profili e una pagina Avanzate. Si salva per dispositivo e vale dal gioco successivo. Su Android c'è la voce "Moonlight", che apre le sue impostazioni (sezione 8), e accanto "Regolazioni", con quello che fa rispettare il PC.
 
 | Profilo | Risoluzione | Fps | Banda | Quando |
 | --- | --- | --- | --- | --- |
@@ -288,9 +297,29 @@ Le bande seguono la formula predefinita di Moonlight **[V]**. Un profilo oltre l
 - **Apollo** crea lo schermo virtuale alla misura richiesta.
 - **Sunshine** adatta uno schermo esistente con le opzioni `dd_*` **[V]**, che l'adattatore imposta una volta sola.
 
-**Pagina Avanzate.** Risoluzione, fotogrammi, banda, formato video, HDR, audio e prestazioni a schermo. Le prime tre partono "dal profilo"; scegliere un profilo le riporta lì, **X** ripristina tutto. Risoluzione e fotogrammi non superano mai quelli dello schermo. SuperExp passa a Moonlight ogni scelta a ogni avvio, quindi queste valgono più di quelle salvate in Moonlight; le opzioni sono verificate nel codice di Moonlight 6.1 e 6.2 **[V]**. HDR, AV1 e audio 5.1 o 7.1 vanno provati con TV e impianto veri **[P]**.
+**Pagina Avanzate.** Quattro schede, che si cambiano con LB e RB. Sotto le righe c'è la spiegazione di quella scelta, e sotto ancora che cosa si chiederà davvero su questo schermo. Le regolazioni segnate con * le applica Apollo sul PC, le altre Moonlight.
 
-Le impostazioni interne dell'encoder (preset NVENC) restano quelle consigliate e non compaiono nel menu: sono comuni a tutti i dispositivi. **"Prova la rete"** misura la velocità tra PC e console e propone il profilo adatto.
+| Scheda | Regolazioni |
+| --- | --- |
+| Immagine | risoluzione, fotogrammi, formato video, HDR, colori pieni (4:4:4) |
+| Rete | adatta alla rete, banda massima, protezione dalle perdite*, dimensione dei pacchetti, "Prova la rete" |
+| Fluidità | immagine senza strappi (V-Sync), ritmo regolare (frame pacing), decodifica, codifica sul PC* |
+| Suono e comandi | audio, suono anche sul PC, tasti scambiati, prestazioni nel gioco |
+
+Risoluzione, fotogrammi e banda partono "dal profilo"; scegliere un profilo le riporta lì, **X** ripristina tutto. Risoluzione e fotogrammi non superano mai quelli dello schermo. SuperExp passa a Moonlight ogni scelta a ogni avvio, quindi queste valgono più di quelle salvate in Moonlight; le opzioni sono verificate nel codice di Moonlight 6.1 e 6.2 **[V]**. HDR, AV1, 4:4:4 e audio 5.1 o 7.1 vanno provati con TV e impianto veri **[P]**. Dove Moonlight non accetta scelte da fuori, come oggi su Android, la pagina mostra solo quello che fa rispettare il PC, compresa la banda massima.
+
+**Le regolazioni sul PC** arrivano prima di avviare il gioco. Se non cambia nulla il PC risponde subito; altrimenti Apollo riparte, e l'avvio dura qualche secondo in più **[P]**. Un PC non preparato o con una versione vecchia non impedisce di giocare: il motivo si legge nella pagina. Le impostazioni di Apollo sono comuni a tutti i dispositivi: se due ricevitori scelgono valori diversi, Apollo riparte quando si passa dall'uno all'altro. Con un gioco aperto non si toccano, perché lo streaming da riprendere andrebbe perso. Tornare ad "Automatica" o "Come in Apollo" rimette il valore che c'era prima di SuperExp.
+
+**"Prova la rete"** sale da 15 a 200 Mbps finché i pacchetti arrivano, poi cerca meglio il limite; misura anche dati persi, ritardo e oscillazione. Parte da sola la prima volta che il ricevitore trova il PC e si ripete quando si vuole.
+
+**Adatta alla rete** è acceso se non lo si spegne, e non tocca mai quello che si è scelto a mano **[D]**:
+
+- la banda resta entro il 70% della velocità misurata;
+- se per "Automatica" la banda non basta, si riduce prima la risoluzione fino a 1080p, poi i fotogrammi a 60, poi la risoluzione fino a 720p;
+- con lo 0,1% di dati persi la protezione sale al 30%, con l'1% al 45%; altrimenti resta quella di Apollo (20%);
+- alla fine di ogni partita SuperExp legge le statistiche di Moonlight **[V]**: dall'1% di immagini perse in su usa il 20% di banda in meno e protegge di più; dopo una partita pulita di almeno dieci minuti risale del 10%. Una prova nuova azzera tutto.
+
+Le soglie sono una scelta iniziale e vanno corrette con partite vere **[P]**. Prova della rete, adattamento e avvio sono verificati con il PC finto; l'aiutante su un Windows vero di GitHub, con un altro servizio al posto di Apollo **[V]**.
 
 ## 20. Aggiungere un dispositivo
 
@@ -349,4 +378,4 @@ Il punto acceso del marchio dice se il PC è pronto. La luce dice che cosa stai 
 
 **Prestazioni.** Lo sfondo sfocato e sfumato si prepara una volta per gioco e resta un'immagine sola; se ne conservano otto. Durante la partita la schermata di avvio resta dietro al gioco: dopo l'apertura è ferma, senza animazioni continue. L'unica animazione senza fine è la ricerca del PC al primo avvio. Se il sistema chiede meno movimento, le schermate cambiano senza animazioni.
 
-**Verificato:** ogni voce si raggiunge dal controller (test automatico su Home, menu, libreria, ricerca, qualità, avanzate, scheda, ritorno e pannello rapido), le schermate a 1920x1080 e 1280x800, l'avvio su Linux. **Da provare [P]:** fluidità in 4K su grafica integrata, lettura dal divano, controller fisico.
+**Verificato:** ogni voce si raggiunge dal controller (test automatico su Home, menu, libreria, ricerca, qualità, avanzate, prova della rete, scheda, ritorno e pannello rapido), le schermate a 1920x1080 e 1280x800, l'avvio su Linux. **Da provare [P]:** fluidità in 4K su grafica integrata, lettura dal divano, controller fisico.

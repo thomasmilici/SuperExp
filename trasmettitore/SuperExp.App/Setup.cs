@@ -44,6 +44,9 @@ internal static class Setup
         }
         Apollo.AddSuperExp();
         Log.Write("Voce di Apollo pronta.");
+        // Senza aiutante si gioca lo stesso: mancano solo le regolazioni che valgono sul PC.
+        try { ApolloTuner.Install(); Log.Write("Regolazioni di Apollo attive."); }
+        catch (Exception e) { Log.Write($"Regolazioni di Apollo non attive: {e.Message}"); }
         Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\SuperExp", "Preparato", program);
         return ok ? SetupOutcome.Ready : SetupOutcome.Failed;
     }

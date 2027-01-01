@@ -101,6 +101,16 @@ void main() {
       expect(StreamSettings.fromJson(settings.toJson()).toJson(), settings.toJson());
     });
 
+    test('ogni regolazione arriva a Moonlight, anche quelle lasciate com’erano', () {
+      expect(moonlightArguments('10.0.0.2', const StreamSettings(), const Screen(1920, 1080, 60)),
+          containsAll(['--no-yuv444', '--vsync', '--no-frame-pacing', '--no-audio-on-host', '--no-swap-gamepad-buttons', 'auto']));
+      expect(moonlightArguments('10.0.0.2', const StreamSettings(), const Screen(1920, 1080, 60)), isNot(contains('--packet-size')));
+      const all = StreamSettings(fullColor: true, pacing: true, audioOnPc: true, swapButtons: true, smallPackets: true, decoder: VideoDecoder.software);
+      expect(moonlightArguments('10.0.0.2', all, const Screen(1920, 1080, 60)),
+          containsAll(['--yuv444', '--vsync', '--frame-pacing', '--audio-on-host', '--swap-gamepad-buttons', '--packet-size', '1024', '--video-decoder', 'software']));
+      expect(moonlightArguments('10.0.0.2', all.copyWith(vsync: false), const Screen(1920, 1080, 60)), containsAll(['--no-vsync', '--no-frame-pacing']));
+    });
+
     test('un file di impostazioni vecchio o rovinato non blocca nulla', () {
       expect(StreamSettings.fromJson({'quality': 'fast'}).quality, Quality.fast);
       expect(StreamSettings.fromJson({'quality': 3, 'height': 1, 'fps': 'x', 'codec': null, 'hdr': 'si'}).toJson(), const StreamSettings().toJson());

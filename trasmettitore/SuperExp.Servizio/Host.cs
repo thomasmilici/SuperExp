@@ -27,6 +27,9 @@ public sealed class Host : IAsyncDisposable
     public LaunchDesk Launches { get; }
     public DeviceRegistry Devices { get; }
     public Pairing Pairing { get; }
+    public NetworkProbe Probe { get; } = new();
+    /// <summary>Senza, questo PC dice ai ricevitori che non può cambiare le impostazioni dello streaming.</summary>
+    public IStreamTuner? Tuner { get; set; }
     /// <summary>Impronta SHA-256 del certificato: il ricevitore accetta solo questa.</summary>
     public byte[] Fingerprint { get; }
     public Uri Address => new(_app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single());
@@ -145,6 +148,25 @@ public sealed class Host : IAsyncDisposable
                 _ => TypedResults.Json(new Problem("stream_unavailable", "Apollo non risponde. Sul PC apri SuperExp e controlla \"Questo PC\"."), statusCode: 409),
             };
         });
+        app.MapGet("/v1/stream/tuning", () => new { prepared = Tuner?.IsPrepared ?? false });
+        app.MapPost("/v1/stream/tuning", async Task<Results<NoContent, JsonHttpResult<Problem>>> (TuningRequest body) =>
+        {
+            if (!body.TryRead(out var tuning))
+                return TypedResults.Json(new Problem("bad_tuning", "Questa regolazione non esiste su questo PC."), statusCode: 400);
+            // Con un gioco aperto Apollo non si riavvia: lo schermo su cui gira sparirebbe.
+            var result = Tuner is null ? TuningResult.NotPrepared : await Tuner.ApplyAsync(tuning);
+            return result switch
+            {
+                TuningResult.Applied => TypedResults.NoContent(),
+                TuningResult.Busy => TypedResults.Json(new Problem("pc_in_use", "C’è un gioco aperto: le regolazioni del PC valgono dal prossimo."), statusCode: 409),
+                TuningResult.NotPrepared => TypedResults.Json(new Problem("not_prepared", "Apri SuperExp sul PC e scegli \"Attiva le regolazioni\"."), statusCode: 409),
+                _ => TypedResults.Json(new Problem("tuning_failed", "Apollo non ha accettato le regolazioni. Restano quelle di prima."), statusCode: 502),
+            };
+        });
+        app.MapPost("/v1/network/probe", Results<Ok<ProbeTicket>, JsonHttpResult<Problem>> (ProbeRequest body, HttpContext context) =>
+            body.Mbps is >= 1 and <= NetworkProbe.MaxMbps
+                ? TypedResults.Ok(new ProbeTicket(Probe.Grant(context.Connection.RemoteIpAddress!, body.Mbps)))
+                : TypedResults.Json(new Problem("bad_speed", "Velocità non prevista."), statusCode: 400));
         app.MapGet("/v1/artwork/{hash}", Results<PhysicalFileHttpResult, NotFound> (string hash) =>
             Catalog.FileOf(hash) is { } file && File.Exists(file)
                 ? TypedResults.PhysicalFile(file, file.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg")
@@ -178,4 +200,15 @@ public sealed class Host : IAsyncDisposable
     private sealed record LaunchRequest(string Id);
     private sealed record StreamPair(string? Pin);
     private sealed record SyncRequest(string? Revision);
+    private sealed record ProbeRequest(int Mbps);
+    private sealed record ProbeTicket(byte[] Ticket);
+    private sealed record TuningRequest(int? LossProtection, int? MaxMbps, string? Encoder)
+    {
+        public bool TryRead(out StreamTuning tuning)
+        {
+            EncoderEffort? encoder = Encoder switch { "fast" => EncoderEffort.Fast, "balanced" => EncoderEffort.Balanced, "accurate" => EncoderEffort.Accurate, _ => null };
+            tuning = new StreamTuning(LossProtection, MaxMbps, encoder);
+            return tuning.IsValid && (Encoder is null || encoder is not null);
+        }
+    }
 }

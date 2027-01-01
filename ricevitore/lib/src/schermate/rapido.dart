@@ -7,6 +7,7 @@ import '../aspetto/tema.dart';
 import '../comandi.dart';
 import '../modello.dart';
 import '../stato.dart';
+import 'avanzate.dart';
 import 'comuni.dart';
 import 'libreria.dart';
 import 'menu.dart';
@@ -89,13 +90,24 @@ class _QuickPanelState extends State<QuickPanel> {
               ),
               gap,
               if (moonlight is MoonlightAndroid)
-                Cella('Moonlight', value: 'Qualità e preparazione', note: 'Su Android la qualità si sceglie lì', onPressed: () => openMoonlight(context, moonlight))
+                Row(children: [
+                  Expanded(child: Cella('Moonlight', value: 'Qualità', note: 'E preparazione', onPressed: () => openMoonlight(context, moonlight))),
+                  gap,
+                  Expanded(
+                    child: Cella(
+                      'Rete',
+                      value: state.network.measured ? state.network.verdict.title : 'Da provare',
+                      note: state.network.measured ? 'Fino a ${state.network.mbps} Mbps' : 'E altre regolazioni',
+                      onPressed: () => open(context, const AdvancedScreen()),
+                    ),
+                  ),
+                ])
               else
                 Row(children: [
                   Expanded(
                     child: Cella(
                       'Qualità',
-                      value: streaming.on(screen()).label,
+                      value: streaming.on(screen(), state.network).label,
                       note: streaming.changed ? 'Scelta a mano' : 'Profilo ${streaming.quality.label}',
                       onPressed: () => open(context, const QualityScreen()),
                     ),

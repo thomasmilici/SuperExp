@@ -39,6 +39,14 @@ class PcProblem implements Exception {
   String toString() => message;
 }
 
+/// Le regolazioni che valgono sul PC e non dentro Moonlight. Null lascia la scelta di Apollo.
+class PcTuning {
+  const PcTuning({this.lossProtection, this.maxMbps, this.encoder});
+  final int? lossProtection, maxMbps;
+  final String? encoder;
+  Map<String, dynamic> toJson() => {'lossProtection': lossProtection, 'maxMbps': maxMbps, 'encoder': encoder};
+}
+
 const _discoveryPort = 47810;
 
 /// Cerca i PC con SuperExp sulla rete di casa.
@@ -142,15 +150,25 @@ class PcClient {
   Future<void> sleep() => _command('/v1/sleep', const {});
 
   /// Consegna al PC il codice con cui Moonlight si sta abbinando ad Apollo. Falso se Apollo non lo sta ancora aspettando.
-  Future<bool> deliverPin(String pin) async {
-    final reply = await _command('/v1/stream/pair', {'pin': pin});
-    return reply == 204;
-  }
+  Future<bool> deliverPin(String pin) async => (await _newer(() => _exchange('POST', '/v1/stream/pair', {'pin': pin}))).$1 == 204;
+
+  Future<void> health() => _send('GET', '/v1/health');
+
+  /// Permesso per far partire una prova della rete a [mbps].
+  Future<List<int>> probeTicket(int mbps) async => base64Decode((await _command('/v1/network/probe', {'mbps': mbps}))!['ticket'] as String);
+
+  /// Il PC può cambiare le impostazioni di Apollo. Falso se va ancora preparato.
+  Future<bool> canTune() async => (await _newer(() => _send('GET', '/v1/stream/tuning')))!['prepared'] as bool;
+
+  /// Applica le regolazioni che valgono sul PC. Se qualcosa cambia Apollo riparte, e serve qualche secondo.
+  Future<void> tune(PcTuning tuning) => _command('/v1/stream/tuning', tuning.toJson(), wait: const Duration(seconds: 45));
 
   // Un trasmettitore di prima non conosce questi comandi e risponde senza spiegazioni.
-  Future<int> _command(String path, Object body) async {
+  Future<Map<String, dynamic>?> _command(String path, Object body, {Duration? wait}) => _newer(() => _send('POST', path, body, wait));
+
+  Future<T> _newer<T>(Future<T> Function() ask) async {
     try {
-      return (await _exchange('POST', path, body)).$1;
+      return await ask();
     } on PcProblem catch (e) {
       if (e.code != 'host_error') rethrow;
       throw const PcProblem('old_host', 'Per farlo da qui serve la versione nuova di SuperExp anche sul PC.');
@@ -165,10 +183,10 @@ class PcClient {
 
   Future<Map<String, dynamic>?> _post(String path, Object body) => _send('POST', path, body);
 
-  Future<Map<String, dynamic>?> _send(String method, String path, [Object? body]) async => (await _exchange(method, path, body)).$2;
+  Future<Map<String, dynamic>?> _send(String method, String path, [Object? body, Duration? wait]) async => (await _exchange(method, path, body, wait)).$2;
 
-  Future<(int, Map<String, dynamic>?)> _exchange(String method, String path, Object? body) async {
-    final reply = await _open(method, path, body);
+  Future<(int, Map<String, dynamic>?)> _exchange(String method, String path, Object? body, [Duration? wait]) async {
+    final reply = await _open(method, path, body, wait);
     final text = await utf8.decodeStream(reply);
     final json = text.isEmpty ? null : jsonDecode(text) as Map<String, dynamic>;
     if (reply.statusCode >= 400) {
@@ -177,7 +195,7 @@ class PcClient {
     return (reply.statusCode, json);
   }
 
-  Future<HttpClientResponse> _open(String method, String path, Object? body) async {
+  Future<HttpClientResponse> _open(String method, String path, Object? body, [Duration? wait]) async {
     final request = await _http.openUrl(method, Uri(scheme: 'https', host: address, port: port, path: path));
     if (token != null) request.headers.set('Authorization', 'Bearer $token');
     if (body != null) {
@@ -186,6 +204,6 @@ class PcClient {
       request.contentLength = bytes.length;
       request.add(bytes);
     }
-    return request.close().timeout(const Duration(seconds: 10));
+    return request.close().timeout(wait ?? const Duration(seconds: 10));
   }
 }
