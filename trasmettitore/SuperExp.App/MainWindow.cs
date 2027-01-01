@@ -118,7 +118,7 @@ internal sealed class MainWindow : Form
         Push();
     }
 
-    private async void InstallUpdate()
+    public async void InstallUpdate()
     {
         if (_updating) return;
         (_updating, _updateFailed) = (true, false);

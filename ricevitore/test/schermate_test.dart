@@ -8,12 +8,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gamepads/gamepads.dart';
 import 'package:superexp/src/app.dart';
 import 'package:superexp/src/archivio.dart';
-import 'package:superexp/src/aspetto/luce.dart';
+import 'package:superexp/src/aspetto/componenti.dart';
 import 'package:superexp/src/aspetto/tema.dart';
-import 'package:superexp/src/aspetto/titolo.dart';
 import 'package:superexp/src/comandi.dart';
 import 'package:superexp/src/modello.dart';
 import 'package:superexp/src/pc.dart';
+import 'package:superexp/src/schermate/menu.dart';
 import 'package:superexp/src/stato.dart';
 import 'package:superexp/src/streaming.dart';
 
@@ -235,15 +235,18 @@ void main() {
     expect(FocusManager.instance.primaryFocus!.context!.findAncestorWidgetOfExactType<FocusableActionDetector>(), isNotNull);
   });
 
-  testWidgets('un aggiornamento si vede dalla Home e si installa dal menu', (tester) async {
+  testWidgets('un aggiornamento si installa dalla Home o dal menu', (tester) async {
     await start(tester);
     expect(find.text('Aggiorna SuperExp'), findsNothing);
     state.update = '0.2.0';
     state.clearProblem(); // avvisa le schermate
     await tester.pumpAndSettle();
-    expect(find.text('Menu: aggiornamento disponibile'), findsOneWidget);
+    await press(tester, GamepadButton.dpadRight);
+    await press(tester, GamepadButton.dpadRight);
+    final focused = FocusManager.instance.primaryFocus!.context!.findAncestorWidgetOfExactType<Pulsante>();
+    expect(focused?.label, 'Aggiorna SuperExp');
     await press(tester, GamepadButton.start);
-    expect(find.text('Aggiorna SuperExp'), findsOneWidget);
+    expect(find.descendant(of: find.byType(MenuScreen), matching: find.text('Aggiorna SuperExp')), findsOneWidget);
     expect(find.text('Versione 0.2.0'), findsOneWidget);
   });
 

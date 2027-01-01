@@ -4,7 +4,8 @@
     $ProgressPreference = 'SilentlyContinue'
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-    $base = 'https://github.com/thomasmilici/SuperExp/releases/latest/download'
+    # L'app che si aggiorna chiede una versione precisa.
+    $base = if ($env:SUPEREXP_BASE) { $env:SUPEREXP_BASE } else { 'https://github.com/thomasmilici/SuperExp/releases/latest/download' }
     $file = 'superexp-ricevitore-windows-x64.exe'
     $cartella = Join-Path ([IO.Path]::GetTempPath()) ('superexp-' + [guid]::NewGuid())
 

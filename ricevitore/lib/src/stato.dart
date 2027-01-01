@@ -29,7 +29,7 @@ class AppState extends ChangeNotifier {
   final Archive archive;
   PairedPc? _pc;
   String? _revision;
-  Timer? _timer, _daily;
+  Timer? _timer, _hourly;
   bool _busy = false;
 
   Link link = Link.searching;
@@ -75,7 +75,7 @@ class AppState extends ChangeNotifier {
   void start() {
     _timer = Timer.periodic(const Duration(seconds: 15), (_) => refresh());
     paired ? refresh() : search();
-    _daily = Timer.periodic(const Duration(days: 1), (_) => _checkUpdate());
+    _hourly = Timer.periodic(const Duration(hours: 1), (_) => _checkUpdate());
     _checkUpdate();
   }
 
@@ -86,10 +86,11 @@ class AppState extends ChangeNotifier {
 
   /// Installa la versione nuova e riapre SuperExp. Mai durante una partita.
   Future<void> installNow() async {
-    if (updating || launching != null) return;
+    final version = update;
+    if (updating || launching != null || version == null) return;
     updating = true;
     notifyListeners();
-    if (await installUpdate()) return restart();
+    if (await installUpdate(version)) return restart();
     updating = false;
     problem = 'Aggiornamento non riuscito. La versione che stai usando resta al suo posto.';
     notifyListeners();
@@ -98,7 +99,7 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _timer?.cancel();
-    _daily?.cancel();
+    _hourly?.cancel();
     super.dispose();
   }
 
