@@ -33,7 +33,7 @@ class MoonlightAndroid extends Moonlight {
   }
 
   @override
-  Future<void> watch(PairedPc pc, Quality quality, Screen screen) async {
+  Future<void> watch(PairedPc pc, StreamSettings settings, Screen screen) async {
     final (name, id) = await _ask(pc);
     final opened = await _system.invokeMethod<bool>('stream', {'uuid': id, 'pc': name, 'app': 'SuperExp'});
     if (opened != true) throw const StreamProblem('Moonlight non si apre. Prova ad aggiornarlo.', setup: true);

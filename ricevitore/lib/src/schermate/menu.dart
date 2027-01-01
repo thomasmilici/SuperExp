@@ -8,6 +8,8 @@ import '../comandi.dart';
 import '../modello.dart';
 import '../stato.dart';
 import '../streaming.dart';
+import 'avanzate.dart';
+import 'cerca.dart';
 import 'comuni.dart';
 import 'libreria.dart';
 import 'moonlight.dart';
@@ -49,8 +51,10 @@ class MenuScreen extends StatelessWidget {
               const SizedBox(height: 56),
               Voce('Libreria', note: state.games.length == 1 ? '1 gioco' : '${state.games.length} giochi', autofocus: true, onPressed: () => open(context, const LibraryScreen())),
               const SizedBox(height: 10),
+              Voce('Cerca', onPressed: () => open(context, const SearchScreen())),
+              const SizedBox(height: 10),
               if (moonlight is MoonlightAndroid)
-                Voce('Moonlight', note: 'Qualità e preparazione', onPressed: () => open(context, Builder(builder: (context) => MoonlightScreen(moonlight, onClose: () => back(context)))))
+                Voce('Moonlight', note: 'Qualità e preparazione', onPressed: () => openMoonlight(context, moonlight))
               else
                 Voce('Qualità dello streaming', note: state.quality.label, onPressed: () => open(context, const QualityScreen())),
               const SizedBox(height: 10),
@@ -83,12 +87,12 @@ class QualityScreen extends StatelessWidget {
           const StatusBar(),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(Tema.margine, 0, Tema.margine, 100),
+              padding: const EdgeInsets.fromLTRB(Tema.margine, 0, Tema.margine, 84),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
                 const Titolo('Qualità dello streaming', larghezza: 1240, corpo: 84),
                 const SizedBox(height: 18),
                 Text('Vale su questo schermo, dal prossimo gioco che avvii.', style: Tema.base.copyWith(fontSize: 30)),
-                const SizedBox(height: 48),
+                const SizedBox(height: 40),
                 Row(children: [
                   for (final q in Quality.values) ...[
                     if (q != Quality.values.first) const SizedBox(width: 28),
@@ -98,6 +102,12 @@ class QualityScreen extends StatelessWidget {
                       onPressed: () => state.chooseQuality(q),
                     ),
                   ],
+                ]),
+                const SizedBox(height: 40),
+                Row(children: [
+                  Pulsante('Avanzate', onPressed: () => open(context, const AdvancedScreen())),
+                  const SizedBox(width: 36),
+                  Text('${state.streaming.changed ? 'Con le tue modifiche. ' : ''}${planLine(state.streaming)}', style: Tema.base),
                 ]),
               ]),
             ),

@@ -8,6 +8,7 @@ import '../aspetto/tema.dart';
 import '../modello.dart';
 import '../stato.dart';
 import '../streaming.dart';
+import 'ritorno.dart';
 
 class StateScope extends InheritedNotifier<AppState> {
   const StateScope({super.key, required AppState state, required super.child}) : super(notifier: state);
@@ -50,9 +51,22 @@ Future<void> openPanel(BuildContext context, Widget panel) => Navigator.of(conte
       transitionsBuilder: (_, animation, _, child) => FadeTransition(opacity: animation, child: child),
     ));
 
-void play(BuildContext context, Game game) {
+/// Lo schermo su cui si gioca.
+Screen screen() {
   final display = PlatformDispatcher.instance.views.first.display;
-  StateScope.read(context).play(game, Screen(display.size.width.round(), display.size.height.round(), display.refreshRate));
+  return Screen(display.size.width.round(), display.size.height.round(), display.refreshRate);
+}
+
+/// Che cosa si chiede al PC su questo schermo, in una riga.
+String planLine(StreamSettings settings) {
+  final plan = settings.on(screen());
+  return 'Su questo schermo: ${heightLabel(plan.height)} a ${plan.fps} fotogrammi, ${plan.mbps} Mbps.';
+}
+
+/// Gioca e, se all'uscita il gioco è rimasto aperto sul PC, chiede che cosa farne.
+Future<void> play(BuildContext context, Game game) async {
+  final left = await StateScope.read(context).play(game, screen());
+  if (left && context.mounted && context.findAncestorWidgetOfExactType<ReturnScreen>() == null) await open(context, ReturnScreen(game));
 }
 
 /// Fondo con l'immagine e i colori di un gioco. Con il PC spento perde i colori.

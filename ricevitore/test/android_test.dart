@@ -53,14 +53,14 @@ void main() {
   test('apre la voce SuperExp del PC giusto, con il nome che gli dà Moonlight', () async {
     final moonlight = await withApollo();
     await moonlight.check(pc);
-    await moonlight.watch(pc, Quality.auto, const Screen(1920, 1080, 60));
+    await moonlight.watch(pc, const StreamSettings(), const Screen(1920, 1080, 60));
     expect(asked.last.arguments, {'uuid': '0A1B-22', 'pc': 'SALOTTO & CO', 'app': 'SuperExp'});
   });
 
   test('se Moonlight non si apre lo spiega', () async {
     replies['stream'] = false;
     final moonlight = await withApollo();
-    await expectLater(moonlight.watch(pc, Quality.auto, const Screen(1920, 1080, 60)), throwsA(isA<StreamProblem>()));
+    await expectLater(moonlight.watch(pc, const StreamSettings(), const Screen(1920, 1080, 60)), throwsA(isA<StreamProblem>()));
   });
 
   test('il PC vede il nome del telefono, non "localhost"', () async {

@@ -8,6 +8,7 @@ import '../stato.dart';
 import 'comuni.dart';
 import 'libreria.dart';
 import 'menu.dart';
+import 'rapido.dart';
 import 'scheda.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -33,10 +34,14 @@ class _HomeScreenState extends State<HomeScreen> {
     final selected = _selected ?? featured;
     void go(int step) => setState(() => _tab = (tab + step) % _labels.length);
 
+    // Su un telefono le scritte sono più grandi: il posto lo cedono le locandine.
+    final covers = MediaQuery.sizeOf(context).height < 1000 ? 172.0 : 220.0;
+
     return PadScreen(
       menuLabel: state.update == null ? 'Menu' : 'Menu: aggiornamento disponibile',
       on: {
         Pad.menu: () => openPanel(context, const MenuScreen()),
+        Pad.quick: () => openPanel(context, const QuickPanel()),
         Pad.left: () => go(-1),
         Pad.right: () => go(1),
         if (selected != null) Pad.x: () => open(context, GameScreen(selected.id)),
@@ -67,7 +72,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const SizedBox(height: 28),
           SizedBox(
-            height: 330,
+            height: covers * 1.5,
             child: ListView(
               key: ValueKey(tab),
               scrollDirection: Axis.horizontal,
@@ -79,12 +84,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     key: ValueKey(game.id),
                     padding: const EdgeInsets.only(right: 28),
                     child: Locandina(
-                      title: game.title, image: state.image(game.cover), width: 220, position: tab == 0 ? i + 1 : null, spenta: state.link == Link.offline,
+                      title: game.title, image: state.image(game.cover), width: covers, position: tab == 0 ? i + 1 : null, spenta: state.link == Link.offline,
                       onSelected: () => setState(() => _selected = game),
                       onPressed: () => play(context, game),
                     ),
                   ),
-                if (tab != 1) Aggiungi(onPressed: () => open(context, LibraryScreen(purpose: tab == 0 ? Purpose.later : Purpose.favorites))),
+                if (tab != 1) Aggiungi(width: covers, onPressed: () => open(context, LibraryScreen(purpose: tab == 0 ? Purpose.later : Purpose.favorites))),
               ],
             ),
           ),

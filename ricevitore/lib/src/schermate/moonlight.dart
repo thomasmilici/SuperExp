@@ -6,6 +6,9 @@ import '../aspetto/tema.dart';
 import '../comandi.dart';
 import 'comuni.dart';
 
+Future<void> openMoonlight(BuildContext context, MoonlightAndroid moonlight) =>
+    open(context, Builder(builder: (context) => MoonlightScreen(moonlight, onClose: () => back(context))));
+
 /// Su Android lo streaming passa da Moonlight, che va installato e abbinato una volta sola.
 class MoonlightScreen extends StatefulWidget {
   const MoonlightScreen(this.moonlight, {super.key, required this.onClose, this.problem});

@@ -21,6 +21,15 @@ host.Catalog.Replace([
     new CatalogEntry("steam:8", "Faro Spento", null, new GameArtwork(null, null, null), null),
 ]);
 
+// Il gioco finto resta aperto finché il ricevitore non chiede di chiuderlo.
+host.CloseRequested += id => _ = Task.Run(async () =>
+{
+    Console.WriteLine($"Chiusura richiesta: {id}");
+    await Task.Delay(1500);
+    host.Launches.Running = null;
+});
+host.SleepRequested += () => Console.WriteLine("Sospensione richiesta");
+
 host.Pairing.Open();
 Console.WriteLine($"PC di prova su {host.Address}");
 string? shown = null;
@@ -34,7 +43,11 @@ while (true)
         if (autoConfirm) host.Pairing.Confirm(request.Id);
         else _ = Task.Run(() => { Console.WriteLine("Invio per confermare."); Console.ReadLine(); host.Pairing.Confirm(request.Id); });
     }
-    if (host.Launches.Take() is { } game) Console.WriteLine($"Avvio richiesto: {game}");
+    if (host.Launches.Take() is { } game)
+    {
+        Console.WriteLine($"Avvio richiesto: {game}");
+        host.Launches.Running = game;
+    }
 }
 
 static CatalogEntry Game(int id, string title, string art, DateTimeOffset? played, string text, string studio, string genre, string genre2, string date, int? score)

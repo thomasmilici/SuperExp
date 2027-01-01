@@ -4,7 +4,7 @@ using SuperExp.Core.Sessions;
 
 namespace SuperExp.App;
 
-/// <summary>Osserva dall'esterno i processi e la finestra in primo piano, senza entrare nel gioco.</summary>
+/// <summary>Osserva dall'esterno i processi e la finestra in primo piano, senza entrare nel gioco. Lo chiude solo se lo chiede chi gioca.</summary>
 internal static partial class GameProbe
 {
     private const uint QueryLimitedInformation = 0x1000;
@@ -36,6 +36,33 @@ internal static partial class GameProbe
         SendInput(1, ref nothing, Marshal.SizeOf<Input>());
         SetForegroundWindow(window);
         return GetForegroundWindow() == window;
+    }
+
+    /// <summary>Chiede al gioco di chiudersi, come con la X della finestra. Se dopo <paramref name="patience"/> è ancora aperto lo termina.</summary>
+    /// <returns>Falso se Windows non ha permesso di terminarlo.</returns>
+    public static async Task<bool> CloseAsync(Func<uint, bool> owns, TimeSpan patience, CancellationToken cancel)
+    {
+        Each(owns, process => process.CloseMainWindow());
+        for (var waited = TimeSpan.Zero; waited < patience; waited += TimeSpan.FromMilliseconds(500))
+        {
+            await Task.Delay(500, cancel);
+            if (!Sample(owns).GameRunning) return true;
+        }
+        Each(owns, process => process.Kill());
+        await Task.Delay(1000, cancel);
+        return !Sample(owns).GameRunning;
+    }
+
+    private static void Each(Func<uint, bool> owns, Action<Process> act)
+    {
+        foreach (var process in Process.GetProcesses())
+            using (process)
+            {
+                if (!owns((uint)process.Id)) continue;
+                // Già chiuso, oppure protetto: decide il controllo finale.
+                try { act(process); }
+                catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
+            }
     }
 
     /// <summary>Nome del programma in primo piano, per il registro. Mai il titolo: può contenere dati personali.</summary>

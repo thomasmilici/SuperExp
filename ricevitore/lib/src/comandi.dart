@@ -7,7 +7,7 @@ import 'package:gamepads/gamepads.dart';
 import 'aspetto/componenti.dart';
 
 /// Tasti del controller usati dalle schermate, oltre a direzioni e A.
-enum Pad { b, x, y, left, right, menu }
+enum Pad { b, x, y, left, right, menu, quick }
 
 class PadIntent extends Intent {
   const PadIntent(this.pad);
@@ -85,6 +85,7 @@ class Controller {
       GamepadButton.leftBumper => const PadIntent(Pad.left),
       GamepadButton.rightBumper => const PadIntent(Pad.right),
       GamepadButton.start => const PadIntent(Pad.menu),
+      GamepadButton.back => const PadIntent(Pad.quick),
       _ => null,
     };
     if (intent != null) send(intent);
@@ -125,6 +126,7 @@ class PadScreen extends StatelessWidget {
     SingleActivator(LogicalKeyboardKey.keyQ): PadIntent(Pad.left),
     SingleActivator(LogicalKeyboardKey.keyE): PadIntent(Pad.right),
     SingleActivator(LogicalKeyboardKey.keyM): PadIntent(Pad.menu),
+    SingleActivator(LogicalKeyboardKey.keyP): PadIntent(Pad.quick),
   };
 
   void _touch(String key) => switch (key) {
@@ -133,6 +135,7 @@ class PadScreen extends StatelessWidget {
         'X' => on[Pad.x]?.call(),
         'Y' => on[Pad.y]?.call(),
         '≡' => on[Pad.menu]?.call(),
+        Tasto.rapido => on[Pad.quick]?.call(),
         _ => null,
       };
 
@@ -147,7 +150,7 @@ class PadScreen extends StatelessWidget {
               child,
               Align(
                 alignment: Alignment.bottomCenter,
-                child: BarraComandi(menu: on.containsKey(Pad.menu) ? menuLabel : null, hints: hints, onTocco: _touch),
+                child: BarraComandi(menu: on.containsKey(Pad.menu) ? menuLabel : null, rapido: on.containsKey(Pad.quick), hints: hints, onTocco: _touch),
               ),
             ]),
           ),
