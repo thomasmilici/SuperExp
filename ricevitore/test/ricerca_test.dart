@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -20,7 +21,7 @@ void main() {
   tearDown(() => pc.close());
 
   Future<List<FoundPc>> search(SearchPaths paths, {bool everywhere = true}) =>
-      findPcs(wait: const Duration(milliseconds: 400), port: pc.port, paths: paths, everywhere: everywhere);
+      findPcs(wait: const Duration(milliseconds: 400), port: pc.port, servicePort: 9, paths: paths, everywhere: everywhere);
 
   // Un indirizzo IPv6 da un collegamento IPv4 fa fallire l'invio, come 255.255.255.255 su certi telefoni.
   test('un invio rifiutato dal sistema non ferma gli altri', () async {
@@ -81,6 +82,25 @@ void main() {
     Future<List<FoundPc>> search(List<String> hosts, [SearchReport? report]) => findPcs(
         wait: const Duration(milliseconds: 400), port: 9, servicePort: service.port, paths: (all: const {}, each: [hosts]), report: report);
 
+    // Visto su Android simulato: mentre si bussa a centinaia di indirizzi, la presentazione cifrata può richiedere secondi.
+    test('un PC che apre la porta ma tarda a presentarsi si trova lo stesso', () async {
+      final slow = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(slow.close);
+      slow.listen((client) async {
+        final data = client.asBroadcastStream(), first = <List<int>>[];
+        final waiting = data.listen(first.add, onError: (_) {});
+        await Future<void>.delayed(const Duration(milliseconds: 3500));
+        final pc = await Socket.connect('127.0.0.1', service.port);
+        first.forEach(pc.add);
+        data.listen(pc.add, onDone: pc.destroy, onError: (_) => pc.destroy());
+        unawaited(waiting.cancel());
+        pc.listen(client.add, onDone: client.destroy, onError: (_) => client.destroy());
+      });
+      final found = await findPcs(
+          wait: const Duration(milliseconds: 400), port: 9, servicePort: slow.port, paths: (all: const {}, each: [['127.0.0.1']]));
+      expect(found.single.name, 'PC di prova');
+    });
+
     test('se i messaggi della ricerca non passano, il PC si trova dalla porta del servizio', () async {
       final found = (await search(['127.0.0.2', '127.0.0.1'])).single;
       expect((found.address, found.port, found.name), ('127.0.0.1', service.port, 'PC di prova'));
@@ -112,6 +132,21 @@ void main() {
     expect((SearchReport()..own = const []).advice, contains('Wi-Fi'));
     expect((SearchReport()..own = const ['192.168.1.20']).advice, isNull);
     expect((SearchReport()..own = const ['192.168.1.20']..blocked = true).advice, contains('Dispositivi nelle vicinanze'));
+  });
+
+  SocketException refused(int code) => SocketException('', osError: OSError('', code));
+
+  test('se un apparecchio della rete ha risposto, non si dà la colpa ai permessi', () {
+    final report = SearchReport()
+      ..own = const ['192.168.1.20']
+      ..failed('messaggio per tutti', refused(1));
+    expect(report.advice, contains('Dispositivi nelle vicinanze'));
+    report.failed('porta del servizio', refused(111));
+    expect(report.advice, isNull);
+  });
+
+  test('il tempo scaduto si dice a parole', () {
+    expect((SearchReport()..failed('porta del servizio', refused(110))).details, contains('porta del servizio: nessuna risposta'));
   });
 
   test('si accetta solo un indirizzo della rete di casa', () {

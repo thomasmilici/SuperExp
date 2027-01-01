@@ -81,17 +81,24 @@ class SearchReport {
   /// Il sistema vieta all'app di usare la rete locale.
   bool blocked = false;
 
+  /// Qualcuno nella rete ha risposto, anche solo per rifiutare: la rete locale si può usare.
+  bool _reached = false;
+
   /// Quante volte è successo ogni errore.
   final errors = <String, int>{};
+
+  static const _refusals = {111, 10061, 61};
 
   void failed(String how, Object error) {
     final code = error is SocketException ? error.osError?.errorCode : null;
     // 1 è EPERM: Android risponde così quando manca il permesso per la rete locale.
     if (code == 1) blocked = true;
+    if (_refusals.contains(code)) _reached = true;
     final what = switch (code) {
       1 || 13 => 'vietato dal sistema',
-      111 || 10061 || 61 => 'rifiutato',
+      _ when _refusals.contains(code) => 'rifiutato',
       101 || 113 || 10051 || 10065 => 'irraggiungibile',
+      110 || 10060 || 60 => 'nessuna risposta',
       null when error is SocketException || error is TimeoutException => 'nessuna risposta',
       null => '${error.runtimeType}',
       _ => 'errore $code',
@@ -100,7 +107,7 @@ class SearchReport {
   }
 
   /// Che cosa può fare chi gioca, quando la causa è chiara.
-  String? get advice => blocked
+  String? get advice => blocked && !_reached
       ? 'Android non lascia usare la rete di casa a SuperExp. Nelle impostazioni del telefono apri App, SuperExp, Autorizzazioni e consenti Dispositivi nelle vicinanze.'
       : own.isEmpty ? 'Questo dispositivo non è collegato alla rete di casa. Accendi il Wi-Fi e riprova.' : null;
 
@@ -148,7 +155,7 @@ Future<List<FoundPc>> findPcs({
     if (found.isEmpty && everywhere) {
       final hosts = [for (final net in each) ...net];
       log.asked = hosts.length;
-      await Future.wait([ask('messaggio diretto', each), _knock(hosts, servicePort, wait * .75, found, log)]);
+      await Future.wait([ask('messaggio diretto', each), _knock(hosts, servicePort, wait * 1.25, found, log)]);
     }
   } finally {
     for (final socket in open) {
@@ -181,13 +188,17 @@ Future<RawDatagramSocket> _listen(Map<String, FoundPc> found, void Function(Obje
 /// Bussa alla porta del servizio di ogni indirizzo, tanti insieme, finché un PC risponde.
 Future<void> _knock(List<String> hosts, int port, Duration patience, Map<String, FoundPc> found, SearchReport log) async {
   final queue = hosts.iterator;
+  var greeting = Future<void>.value();
   Future<void> visit() async {
-    while (found.isEmpty && queue.moveNext()) {
+    while (true) {
+      await greeting; // a porta aperta si smette di bussare: le altre richieste rallenterebbero la presentazione
+      if (found.isNotEmpty || !queue.moveNext()) return;
       final address = queue.current;
       try {
         (await Socket.connect(address, port, timeout: patience)).destroy();
-        final pc = await greet(address, port: port);
-        if (pc != null) found.putIfAbsent(pc.name, () => pc);
+        final pc = greet(address, port: port);
+        greeting = pc.then((_) {}, onError: (_) {});
+        if (await pc case final pc?) found.putIfAbsent(pc.name, () => pc);
       } on Exception catch (e) {
         log.failed('porta del servizio', e);
       }
@@ -199,7 +210,7 @@ Future<void> _knock(List<String> hosts, int port, Duration patience, Map<String,
 
 /// Il PC a questo indirizzo, oppure null se lì risponde un altro programma.
 Future<FoundPc?> greet(String address, {int port = defaultServicePort}) async {
-  final client = PcClient(address, port);
+  final client = PcClient(address, port, patience: const Duration(seconds: 10));
   try {
     return switch (await client._send('GET', '/v1/health')) {
       {'app': 'superexp', 'name': final String name} => FoundPc(address, port, name),
@@ -216,9 +227,9 @@ Future<FoundPc?> greet(String address, {int port = defaultServicePort}) async {
 }
 
 class PcClient {
-  PcClient(this.address, this.port, {this._fingerprint, this.token}) {
+  PcClient(this.address, this.port, {this._fingerprint, this.token, Duration patience = const Duration(seconds: 3)}) {
     _http = HttpClient(context: SecurityContext(withTrustedRoots: false))
-      ..connectionTimeout = const Duration(seconds: 3)
+      ..connectionTimeout = patience
       ..badCertificateCallback = _check;
   }
 
