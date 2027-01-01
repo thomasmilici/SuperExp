@@ -69,10 +69,16 @@ jobs:
     timeout-minutes: 30
     env:
       CHIAVE: ${{ secrets.ANDROID_CHIAVE }}
+      PASSWORD_PRESENTE: ${{ secrets.ANDROID_CHIAVE_PASSWORD != '' }}
     steps:
       # Un pacchetto firmato con un'altra chiave non si potrebbe più aggiornare: senza la chiave giusta non si crea.
       - if: env.CHIAVE == ''
         run: echo "::warning::Manca il segreto ANDROID_CHIAVE, la versione per Android non viene creata."
+      # Meglio fermarsi subito che dopo dieci minuti di compilazione, con un errore che parla d'altro.
+      - if: env.CHIAVE != '' && env.PASSWORD_PRESENTE != 'true'
+        run: |
+          echo "::error::C'è il segreto ANDROID_CHIAVE ma manca ANDROID_CHIAVE_PASSWORD."
+          exit 1
       - if: env.CHIAVE != ''
         uses: actions/checkout@v7
       - if: env.CHIAVE != ''
