@@ -3,7 +3,8 @@
 # Con --avvio-automatico SuperExp si apre a ogni accesso. Con --solo-moonlight installa soltanto Moonlight, se manca.
 set -euo pipefail
 
-BASE="${SUPEREXP_BASE:-https://github.com/thomasmilici/SuperExp/releases/latest/download}"
+REPO="thomasmilici/SuperExp"
+BASE="${SUPEREXP_BASE:-}"
 PACCHETTO="superexp-ricevitore-linux-x64.tar.gz"
 ID="io.github.thomasmilici.superexp"
 MOONLIGHT="com.moonlight_stream.Moonlight"
@@ -17,6 +18,16 @@ errore() { printf '\nErrore: %s\n' "$1" >&2; exit 1; }
 scarica() {
   curl -fsSL --retry 3 -o "$2" "$BASE/$1" ||
     errore "non riesco a scaricare $1. Controlla la connessione, oppure la prima versione non è ancora uscita."
+}
+
+# L'ultima versione definitiva. Finché ci sono solo prove "latest" non esiste, e si prende la prova più recente.
+trova_versione() {
+  [ -z "$BASE" ] || return 0
+  local pagina="https://github.com/$REPO/releases" prova
+  BASE="$pagina/latest/download"
+  curl -fsSL -o /dev/null "$BASE/SHA256SUMS" 2>/dev/null && return 0
+  prova="$(curl -fsSL "https://api.github.com/repos/$REPO/releases?per_page=1" 2>/dev/null | sed -n 's/^ *"tag_name": *"\([^"]*\)".*/\1/p')" || true
+  [ -z "$prova" ] || BASE="$pagina/download/$prova"
 }
 
 # Moonlight già presente: del sistema, da Flatpak o messo qui da SuperExp.
@@ -81,6 +92,7 @@ principale() {
   fi
 
   echo "Scarico SuperExp..."
+  trova_versione
   scarica "$PACCHETTO" "$cartella/$PACCHETTO"
   scarica SHA256SUMS "$cartella/SHA256SUMS"
   grep -E "^[0-9a-f]{64} [ *]$PACCHETTO\$" "$cartella/SHA256SUMS" >"$cartella/impronta" ||

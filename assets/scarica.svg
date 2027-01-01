@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="132" height="40" viewBox="0 0 132 40" role="img" aria-label="Scarica">
+  <defs><linearGradient id="l"><stop stop-color="#8B8FF8"/><stop offset=".5" stop-color="#6F9BF9"/><stop offset="1" stop-color="#4FD6F7"/></linearGradient></defs>
+  <rect width="132" height="40" rx="20" fill="url(#l)"/>
+  <path d="M29 11v12m-5.5-5 5.5 5.5 5.5-5.5M22 29h14" fill="none" stroke="#071018" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="48" y="25.5" font-family="-apple-system,'Segoe UI',Ubuntu,Roboto,Arial,sans-serif" font-size="16" font-weight="700" fill="#071018">Scarica</text>
+</svg>

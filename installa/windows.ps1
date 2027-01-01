@@ -4,8 +4,7 @@
     $ProgressPreference = 'SilentlyContinue'
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-    # L'app che si aggiorna chiede una versione precisa.
-    $base = if ($env:SUPEREXP_BASE) { $env:SUPEREXP_BASE } else { 'https://github.com/thomasmilici/SuperExp/releases/latest/download' }
+    $repo = 'thomasmilici/SuperExp'
     $file = 'superexp-ricevitore-windows-x64.exe'
     $cartella = Join-Path ([IO.Path]::GetTempPath()) ('superexp-' + [guid]::NewGuid())
 
@@ -17,6 +16,17 @@
 
         Write-Host 'Scarico SuperExp...'
         try {
+            # L'app che si aggiorna chiede una versione precisa.
+            $base = $env:SUPEREXP_BASE
+            if (-not $base) {
+                # L'ultima versione definitiva. Finché ci sono solo prove "latest" non esiste, e si prende la prova più recente.
+                $base = "https://github.com/$repo/releases/latest/download"
+                try { Invoke-WebRequest "$base/SHA256SUMS" -OutFile $impronte -UseBasicParsing }
+                catch {
+                    $prova = @(Invoke-RestMethod "https://api.github.com/repos/$repo/releases?per_page=1" -UseBasicParsing)[0].tag_name
+                    $base = "https://github.com/$repo/releases/download/$prova"
+                }
+            }
             Invoke-WebRequest "$base/$file" -OutFile $installer -UseBasicParsing
             Invoke-WebRequest "$base/SHA256SUMS" -OutFile $impronte -UseBasicParsing
         } catch {

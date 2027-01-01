@@ -106,16 +106,29 @@ jobs:
     permissions:
       contents: write
       actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
       - name: Crea la versione
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$ ]] || { echo "Versione non valida"; exit 1; }
           gh run download "$GITHUB_RUN_ID" --dir scaricati
           mkdir pacchetti && mv scaricati/*/superexp-* pacchetti && cd pacchetti
           sha256sum superexp-* >SHA256SUMS
+          download="$(bash ../installa/pacchetti/download.sh "${TAG#v}" superexp-*)"
           prova=()
           [[ "$TAG" != *-* ]] || prova=(--prerelease)
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$ ]] || { echo "Versione non valida"; exit 1; }
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "SuperExp ${TAG#v}" --generate-notes "${prova[@]}" superexp-* SHA256SUMS
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "SuperExp ${TAG#v}" --notes "$download"$'\n' --generate-notes "${prova[@]}" superexp-* SHA256SUMS
+      - name: Aggiorna i download nel README
+        run: |
+          # Come nelle app: dopo la prima versione definitiva, una prova non prende il suo posto.
+          if [[ "$TAG" == *-* ]] && gh release view >/dev/null 2>&1; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Download della versione ${TAG#v}" README.md
+          git pull --rebase
+          git push
