@@ -27,7 +27,9 @@ public static class ApolloApps
         // La sessione finisce quando finisce il ponte, senza aspettare i programmi che ha aperto.
         entry["auto-detach"] = false;
         entry["wait-all"] = false;
-        entry["terminate-on-pause"] = false; // uscire dallo streaming non chiude il gioco
+        // Quando la TV si scollega Apollo toglie lo schermo virtuale e torna quello del PC. Con una semplice pausa resterebbe acceso solo
+        // il primo, e Apollo non si accorgerebbe nemmeno che il gioco è finito. Il gioco non si chiude: non è un processo del ponte.
+        entry["terminate-on-pause"] = true;
         entry["virtual-display"] = true;
         entry["elevated"] = false;
         entry["allow-client-commands"] = false;

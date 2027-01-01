@@ -6,6 +6,7 @@ const esiti = {
   Denied: 'Windows non ha avuto il permesso, quindi non è cambiato nulla. Riprova e scegli Sì.',
   DownloadFailed: 'Non riesco a scaricare Apollo. Controlla la connessione a Internet e riprova.',
   InstallFailed: 'Apollo non si è installato. Riavvia il PC e riprova.',
+  Busy: 'C’è un gioco in streaming. Chiudilo e riprova: Apollo si deve riavviare.',
   Failed: 'La preparazione non è finita. Riprova; se succede ancora, riavvia il PC.',
 };
 const esitiPassword = {
@@ -81,17 +82,18 @@ function disegna() {
     ?? (s.preparazione && !s.apollo.installato ? 'Scarico e installo Apollo. Ci vuole qualche minuto e lo schermo può lampeggiare un momento.'
       : !s.apollo.installato ? 'Lo streaming usa Apollo, un programma gratuito che qui manca. Lo scarico dalla sua pagina ufficiale e lo installo io, con lo schermo e il controller virtuali che gli servono. Windows ti chiederà il permesso.'
       : pronto && !s.regolabile ? 'Si gioca già. Manca solo il permesso di Windows per cambiare dalla TV le regolazioni di Apollo.'
+      : s.daAggiornare && s.apollo.attivo ? 'Con questa versione, quando la TV si scollega torna subito lo schermo di questo PC. Devo scriverlo nelle impostazioni di Apollo, e Windows ti chiederà il permesso.'
       : pronto ? 'Puoi chiudere questa finestra: SuperExp resta attivo accanto all’orologio.'
       : 'Aggiungo SuperExp ad Apollo, lo avvio e apro il firewall solo per la rete di casa. Windows ti chiederà il permesso.');
   $('prepara').hidden = pronto && s.regolabile || !!s.problema;
   $('prepara').disabled = s.preparazione;
-  $('prepara').textContent = s.preparazione ? 'Preparazione in corso' : !s.apollo.installato ? 'Installa Apollo e prepara' : pronto ? 'Attiva le regolazioni' : 'Prepara questo PC';
+  $('prepara').textContent = s.preparazione ? 'Preparazione in corso' : !s.apollo.installato ? 'Installa Apollo e prepara' : pronto ? 'Attiva le regolazioni' : s.daAggiornare && s.apollo.attivo ? 'Completa l’aggiornamento' : 'Prepara questo PC';
   const esito = s.preparazione || pronto && s.regolabile ? null : esiti[s.esito];
   $('esito').hidden = !esito;
   $('esito').textContent = esito ?? '';
   $('controlli').replaceChildren(
-    controllo('Streaming', s.apollo.attivo && s.preparato, !s.apollo.installato ? 'Apollo non trovato' : !s.apollo.attivo ? 'Apollo è fermo' : s.preparato ? 'Apollo collegato' : 'Apollo da collegare'),
-    controllo('Rete di casa', s.attivo && s.preparato, !s.attivo ? 'Non attiva' : s.preparato ? 'Raggiungibile' : 'Firewall da aprire'),
+    controllo('Streaming', s.apollo.attivo && s.preparato, !s.apollo.installato ? 'Apollo non trovato' : !s.apollo.attivo ? 'Apollo è fermo' : s.preparato ? 'Apollo collegato' : s.daAggiornare ? 'Da aggiornare' : 'Apollo da collegare'),
+    controllo('Rete di casa', s.attivo && (s.preparato || s.daAggiornare), !s.attivo ? 'Non attiva' : s.preparato || s.daAggiornare ? 'Raggiungibile' : 'Firewall da aprire'),
     controllo('Regolazioni', s.regolabile, s.regolabile ? 'Si cambiano dalla TV' : 'Da attivare'),
     controllo('Giochi', giochi > 0, giochi === 1 ? '1 trovato' : giochi ? `${giochi} trovati` : 'Nessuno trovato'));
 

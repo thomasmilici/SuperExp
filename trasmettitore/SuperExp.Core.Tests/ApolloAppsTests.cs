@@ -39,6 +39,16 @@ public class ApolloAppsTests
     }
 
     [Fact]
+    public void Se_la_TV_si_scollega_la_sessione_finisce_e_torna_lo_schermo_del_PC()
+    {
+        var root = JsonNode.Parse(ApolloApps.AddSuperExp(Existing, Bridge)!)!;
+        Assert.True((bool)root["apps"]!.AsArray()[1]!["terminate-on-pause"]!);
+        // Chi ha preparato il PC con una versione precedente ha la voce vecchia: va riscritta.
+        root["apps"]!.AsArray()[1]!["terminate-on-pause"] = false;
+        Assert.False(ApolloApps.HasSuperExp(root.ToJsonString(), Bridge));
+    }
+
+    [Fact]
     public void La_voce_ha_un_identificativo_altrimenti_Apollo_rifiuta_l_elenco() =>
         Assert.True(Guid.TryParse((string?)Entry(ApolloApps.AddSuperExp(Existing, Bridge)!)["uuid"], out _));
 
