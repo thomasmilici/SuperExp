@@ -1,25 +1,13 @@
-# Don't obfuscate code
--dontobfuscate
+# Il codice in C chiama questi metodi per nome.
+-keep class com.limelight.nvstream.jni.** {*;}
 
-# Our code
--keep class com.limelight.binding.input.evdev.* {*;}
-
-# Moonlight common
--keep class com.limelight.nvstream.jni.* {*;}
-
-# Okio
--keep class sun.misc.Unsafe {*;}
--dontwarn java.nio.file.*
--dontwarn org.codehaus.mojo.animal_sniffer.IgnoreJRERequirement
--dontwarn okio.**
-
-# BouncyCastle
--keep class org.bouncycastle.jcajce.provider.asymmetric.* {*;}
--keep class org.bouncycastle.jcajce.provider.asymmetric.util.* {*;}
--keep class org.bouncycastle.jcajce.provider.asymmetric.rsa.* {*;}
--keep class org.bouncycastle.jcajce.provider.digest.** {*;}
--keep class org.bouncycastle.jcajce.provider.symmetric.** {*;}
--keep class org.bouncycastle.jcajce.spec.* {*;}
+# BouncyCastle carica per nome le classi che cifrano e leggono i certificati: tolte o rinominate, l'abbinamento fallisce.
+-keep class org.bouncycastle.jcajce.provider.** {*;}
+-keep class org.bouncycastle.jcajce.spec.** {*;}
 -keep class org.bouncycastle.jce.** {*;}
 -dontwarn javax.naming.**
 
+# Classi che ci sono solo fuori da Android.
+-dontwarn java.nio.file.*
+-dontwarn org.codehaus.mojo.animal_sniffer.IgnoreJRERequirement
+-dontwarn okio.**

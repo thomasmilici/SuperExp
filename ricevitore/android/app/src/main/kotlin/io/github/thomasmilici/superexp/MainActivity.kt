@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.provider.Settings
+import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.core.content.FileProvider
@@ -76,7 +77,7 @@ class MainActivity : FlutterActivity(), GamepadsCompatibleActivity {
 
     /** Chiede ad Apollo fuori dal filo principale. Se non risponde, dall'altra parte arriva l'errore "unreachable". */
     private fun <T> ask(result: MethodChannel.Result, then: (T) -> Unit = result::success, question: () -> T) = thread {
-        val answer = runCatching(question)
+        val answer = runCatching(question).onFailure { Log.w("SuperExp", "Apollo non ha risposto", it) }
         runOnUiThread { answer.fold(then) { result.error("unreachable", it.message, null) } }
     }
 

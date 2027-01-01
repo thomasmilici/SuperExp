@@ -39,7 +39,7 @@ Lo schermo virtuale nasce quando parte lo streaming **[V]**, quindi il gioco si 
 | Ricevitore | Flutter | Un solo codice per Ubuntu, Windows e Android; disegna da sé, senza browser | Tauri: la libreria per controller su cui si appoggia non copre Android **[V]**. Electron: niente Android, più memoria |
 | Controller | Pacchetto Flutter con supporto ai tre sistemi | Ne esistono diversi **[V]**; la qualità su Linux va misurata **[P]** | Codice nativo per ogni sistema: solo come riserva |
 | Trasmettitore | C# / .NET LTS | Accesso diretto a sessioni, energia, processi e servizi di Windows | Node, Python: più fragili per servizi e sessioni |
-| Streaming | Moonlight e Apollo installati a parte, usati come processi esterni; su Android Moonlight è un'altra app | Meno codice da mantenere, aggiornamenti indipendenti | Incorporare Moonlight: troppo per la prima versione |
+| Streaming | Moonlight e Apollo installati a parte, usati come processi esterni; su Android il motore di Moonlight è dentro SuperExp | Meno codice da mantenere, aggiornamenti indipendenti; su Android è l'unico modo per regolarlo | Incorporare Moonlight anche su PC: accetta già tutto da fuori |
 
 ## 4. Struttura interna
 
@@ -126,11 +126,13 @@ Fonti da confermare una per una **[P]**.
 ## 8. Moonlight e Apollo
 
 - **PC e Ubuntu:** `moonlight stream <host> SuperExp` con risoluzione, fps, bitrate e HDR **[V]**. **Non** si usa `--quit-after`, perché chiuderebbe il gioco a ogni uscita.
-- **Android [D]:** si apre `com.limelight.ShortcutTrampoline`, l'attività delle scorciatoie di Moonlight, con i testi `UUID`, `Name` e `AppName`. Funziona con Moonlight 12.2 e, nel codice, anche con Artemis, la versione dell'autore di Apollo **[V]**. `UUID` e nome del PC si leggono da `/serverinfo` di Apollo, porta 47989: così si scopre anche se Apollo è spento prima di lasciare SuperExp.
-  - Moonlight va abbinato al PC una volta, aprendolo e scegliendo il PC: l'avvio diretto usa l'elenco delle app che salva in quel momento. Se manca dice "Provided App is not valid" **[V]**. SuperExp ha una schermata con i tre passaggi, e la mostra anche quando si torna subito senza un gioco aperto.
-  - Se Moonlight manca, SuperExp scarica la 12.2 da F-Droid, che la compila in un solo APK per tutti i processori, ne controlla l'impronta scritta nel codice e ne avvia l'installazione; Android chiede conferma. Se non ci riesce apre il Play Store **[D]**. Per passare a una versione nuova si cambiano indirizzo e impronta in `android.dart`.
-  - Moonlight si apre in un'attività separata e ripulita: alla chiusura torna davanti SuperExp e non l'elenco di Moonlight. Provato in un emulatore con Moonlight vero, chiudendo il suo messaggio di errore **[V]**; da provare a fine partita **[P]**.
-  - **Limite:** risoluzione, fps, banda e HDR non si possono passare dall'esterno **[V]**. Si scelgono una volta nelle impostazioni di Moonlight, e SuperExp su Android non mostra le proprie (sezione 19). L'alternativa è incorporare il motore di Moonlight, con licenza GPL: molto lavoro, da decidere a parte.
+- **Android [D]:** il motore di Moonlight per Android 12.2 sta dentro SuperExp, nel modulo `ricevitore/android/motore`, che spiega da dove viene e che cosa è cambiato. Lo ha scelto Thomas il 1° gennaio 2027: Moonlight come app separata non accetta da fuori risoluzione, fps, banda e HDR **[V]**, e andrebbe installato e abbinato a mano.
+  - **Licenza:** l'app Android è quindi GPL versione 3. Trasmettitore e ricevitore per PC restano programmi separati, che parlano con lei in rete.
+  - **Abbinamento senza codici da scrivere:** SuperExp sceglie un codice a caso, lo usa con Apollo e lo manda al PC sul canale già cifrato (`POST /v1/stream/pair`); il PC lo consegna ad Apollo. Vale una volta sola. Provato contro un Sunshine vero **[V]**, con Apollo da provare **[P]**.
+  - **Regolazioni:** quelle della sezione 19, riscritte a ogni avvio nelle preferenze che il motore legge.
+  - **Ritorno:** a fine partita torna davanti SuperExp, che riceve le immagini perse, il tempo di decodifica o il motivo per cui la connessione è caduta, e lo mostra nelle sue schermate.
+  - **Comandi a schermo:** compaiono se il dispositivo si tocca e non c'è un controller collegato.
+  - La parte in C si prende già compilata dall'APK di F-Droid della stessa versione, con l'impronta scritta nel codice. Il pacchetto va sempre provato in versione **release**: la compressione toglie le classi caricate per nome, e una volta ha tolto quelle della cifratura **[V]**.
 - **Uscita:** Start + Select + L1 + R1 è già in Moonlight **[V]**; il gioco resta aperto e riaprendo la stessa app si riprende **[P]**.
 - **Fine sessione:** Apollo segue il processo avviato e ne ha le opzioni (`auto-detach`, `wait-all`, `exit-timeout`) **[V]**. Il ponte deve vivere più di 5 secondi, altrimenti Apollo lo considera staccato **[V]**. La voce "SuperExp" va registrata con `wait-all: false`: se Steam venisse aperto dal ponte, Apollo aspetterebbe anche la sua chiusura **[P]**.
 - **Scarto rispetto alle alternative:** una voce per ogni gioco obbliga a riscrivere `apps.json` a ogni sincronizzazione; avviare il gioco prima dello streaming lo fa nascere sullo schermo sbagliato.
@@ -253,7 +255,7 @@ Apollo trasmette uno schermo, non una singola finestra **[V]**. Il risultato si 
 
 ## 19. Qualità dello streaming
 
-Un menu con quattro profili e una pagina Avanzate. Si salva per dispositivo e vale dal gioco successivo. Su Android c'è la voce "Moonlight", che apre le sue impostazioni (sezione 8), e accanto "Regolazioni", con quello che fa rispettare il PC.
+Un menu con quattro profili e una pagina Avanzate. Si salva per dispositivo e vale dal gioco successivo. Vale anche su Android, tranne tre voci che il suo motore non ha: colori pieni, immagine senza strappi e decodifica.
 
 | Profilo | Risoluzione | Fps | Banda | Quando |
 | --- | --- | --- | --- | --- |
@@ -278,7 +280,7 @@ Le bande seguono la formula predefinita di Moonlight **[V]**. Un profilo oltre l
 | Fluidità | immagine senza strappi (V-Sync), ritmo regolare (frame pacing), decodifica, codifica sul PC* |
 | Suono e comandi | audio, suono anche sul PC, tasti scambiati, prestazioni nel gioco |
 
-Risoluzione, fotogrammi e banda partono "dal profilo"; scegliere un profilo le riporta lì, **X** ripristina tutto. Risoluzione e fotogrammi non superano mai quelli dello schermo. SuperExp passa a Moonlight ogni scelta a ogni avvio, quindi queste valgono più di quelle salvate in Moonlight; le opzioni sono verificate nel codice di Moonlight 6.1 e 6.2 **[V]**. HDR, AV1, 4:4:4 e audio 5.1 o 7.1 vanno provati con TV e impianto veri **[P]**. Dove Moonlight non accetta scelte da fuori, come oggi su Android, la pagina mostra solo quello che fa rispettare il PC, compresa la banda massima.
+Risoluzione, fotogrammi e banda partono "dal profilo"; scegliere un profilo le riporta lì, **X** ripristina tutto. Risoluzione e fotogrammi non superano mai quelli dello schermo. SuperExp passa a Moonlight ogni scelta a ogni avvio, quindi queste valgono più di quelle salvate in Moonlight; le opzioni sono verificate nel codice di Moonlight 6.1 e 6.2 **[V]**. HDR, AV1, 4:4:4 e audio 5.1 o 7.1 vanno provati con TV e impianto veri **[P]**.
 
 **Le regolazioni sul PC** arrivano prima di avviare il gioco. Se non cambia nulla il PC risponde subito; altrimenti Apollo riparte, e l'avvio dura qualche secondo in più **[P]**. Un PC non preparato o con una versione vecchia non impedisce di giocare: il motivo si legge nella pagina. Le impostazioni di Apollo sono comuni a tutti i dispositivi: se due ricevitori scelgono valori diversi, Apollo riparte quando si passa dall'uno all'altro. Con un gioco aperto non si toccano, perché lo streaming da riprendere andrebbe perso. Tornare ad "Automatica" o "Come in Apollo" rimette il valore che c'era prima di SuperExp.
 
@@ -297,7 +299,7 @@ Le soglie sono una scelta iniziale e vanno corrette con partite vere **[P]**. Pr
 
 Il trasmettitore ha una pagina "Aggiungi un dispositivo" con tre schede.
 
-- **Android:** un codice QR porta alla pagina dell'ultima Release, da cui si scarica `superexp-ricevitore-android.apk`. Il telefono chiede una volta il permesso di installare da fuori Play Store. Moonlight lo installa SuperExp, che poi guida ad abbinarlo.
+- **Android:** un codice QR porta alla pagina dell'ultima Release, da cui si scarica `superexp-ricevitore-android.apk`. Il telefono chiede una volta il permesso di installare da fuori Play Store. Non serve altro: il motore di streaming è già dentro e si abbina da sé.
 - **Windows** e **Linux:** un comando da copiare, con i passaggi numerati. Gli script sono in `installa/`: scaricano l'ultima Release, ne controllano l'impronta con `SHA256SUMS` e installano Moonlight se manca.
 
 Dopo l'installazione la stessa pagina mostra il codice per l'abbinamento, da confrontare con quello sulla TV. L'impronta protegge da download rovinati; chi controlla il repository controlla anche gli script, quindi l'accesso a GitHub va protetto con la verifica in due passaggi.

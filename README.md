@@ -20,7 +20,11 @@ curl -fsSL https://raw.githubusercontent.com/thomasmilici/SuperExp/main/installa
 irm https://raw.githubusercontent.com/thomasmilici/SuperExp/main/installa/windows.ps1 | iex
 ```
 
-**Android** (telefoni, tablet e TV): dal codice QR nel trasmettitore, pagina "Aggiungi un dispositivo", oppure scarica `superexp-ricevitore-android.apk` dalla pagina delle [versioni](https://github.com/thomasmilici/SuperExp/releases). Serve anche Moonlight, gratuito: lo installa SuperExp, che poi spiega come abbinarlo.
+**Android** (telefoni, tablet e TV): dal codice QR nel trasmettitore, pagina "Aggiungi un dispositivo", oppure scarica `superexp-ricevitore-android.apk` dalla pagina delle [versioni](https://github.com/thomasmilici/SuperExp/releases). Non serve installare altro: il motore di [Moonlight](https://github.com/moonlight-stream/moonlight-android) è già dentro.
+
+## Licenze
+
+L'app Android contiene il motore di Moonlight per Android ed è distribuita con licenza GPL versione 3: [testo e modifiche](ricevitore/android/motore/LEGGIMI.md).
 
 ## Per chi sviluppa
 

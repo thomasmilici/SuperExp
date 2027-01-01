@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "io.github.thomasmilici.superexp"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37 // lo chiede il motore di Moonlight
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -32,6 +32,9 @@ android {
             keyPassword = storePassword
         }
     }
+
+    // Le librerie del motore ripetono gli stessi file di servizio: ne basta uno.
+    packaging.resources.pickFirsts += setOf("META-INF/LICENSE.md", "META-INF/NOTICE.md", "META-INF/versions/9/OSGI-INF/MANIFEST.MF")
 
     buildTypes {
         release {
