@@ -53,6 +53,7 @@ jobs:
       - name: Registri
         if: failure()
         run: |
+          $ErrorActionPreference = 'Continue'
           Get-ChildItem 'C:\Program Files\Apollo\config'
           Get-Content 'C:\Program Files\Apollo\config\sunshine.log' -Tail 80
           Get-Process sunshine*, moonlight*, SuperExp* -ErrorAction SilentlyContinue | Format-Table Name, Id, SessionId
