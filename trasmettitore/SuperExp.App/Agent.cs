@@ -44,9 +44,10 @@ internal sealed class Agent : ApplicationContext
         _show = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => _ui.BeginInvoke(OpenWindow), null, Timeout.Infinite, false);
         _rescan.Tick += (_, _) => Rescan();
         _updates = new Updates(_web, Version);
-        _hourly.Tick += (_, _) => CheckUpdate();
+        _hourly.Tick += (_, _) => { CheckUpdate(); CheckAndroidApp(); };
         _hourly.Start();
         CheckUpdate();
+        CheckAndroidApp();
         Start();
         if (visible) OpenWindow();
     }
@@ -56,6 +57,9 @@ internal sealed class Agent : ApplicationContext
 
     /// <summary>Versione più nuova da installare, se c'è.</summary>
     public string? Update { get; private set; }
+
+    /// <summary>Da dove un telefono o un tablet scarica subito l'app Android. Senza rete non c'è.</summary>
+    public Uri? AndroidApp { get; private set; }
 
     public Host? Host => _host;
     /// <summary>Problema da spiegare nella finestra, se il servizio non è partito.</summary>
@@ -110,6 +114,13 @@ internal sealed class Agent : ApplicationContext
             _tray.ShowBalloonTip(10_000, "SuperExp", $"È disponibile la versione {found}. Fai clic per aggiornare.", ToolTipIcon.Info);
             _window?.Push();
         });
+    }
+
+    private async void CheckAndroidApp()
+    {
+        try { AndroidApp = await _updates.LatestAsync("superexp-ricevitore-android.apk", _stop.Token) ?? AndroidApp; }
+        catch (OperationCanceledException) { return; }
+        _window?.Push();
     }
 
     /// <summary>Scarica l'installer, ne controlla l'impronta e lascia che sostituisca questa copia. Mai durante una partita.</summary>
@@ -232,6 +243,7 @@ internal sealed class Agent : ApplicationContext
             _window.FormClosed += (_, _) => _window = null;
             _window.Show();
         }
+        CheckAndroidApp();
         CheckUpdate(); // chi apre la finestra deve vedere subito se c'è una versione nuova
         if (_window.WindowState == FormWindowState.Minimized) _window.WindowState = FormWindowState.Normal;
         _window.Activate();

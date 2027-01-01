@@ -8,6 +8,7 @@ namespace SuperExp.Core.Tests;
 public sealed class UpdatesTests : IDisposable
 {
     private const string Package = "superexp-trasmettitore-windows-x64.exe";
+    private const string Releases = "https://api.github.com/repos/thomasmilici/SuperExp/releases?per_page=30";
     private readonly string _folder = Directory.CreateTempSubdirectory().FullName;
     private readonly Dictionary<string, string> _web = [];
 
@@ -22,7 +23,7 @@ public sealed class UpdatesTests : IDisposable
     }
 
     private Updates.Updates Updates(string current) => new(new HttpClient(new Fake(_web)), current);
-    private void Publish(params string[] tags) => _web["https://api.github.com/repos/thomasmilici/SuperExp/releases?per_page=30"] =
+    private void Publish(params string[] tags) => _web[Releases] =
         $"[{string.Join(',', tags.Select(t => $$"""{"tag_name":"{{t}}","assets":[{"name":"{{Package}}"}]}"""))}]";
 
     [Theory]
@@ -67,6 +68,27 @@ public sealed class UpdatesTests : IDisposable
 
     [Fact]
     public async Task Senza_versioni_pubblicate_non_c_e_nulla_da_fare() => Assert.Null(await Updates("0.1.0").CheckAsync(Package));
+
+    [Theory]
+    [InlineData("0.1.0-prova.5", "0.2.0-prova.1")] // anche se questa copia è già aggiornata, o lo è di più
+    [InlineData("0.9.0-prova.1", "0.2.0-prova.1")]
+    [InlineData("0.1.0", "0.1.0")]
+    public async Task Per_un_dispositivo_nuovo_da_il_download_della_versione_piu_recente(string current, string expected)
+    {
+        Publish("v0.1.0-prova.5", "v0.2.0-prova.1", "v0.1.0");
+        Assert.Equal($"https://github.com/thomasmilici/SuperExp/releases/download/v{expected}/{Package}", (await Updates(current).LatestAsync(Package))?.ToString());
+    }
+
+    [Fact]
+    public async Task Il_download_salta_le_versioni_senza_quel_pacchetto()
+    {
+        _web[Releases] = """[{"tag_name":"v0.3.0","assets":[{"name":"altro.exe"}]},{"tag_name":"v0.2.0","assets":[{"name":"app.apk"}]}]""";
+        Assert.EndsWith("/v0.2.0/app.apk", (await Updates("0.3.0").LatestAsync("app.apk"))!.ToString());
+        Assert.Null(await Updates("0.3.0").LatestAsync("manca.apk"));
+    }
+
+    [Fact]
+    public async Task Senza_rete_non_c_e_un_download() => Assert.Null(await Updates("0.1.0").LatestAsync(Package));
 
     [Fact]
     public async Task Scarica_il_pacchetto_se_l_impronta_e_giusta()
