@@ -123,6 +123,36 @@ public sealed class ApiTests : IAsyncLifetime
         Assert.Equal("steam:620", (await _web.GetFromJsonAsync<JsonElement>("/v1/status")).GetProperty("running").GetString());
     }
 
+    [Fact]
+    public async Task Chiude_solo_il_gioco_aperto()
+    {
+        var closed = new List<string>();
+        _host.CloseRequested += closed.Add;
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _web.PostAsJsonAsync("/v1/close", new { id = "steam:620" })).StatusCode);
+        SignIn();
+        Library();
+        // Se intanto si è chiuso da solo va bene così.
+        Assert.Equal(HttpStatusCode.NoContent, (await _web.PostAsJsonAsync("/v1/close", new { id = "steam:620" })).StatusCode);
+        Assert.Empty(closed);
+        _host.Launches.Running = "steam:620";
+        Assert.Equal(HttpStatusCode.Conflict, (await _web.PostAsJsonAsync("/v1/close", new { id = "steam:1" })).StatusCode);
+        Assert.Empty(closed);
+        Assert.Equal(HttpStatusCode.NoContent, (await _web.PostAsJsonAsync("/v1/close", new { id = "steam:620" })).StatusCode);
+        Assert.Equal(["steam:620"], closed);
+    }
+
+    [Fact]
+    public async Task Sospende_il_PC_solo_per_un_dispositivo_abbinato()
+    {
+        var asked = 0;
+        _host.SleepRequested += () => asked++;
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _web.PostAsync("/v1/sleep", null)).StatusCode);
+        Assert.Equal(0, asked);
+        SignIn();
+        Assert.Equal(HttpStatusCode.NoContent, (await _web.PostAsync("/v1/sleep", null)).StatusCode);
+        Assert.Equal(1, asked);
+    }
+
     [Theory]
     [InlineData("0000000000000000000000000000000000000000000000000000000000000000")]
     [InlineData("..%2f..%2fdispositivi.json")]

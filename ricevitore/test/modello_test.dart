@@ -69,7 +69,7 @@ void main() {
   });
 
   group('Moonlight', () {
-    List<String> run(Quality q, Screen s) => moonlightArguments('10.0.0.2', q, s);
+    List<String> run(Quality q, Screen s) => moonlightArguments('10.0.0.2', StreamSettings(quality: q), s);
 
     test('chiede la sola voce SuperExp e non chiude il gioco quando si esce', () {
       final a = run(Quality.auto, const Screen(2560, 1440, 120));
@@ -92,5 +92,52 @@ void main() {
       expect(run(Quality.fast, const Screen(3840, 2160, 120)), containsAllInOrder(['1920x1080', '--fps', '120', '--bitrate', '28284']));
       expect(run(Quality.best, const Screen(1920, 1080, 60)), containsAllInOrder(['1920x1080', '--fps', '60', '--bitrate', '20000']));
     });
+
+    test('le modifiche a mano valgono più del profilo, ma non oltre lo schermo', () {
+      const settings = StreamSettings(quality: Quality.fast, height: 2160, fps: 30, mbps: 60, codec: VideoCodec.av1, audio: AudioLayout.surround51, hdr: true, stats: true);
+      expect(moonlightArguments('10.0.0.2', settings, const Screen(2560, 1440, 120)),
+          containsAllInOrder(['2560x1440', '--fps', '30', '--bitrate', '60000', '--video-codec', 'AV1', '--audio-config', '5.1-surround', '--hdr', '--performance-overlay']));
+      expect(run(Quality.auto, const Screen(1920, 1080, 60)), containsAllInOrder(['--video-codec', 'auto', '--audio-config', 'stereo', '--no-hdr', '--no-performance-overlay']));
+      expect(StreamSettings.fromJson(settings.toJson()).toJson(), settings.toJson());
+    });
+
+    test('un file di impostazioni vecchio o rovinato non blocca nulla', () {
+      expect(StreamSettings.fromJson({'quality': 'fast'}).quality, Quality.fast);
+      expect(StreamSettings.fromJson({'quality': 3, 'height': 1, 'fps': 'x', 'codec': null, 'hdr': 'si'}).toJson(), const StreamSettings().toJson());
+    });
+  });
+
+  group('ricerca', () {
+    List<String> find(String text) => [
+          for (final g in searchGames([for (final t in ['Sangue di Drago', 'Incanto di Rovi', 'Andromeda', 'L’ultima città', 'Re di Cenere™', 'Portal 2']) Game(id: t, title: t)], text)) g.title,
+        ];
+
+    test('prima i titoli che cominciano così, poi le parole, poi il resto', () {
+      expect(find('an'), ['Andromeda', 'Sangue di Drago', 'Incanto di Rovi']);
+      expect(find('di'), ['Sangue di Drago', 'Incanto di Rovi', 'Re di Cenere™']);
+      expect(find('d'), ['Sangue di Drago', 'Incanto di Rovi', 'Re di Cenere™', 'Andromeda']);
+    });
+
+    test('accenti, maiuscole e apostrofi non contano', () {
+      expect(find('CITTA'), ['L’ultima città']);
+      expect(find("l'ultima"), ['L’ultima città']);
+      expect(find('portal 2'), ['Portal 2']);
+    });
+
+    test('senza lettere non trova nulla, e i segni non sono comandi', () {
+      expect(find(' '), isEmpty);
+      expect(find('.'), isEmpty);
+      expect(find('zz'), isEmpty);
+    });
+  });
+
+  test('il tempo giocato conta la settimana da lunedì a domenica', () {
+    final friday = DateTime(2027, 1, 1, 21);
+    var time = const PlayTime().add(DateTime(2026, 12, 27, 21), const Duration(hours: 3)); // domenica prima
+    time = time.add(DateTime(2026, 12, 28, 21), const Duration(minutes: 90)).add(friday, const Duration(minutes: 20)).add(friday, const Duration(minutes: 25));
+    expect(time.week(friday), [90, 0, 0, 0, 45, 0, 0]);
+    expect(time.days.length, 2);
+    expect(PlayTime.fromJson(time.toJson()).week(friday), time.week(friday));
+    expect([playedFor(45), playedFor(120), playedFor(380)], ['45 min', '2 h', '6 h 20']);
   });
 }

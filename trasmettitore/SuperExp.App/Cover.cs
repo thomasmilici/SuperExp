@@ -48,7 +48,7 @@ internal sealed class Cover : Form
 
     /// <summary>
     /// Apre il gioco e termina quando si chiude. Da chiamare nel thread della finestra.
-    /// Se si annulla, il gioco resta aperto: SuperExp non lo chiude mai.
+    /// Se si annulla, il gioco resta aperto: lo chiude solo chi gioca, dal ricevitore.
     /// </summary>
     public async Task<int> PlayAsync(CancellationToken stop)
     {

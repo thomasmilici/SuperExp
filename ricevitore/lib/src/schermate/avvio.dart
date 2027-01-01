@@ -16,13 +16,8 @@ class LaunchScreen extends StatelessWidget {
   const LaunchScreen(this.game, {super.key});
   final Game game;
 
-  static const _centro = Offset(1370, 540);
-  static const _raggio = 330.0;
-
   @override
   Widget build(BuildContext context) {
-    final state = StateScope.of(context);
-    final foto = state.image(game.hero) ?? state.image(game.cover);
     final partenza = Selezionabile.centro;
     return GameRoom(
       game: game,
@@ -33,23 +28,10 @@ class LaunchScreen extends StatelessWidget {
           duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : Tema.lunga,
           curve: Tema.entrata,
           builder: (context, t, child) => Positioned.fromRect(
-            rect: Rect.fromCircle(center: Offset.lerp(partenza, _centro, t)!, radius: lerpDouble(15, _raggio, t)!),
-            child: ClipOval(child: child),
+            rect: Rect.fromCircle(center: Offset.lerp(partenza, GameCircle.place.center, t)!, radius: lerpDouble(15, GameCircle.place.width / 2, t)!),
+            child: child!,
           ),
-          child: Builder(
-            builder: (context) => ColoredBox(
-              color: Stanza.of(context).luce,
-              child: foto == null
-                  ? null
-                  : Image.file(
-                      foto,
-                      fit: BoxFit.cover, alignment: const Alignment(.42, 0), filterQuality: FilterQuality.medium,
-                      // Finché l'immagine non è letta si vede la luce, poi il gioco affiora.
-                      frameBuilder: (_, child, frame, _) => AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: Tema.media, child: child),
-                      errorBuilder: (_, _, _) => const SizedBox(),
-                    ),
-            ),
-          ),
+          child: GameCircle(game),
         ),
         Positioned(
           left: Tema.margine, top: 0, bottom: 0, width: 800,
@@ -62,6 +44,34 @@ class LaunchScreen extends StatelessWidget {
           ]),
         ),
       ]),
+    );
+  }
+}
+
+/// L'immagine del gioco dentro il cerchio di luce.
+class GameCircle extends StatelessWidget {
+  const GameCircle(this.game, {super.key});
+  final Game game;
+
+  static final place = Rect.fromCircle(center: const Offset(1370, 540), radius: 330);
+
+  @override
+  Widget build(BuildContext context) {
+    final state = StateScope.of(context);
+    final foto = state.image(game.hero) ?? state.image(game.cover);
+    return ClipOval(
+      child: ColoredBox(
+        color: Stanza.of(context).luce,
+        child: foto == null
+            ? null
+            : Image.file(
+                foto,
+                fit: BoxFit.cover, alignment: const Alignment(.42, 0), filterQuality: FilterQuality.medium,
+                // Finché l'immagine non è letta si vede la luce, poi il gioco affiora.
+                frameBuilder: (_, child, frame, _) => AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: Tema.media, child: child),
+                errorBuilder: (_, _, _) => const SizedBox(),
+              ),
+      ),
     );
   }
 }

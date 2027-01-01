@@ -6,6 +6,7 @@ import '../comandi.dart';
 import '../modello.dart';
 import '../stato.dart';
 import 'comuni.dart';
+import 'rapido.dart';
 import 'scheda.dart';
 
 /// Perché si è aperta la libreria: giocare, oppure scegliere giochi per una raccolta.
@@ -39,6 +40,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return PadScreen(
       on: {
         Pad.b: () => back(context),
+        if (!choosing) Pad.quick: () => openPanel(context, const QuickPanel()),
         if (selected != null) Pad.x: () => open(context, GameScreen(selected.id)),
         if (selected != null && !choosing) Pad.y: () => state.toggleLater(selected),
       },

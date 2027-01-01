@@ -66,6 +66,7 @@ class _OverlayState extends State<_Overlay> {
   FocusNode? _before;
 
   // Quando la copertura sparisce la selezione deve tornare dov'era, altrimenti il controller non muove più nulla.
+  // Se nel frattempo si è aperta un'altra schermata, la selezione è già lì.
   void _remember(bool covered) {
     if (covered == _covered) return;
     _covered = covered;
@@ -74,7 +75,10 @@ class _OverlayState extends State<_Overlay> {
     } else {
       final before = _before;
       _before = null;
-      WidgetsBinding.instance.addPostFrameCallback((_) => before?.context?.mounted ?? false ? before!.requestFocus() : null);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final context = before?.context;
+        if (context != null && context.mounted && (ModalRoute.isCurrentOf(context) ?? true)) before!.requestFocus();
+      });
     }
   }
 
