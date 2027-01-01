@@ -42,6 +42,7 @@ void main() {
     final game = state.games.first;
     expect(await state.play(game, const Screen(1920, 1080, 60)), isTrue, reason: state.problem);
     expect(state.running, game.id);
+    expect(state.tuningProblem, isNull, reason: 'il PC ha applicato le regolazioni prima di avviare il gioco');
     await state.closeGame();
     expect(state.problem, isNull);
     expect(state.running, isNull);
@@ -49,6 +50,21 @@ void main() {
     expect(state.problem, isNull);
     expect(state.link, Link.offline);
   });
+
+  test('misura la rete e si ricorda com’è', () async {
+    final state = AppState(Archive(folder.path));
+    await state.search();
+    await state.refresh(); // la prima volta la prova parte da sola
+    for (var i = 0; i < 300 && !state.network.measured && state.measureProblem == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect(state.measureProblem, isNull);
+    printOnFailure('${state.network.toJson()}');
+    expect(state.network.mbps, greaterThanOrEqualTo(60));
+    expect(AppState(Archive(folder.path)).network.toJson(), state.network.toJson());
+    await state.askTuning();
+    expect(state.tuningProblem, isNull);
+  }, timeout: const Timeout(Duration(minutes: 1)));
 
   test('rifiuta un PC con un certificato diverso', () async {
     final found = (await findPcs()).single;

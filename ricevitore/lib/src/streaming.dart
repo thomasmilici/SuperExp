@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'android.dart';
 import 'pc.dart';
+import 'rete.dart';
 
 class Screen {
   const Screen(this.width, this.height, this.hertz);
@@ -40,11 +42,48 @@ enum AudioLayout {
   final String label, argument;
 }
 
+/// Chi apre le immagini che arrivano.
+enum VideoDecoder {
+  auto('Automatica', 'auto'),
+  hardware('Scheda video', 'hardware'),
+  software('Processore', 'software');
+
+  const VideoDecoder(this.label, this.argument);
+  final String label, argument;
+}
+
+/// Pacchetti in più, per ricostruire quelli persi. Vale sul PC.
+enum Protection {
+  auto('Automatica', null),
+  low('Minima', 10),
+  normal('Normale', 20),
+  high('Alta', 35),
+  highest('Massima', 50);
+
+  const Protection(this.label, this.percent);
+  final String label;
+  final int? percent;
+}
+
+/// Quanto la scheda video del PC lavora su ogni immagine. I nomi viaggiano verso il PC.
+enum Encoder {
+  auto('Come in Apollo'),
+  fast('Veloce'),
+  balanced('Equilibrata'),
+  accurate('Accurata');
+
+  const Encoder(this.label);
+  final String label;
+}
+
 /// Il profilo scelto e le modifiche fatte a mano. Zero vuol dire "come dice il profilo".
 class StreamSettings {
   const StreamSettings({
-    this.quality = Quality.auto, this.height = 0, this.fps = 0, this.mbps = 0,
-    this.codec = VideoCodec.auto, this.audio = AudioLayout.stereo, this.hdr = false, this.stats = false,
+    this.quality = Quality.auto, this.height = 0, this.fps = 0, this.mbps = 0, this.adapt = true,
+    this.codec = VideoCodec.auto, this.decoder = VideoDecoder.auto, this.audio = AudioLayout.stereo,
+    this.protection = Protection.auto, this.encoder = Encoder.auto,
+    this.hdr = false, this.fullColor = false, this.vsync = true, this.pacing = false, this.smallPackets = false,
+    this.audioOnPc = false, this.swapButtons = false, this.stats = false,
   });
 
   static const heights = [0, 720, 1080, 1440, 2160];
@@ -53,37 +92,53 @@ class StreamSettings {
 
   final Quality quality;
   final int height, fps, mbps;
+
+  /// La banda segue quello che si sa della rete.
+  final bool adapt;
   final VideoCodec codec;
+  final VideoDecoder decoder;
   final AudioLayout audio;
-  final bool hdr, stats;
+  final Protection protection;
+  final Encoder encoder;
+  final bool hdr, fullColor, vsync, pacing, smallPackets, audioOnPc, swapButtons, stats;
 
   /// Risoluzione, fotogrammi o banda non sono più quelli del profilo.
   bool get changed => height != 0 || fps != 0 || mbps != 0;
 
-  StreamSettings copyWith({Quality? quality, int? height, int? fps, int? mbps, VideoCodec? codec, AudioLayout? audio, bool? hdr, bool? stats}) => StreamSettings(
-        quality: quality ?? this.quality, height: height ?? this.height, fps: fps ?? this.fps, mbps: mbps ?? this.mbps,
-        codec: codec ?? this.codec, audio: audio ?? this.audio, hdr: hdr ?? this.hdr, stats: stats ?? this.stats,
+  StreamSettings copyWith({
+    Quality? quality, int? height, int? fps, int? mbps, bool? adapt, VideoCodec? codec, VideoDecoder? decoder, AudioLayout? audio,
+    Protection? protection, Encoder? encoder, bool? hdr, bool? fullColor, bool? vsync, bool? pacing, bool? smallPackets, bool? audioOnPc, bool? swapButtons, bool? stats,
+  }) => StreamSettings(
+        quality: quality ?? this.quality, height: height ?? this.height, fps: fps ?? this.fps, mbps: mbps ?? this.mbps, adapt: adapt ?? this.adapt,
+        codec: codec ?? this.codec, decoder: decoder ?? this.decoder, audio: audio ?? this.audio,
+        protection: protection ?? this.protection, encoder: encoder ?? this.encoder,
+        hdr: hdr ?? this.hdr, fullColor: fullColor ?? this.fullColor, vsync: vsync ?? this.vsync, pacing: pacing ?? this.pacing, smallPackets: smallPackets ?? this.smallPackets,
+        audioOnPc: audioOnPc ?? this.audioOnPc, swapButtons: swapButtons ?? this.swapButtons, stats: stats ?? this.stats,
       );
 
   /// Un file vecchio o rovinato vale quanto le scelte predefinite.
   factory StreamSettings.fromJson(Map<String, dynamic> j) {
     int among(List<int> values, Object? value) => values.contains(value) ? value! as int : 0;
+    T named<T extends Enum>(List<T> values, Object? name) => values.asNameMap()[name] ?? values.first;
     return StreamSettings(
-      quality: Quality.values.asNameMap()[j['quality']] ?? Quality.auto,
-      height: among(heights, j['height']), fps: among(rates, j['fps']), mbps: among(bands, j['mbps']),
-      codec: VideoCodec.values.asNameMap()[j['codec']] ?? VideoCodec.auto,
-      audio: AudioLayout.values.asNameMap()[j['audio']] ?? AudioLayout.stereo,
-      hdr: j['hdr'] == true, stats: j['stats'] == true,
+      quality: named(Quality.values, j['quality']),
+      height: among(heights, j['height']), fps: among(rates, j['fps']), mbps: among(bands, j['mbps']), adapt: j['adapt'] != false,
+      codec: named(VideoCodec.values, j['codec']), decoder: named(VideoDecoder.values, j['decoder']), audio: named(AudioLayout.values, j['audio']),
+      protection: named(Protection.values, j['protection']), encoder: named(Encoder.values, j['encoder']),
+      hdr: j['hdr'] == true, fullColor: j['fullColor'] == true, vsync: j['vsync'] != false, pacing: j['pacing'] == true, smallPackets: j['smallPackets'] == true,
+      audioOnPc: j['audioOnPc'] == true, swapButtons: j['swapButtons'] == true, stats: j['stats'] == true,
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'quality': quality.name, 'height': height, 'fps': fps, 'mbps': mbps,
-        'codec': codec.name, 'audio': audio.name, 'hdr': hdr, 'stats': stats,
+        'quality': quality.name, 'height': height, 'fps': fps, 'mbps': mbps, 'adapt': adapt,
+        'codec': codec.name, 'decoder': decoder.name, 'audio': audio.name, 'protection': protection.name, 'encoder': encoder.name,
+        'hdr': hdr, 'fullColor': fullColor, 'vsync': vsync, 'pacing': pacing, 'smallPackets': smallPackets,
+        'audioOnPc': audioOnPc, 'swapButtons': swapButtons, 'stats': stats,
       };
 
-  /// Che cosa si chiede davvero su questo schermo: mai più di quanto può mostrare.
-  StreamPlan on(Screen screen) {
+  /// Che cosa si chiede davvero su questo schermo: mai più di quanto può mostrare e, se si adatta, di quanto la rete porta.
+  StreamPlan on(Screen screen, [Network network = const Network()]) {
     final hertz = screen.hertz < 24 ? 60 : min(120, (screen.hertz + .5).floor());
     final (profileHeight, profileFps) = switch (quality) {
       Quality.auto => (2160, 120),
@@ -91,9 +146,38 @@ class StreamSettings {
       Quality.balanced => (1440, 60),
       Quality.best => (2160, 60),
     };
-    final tall = height == 0 ? profileHeight : height;
-    final w = min(tall * 16 ~/ 9, screen.width), h = min(tall, screen.height), f = min(fps == 0 ? profileFps : fps, hertz);
-    return StreamPlan(w, h, f, mbps == 0 ? _kbps(w, h, f) : mbps * 1000);
+    var tall = height == 0 ? profileHeight : height, f = min(fps == 0 ? profileFps : fps, hertz);
+    int w() => min(tall * 16 ~/ 9, screen.width);
+    int h() => min(tall, screen.height);
+    int ideal() => _kbps(w(), h(), f) * (fullColor ? 2 : 1);
+    if (mbps != 0) return StreamPlan(w(), h(), f, mbps * 1000);
+
+    final limit = adapt ? network.limit : null;
+    if (limit != null && quality == Quality.auto) {
+      // Con poca banda un'immagine più piccola è più pulita. I fotogrammi si tolgono dopo: nei giochi si sentono di più.
+      bool poor() => ideal() > limit * 1.6;
+      void shrink(int least) {
+        for (final smaller in heights.reversed) {
+          if (height == 0 && poor() && smaller >= least && smaller < h()) tall = smaller;
+        }
+      }
+
+      shrink(1080);
+      if (fps == 0 && f > 60 && poor()) f = 60;
+      shrink(720);
+    }
+    final kbps = (ideal() * (adapt ? network.ease : 1)).round();
+    return StreamPlan(w(), h(), f, limit == null ? kbps : min(kbps, limit));
+  }
+
+  /// Le regolazioni che applica il PC. Se Moonlight non accetta la banda da qui, la fa rispettare Apollo.
+  PcTuning onPc(Network network, {required bool moonlightTakesOptions}) {
+    final limit = adapt ? network.limit : null;
+    return PcTuning(
+      lossProtection: protection.percent ?? (adapt ? network.protection : null),
+      maxMbps: moonlightTakesOptions ? null : mbps != 0 ? mbps : limit == null ? null : limit ~/ 1000,
+      encoder: encoder == Encoder.auto ? null : encoder.name,
+    );
   }
 }
 
@@ -111,8 +195,9 @@ String heightLabel(int height) => height == 2160 ? '4K' : '${height}p';
 
 /// Comando per Moonlight. Il gioco lo sceglie il PC: qui si apre sempre la stessa voce.
 /// Ogni scelta è scritta per intero: quello che mostra SuperExp vale più delle impostazioni salvate in Moonlight.
-List<String> moonlightArguments(String host, StreamSettings settings, Screen screen) {
-  final plan = settings.on(screen);
+List<String> moonlightArguments(String host, StreamSettings settings, Screen screen, [Network network = const Network()]) {
+  final plan = settings.on(screen, network);
+  String toggle(String name, bool on) => on ? '--$name' : '--no-$name';
   return [
     'stream', host, 'SuperExp',
     '--resolution', '${plan.width}x${plan.height}',
@@ -120,8 +205,16 @@ List<String> moonlightArguments(String host, StreamSettings settings, Screen scr
     '--bitrate', '${plan.kbps}',
     '--video-codec', settings.codec.argument,
     '--audio-config', settings.audio.argument,
-    settings.hdr ? '--hdr' : '--no-hdr',
-    settings.stats ? '--performance-overlay' : '--no-performance-overlay',
+    '--video-decoder', settings.decoder.argument,
+    // Senza questa opzione la misura la sceglie Moonlight; 1024 è la più piccola che accetta.
+    if (settings.smallPackets) ...['--packet-size', '1024'],
+    toggle('hdr', settings.hdr),
+    toggle('yuv444', settings.fullColor),
+    toggle('vsync', settings.vsync),
+    toggle('frame-pacing', settings.vsync && settings.pacing),
+    toggle('audio-on-host', settings.audioOnPc),
+    toggle('swap-gamepad-buttons', settings.swapButtons),
+    toggle('performance-overlay', settings.stats),
     '--display-mode', 'fullscreen',
     '--keep-awake', '--game-optimization',
     // Uscire dallo streaming non deve chiudere il gioco.
@@ -162,13 +255,19 @@ abstract class Moonlight {
   /// Controlla che si possa giocare, prima di prenotare il gioco sul PC.
   Future<void> check(PairedPc pc);
 
-  /// Apre lo streaming e torna quando finisce.
-  Future<void> watch(PairedPc pc, StreamSettings settings, Screen screen);
+  /// Apre lo streaming e torna quando finisce, con le statistiche se Moonlight le dice.
+  Future<SessionStats?> watch(PairedPc pc, StreamSettings settings, Screen screen, Network network);
+
+  /// Risoluzione, formato e le altre scelte si possono passare da qui.
+  bool get takesOptions;
 }
 
 /// Linux e Windows: Moonlight è un programma avviato da SuperExp.
 class MoonlightDesktop extends Moonlight {
   (String, List<String>)? _found;
+
+  @override
+  bool get takesOptions => true;
 
   @override
   Future<void> check(PairedPc pc) async {
@@ -177,17 +276,20 @@ class MoonlightDesktop extends Moonlight {
   }
 
   @override
-  Future<void> watch(PairedPc pc, StreamSettings settings, Screen screen) async {
+  Future<SessionStats?> watch(PairedPc pc, StreamSettings settings, Screen screen, Network network) async {
     final (program, prefix) = _found!;
     final startedAt = DateTime.now();
-    final process = await Process.start(program, [...prefix, ...moonlightArguments(pc.address, settings, screen)]);
-    // Se nessuno legge l'uscita, dopo un po' Moonlight si bloccherebbe.
-    unawaited(process.stdout.drain<void>());
-    unawaited(process.stderr.drain<void>());
+    final process = await Process.start(program, [...prefix, ...moonlightArguments(pc.address, settings, screen, network)]);
+    // L'uscita va letta tutta, altrimenti dopo un po' Moonlight si bloccherebbe. In fondo ci sono le statistiche.
+    final stats = StatsReader();
+    Future<void> read(Stream<List<int>> output) => output.transform(const Utf8Decoder(allowMalformed: true)).transform(const LineSplitter()).forEach(stats.add);
+    final reading = Future.wait([read(process.stdout), read(process.stderr)]);
     final code = await process.exitCode;
+    await reading.timeout(const Duration(seconds: 1), onTimeout: () => const []);
     if (code != 0 || DateTime.now().difference(startedAt) < const Duration(seconds: 5)) {
       throw const StreamProblem('Lo streaming si è chiuso subito. Controlla che Apollo sia attivo sul PC e che Moonlight sia abbinato.');
     }
+    return stats.result;
   }
 }
 

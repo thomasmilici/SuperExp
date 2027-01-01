@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 import 'pc.dart';
+import 'rete.dart';
 import 'streaming.dart';
 
 const _system = MethodChannel('superexp/android');
@@ -20,6 +21,9 @@ class MoonlightAndroid extends Moonlight {
   MoonlightAndroid({this.apolloPort = 47989});
   final int apolloPort;
 
+  @override
+  bool get takesOptions => false;
+
   Future<bool> installed() async => await _system.invokeMethod<String>('moonlight') != null;
   Future<void> open() => _system.invokeMethod('openMoonlight');
 
@@ -33,10 +37,11 @@ class MoonlightAndroid extends Moonlight {
   }
 
   @override
-  Future<void> watch(PairedPc pc, StreamSettings settings, Screen screen) async {
+  Future<SessionStats?> watch(PairedPc pc, StreamSettings settings, Screen screen, Network network) async {
     final (name, id) = await _ask(pc);
     final opened = await _system.invokeMethod<bool>('stream', {'uuid': id, 'pc': name, 'app': 'SuperExp'});
     if (opened != true) throw const StreamProblem('Moonlight non si apre. Prova ad aggiornarlo.', setup: true);
+    return null;
   }
 
   /// Nome e identificativo con cui Moonlight conosce il PC. Apollo li dice a chiunque sulla rete di casa.

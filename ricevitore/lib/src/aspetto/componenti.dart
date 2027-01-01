@@ -24,14 +24,16 @@ BoxDecoration _piano(BuildContext context, double acceso, double raggio, {double
     );
 
 class Pulsante extends StatelessWidget {
-  const Pulsante(this.label, {super.key, required this.onPressed, this.gioca = false, this.autofocus = false});
+  const Pulsante(this.label, {super.key, required this.onPressed, this.onSelected, this.gioca = false, this.autofocus = false});
   final String label;
   final VoidCallback onPressed;
+  final VoidCallback? onSelected;
   final bool gioca, autofocus;
 
   @override
   Widget build(BuildContext context) => Selezionabile(
         onPressed: onPressed,
+        onSelected: onSelected,
         autofocus: autofocus,
         scala: 1.05,
         builder: (context, acceso) {

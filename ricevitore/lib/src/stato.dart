@@ -8,6 +8,7 @@ import 'android.dart';
 import 'archivio.dart';
 import 'modello.dart';
 import 'pc.dart';
+import 'rete.dart';
 import 'streaming.dart';
 
 enum Link { searching, notFound, confirming, connected, offline }
@@ -23,6 +24,7 @@ class AppState extends ChangeNotifier {
     }
     if (shelf != null) this.shelf = Shelf.fromJson(shelf);
     if (settings != null) streaming = StreamSettings.fromJson(settings);
+    network = Network.fromJson(archive.read('rete') ?? const {});
     playTime = PlayTime.fromJson(archive.read('tempo') ?? const {});
     link = paired ? Link.offline : Link.searching;
   }
@@ -40,6 +42,17 @@ class AppState extends ChangeNotifier {
   Shelf shelf = const Shelf();
   StreamSettings streaming = const StreamSettings();
   PlayTime playTime = const PlayTime();
+  Network network = const Network();
+
+  /// A che punto è la prova della rete, da 0 a 1, e a quale velocità. Null se non è in corso.
+  (double, int)? measuring;
+
+  /// Perché l'ultima prova non è riuscita.
+  String? measureProblem;
+  bool _stopMeasuring = false, _measuredAlone = false;
+
+  /// Perché il PC non applica le regolazioni di Apollo. Null se le applica, o se non si sa ancora.
+  String? tuningProblem;
 
   /// Codice da confrontare con quello sul PC.
   String? code;
@@ -172,6 +185,11 @@ class AppState extends ChangeNotifier {
           archive.write('pc', moved.toJson());
         }
         await _loadImages(client);
+        // La prima volta la rete si prova da sola: così l'adattamento funziona anche se nessuno apre le impostazioni.
+        if (!_measuredAlone && !network.measured && streaming.adapt && running == null) {
+          _measuredAlone = true;
+          unawaited(measure());
+        }
       } on PcProblem catch (e) {
         if (e.notPaired) return forget();
         link = Link.offline;
@@ -230,6 +248,70 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Prova la rete tra il PC e questo dispositivo. Dura circa dieci secondi.
+  Future<void> measure() async {
+    if (measuring != null || !paired) return;
+    measuring = (0, 0);
+    measureProblem = null;
+    _stopMeasuring = false;
+    notifyListeners();
+    final client = PcClient.of(_pc!);
+    try {
+      final result = await measureNetwork(
+        client, network,
+        onStep: (done, mbps) {
+          measuring = (done, mbps);
+          notifyListeners();
+        },
+        stop: () => _stopMeasuring || launching != null,
+      );
+      if (result != null) _learn(result);
+    } on PcProblem catch (e) {
+      measureProblem = e.message;
+    } on Exception {
+      measureProblem = 'La prova si è interrotta. Controlla che il PC sia acceso.';
+    } finally {
+      client.close();
+      measuring = null;
+      notifyListeners();
+    }
+  }
+
+  void stopMeasuring() => _stopMeasuring = true;
+
+  void _learn(Network value) {
+    network = value;
+    archive.write('rete', value.toJson());
+  }
+
+  /// Chiede al PC se può cambiare le impostazioni di Apollo.
+  Future<void> askTuning() async {
+    if (!paired) return;
+    final client = PcClient.of(_pc!);
+    try {
+      tuningProblem = await client.canTune() ? null : 'Apri SuperExp sul PC e scegli "Attiva le regolazioni".';
+    } on PcProblem catch (e) {
+      tuningProblem = e.message;
+    } on Exception {
+      // Il PC è spento: si saprà al prossimo gioco.
+    } finally {
+      client.close();
+      notifyListeners();
+    }
+  }
+
+  // Un PC non ancora preparato non impedisce di giocare: il motivo si legge nella qualità avanzata.
+  Future<void> _tune(PcClient client) async {
+    try {
+      await client.tune(streaming.onPc(network, moonlightTakesOptions: moonlight.takesOptions));
+      tuningProblem = null;
+    } on PcProblem catch (e) {
+      tuningProblem = e.message;
+    } on TimeoutException {
+      tuningProblem = 'L’ultima volta il PC non ha finito in tempo.';
+    }
+  }
+
   /// Dimentica il PC. Libreria e scelte restano.
   void forget() {
     _pc = null;
@@ -257,10 +339,14 @@ class AppState extends ChangeNotifier {
     var left = false;
     try {
       await moonlight.check(_pc!);
+      // Cambiare Apollo lo fa ripartire: con il gioco già aperto lo streaming da riprendere andrebbe perso.
+      if (running != game.id) await _tune(client);
       await client.launch(game.id);
       final startedAt = DateTime.now();
       try {
-        await moonlight.watch(_pc!, streaming, screen);
+        final stats = await moonlight.watch(_pc!, streaming, screen, network);
+        // Con la banda scelta a mano una perdita dice poco della rete.
+        if (stats != null) _learn(network.after(stats, DateTime.now().difference(startedAt), learn: streaming.adapt && streaming.mbps == 0));
       } finally {
         _played(startedAt, DateTime.now().difference(startedAt));
       }

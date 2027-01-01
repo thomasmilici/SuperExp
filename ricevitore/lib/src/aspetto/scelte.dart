@@ -32,11 +32,12 @@ class Opzione extends StatelessWidget {
 
 /// Riga con un valore che si cambia con sinistra e destra. A passa al successivo e, dall'ultimo, torna al primo.
 class Regolazione extends StatelessWidget {
-  const Regolazione(this.label, {super.key, required this.values, required this.index, required this.onChanged, this.autofocus = false});
+  const Regolazione(this.label, {super.key, required this.values, required this.index, required this.onChanged, this.onSelected, this.autofocus = false});
   final String label;
   final List<String> values;
   final int index;
   final ValueChanged<int> onChanged;
+  final VoidCallback? onSelected;
   final bool autofocus;
 
   void _muovi(BuildContext context, TraversalDirection direzione) {
@@ -53,6 +54,7 @@ class Regolazione extends StatelessWidget {
         actions: {DirectionalFocusIntent: CallbackAction<DirectionalFocusIntent>(onInvoke: (i) => _muovi(context, i.direction))},
         child: Selezionabile(
           onPressed: () => onChanged((index + 1) % values.length),
+          onSelected: onSelected,
           autofocus: autofocus,
           spinta: 14,
           builder: (context, acceso) {
