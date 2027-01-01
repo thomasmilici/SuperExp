@@ -69,35 +69,31 @@ jobs:
     timeout-minutes: 30
     env:
       CHIAVE: ${{ secrets.ANDROID_CHIAVE }}
-      PASSWORD_PRESENTE: ${{ secrets.ANDROID_CHIAVE_PASSWORD != '' }}
+      # Servono tutti e due: con uno solo la versione per Windows e Linux resterebbe ferma.
+      PRONTA: ${{ secrets.ANDROID_CHIAVE != '' && secrets.ANDROID_CHIAVE_PASSWORD != '' }}
     steps:
       # Un pacchetto firmato con un'altra chiave non si potrebbe più aggiornare: senza la chiave giusta non si crea.
-      - if: env.CHIAVE == ''
-        run: echo "::warning::Manca il segreto ANDROID_CHIAVE, la versione per Android non viene creata."
-      # Meglio fermarsi subito che dopo dieci minuti di compilazione, con un errore che parla d'altro.
-      - if: env.CHIAVE != '' && env.PASSWORD_PRESENTE != 'true'
-        run: |
-          echo "::error::C'è il segreto ANDROID_CHIAVE ma manca ANDROID_CHIAVE_PASSWORD."
-          exit 1
-      - if: env.CHIAVE != ''
+      - if: env.PRONTA != 'true'
+        run: echo "::warning::Manca il segreto ANDROID_CHIAVE o ANDROID_CHIAVE_PASSWORD, la versione per Android non viene creata."
+      - if: env.PRONTA == 'true'
         uses: actions/checkout@v7
-      - if: env.CHIAVE != ''
+      - if: env.PRONTA == 'true'
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
-      - if: env.CHIAVE != ''
+      - if: env.PRONTA == 'true'
         run: |
           git clone --depth 1 --branch "$FLUTTER" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >>"$GITHUB_PATH"
-      - if: env.CHIAVE != ''
+      - if: env.PRONTA == 'true'
         run: |
           base64 -d <<<"$CHIAVE" >"$RUNNER_TEMP/chiave.p12"
           SUPEREXP_CHIAVE="$RUNNER_TEMP/chiave.p12" VERSIONE="${TAG#v}" NUMERO="$GITHUB_RUN_NUMBER" bash ricevitore/pacchetto-android.sh
           rm "$RUNNER_TEMP/chiave.p12"
         env:
           SUPEREXP_CHIAVE_PASSWORD: ${{ secrets.ANDROID_CHIAVE_PASSWORD }}
-      - if: env.CHIAVE != ''
+      - if: env.PRONTA == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: android
