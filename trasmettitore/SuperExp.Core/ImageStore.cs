@@ -7,7 +7,7 @@ namespace SuperExp.Core;
 public sealed class ImageStore
 {
     private const int LargestImage = 20 * 1024 * 1024;
-    private static readonly HashSet<string> Hosts = ["store-images.s-microsoft.com", "shared.steamstatic.com"];
+    private static readonly HashSet<string> Hosts = ["store-images.s-microsoft.com", "shared.steamstatic.com", "cdn1.epicgames.com", "cdn2.unrealengine.com"];
 
     private readonly string _folder;
     private readonly HttpClient _web;

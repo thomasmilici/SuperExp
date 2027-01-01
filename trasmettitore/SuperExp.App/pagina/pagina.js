@@ -8,7 +8,9 @@ const esiti = {
   InstallFailed: 'Apollo non si è installato. Riavvia il PC e riprova.',
   Failed: 'La preparazione non è finita. Riprova; se succede ancora, riavvia il PC.',
 };
-let stato = null, pagina = 'pc', noti = null;
+const fonti = { steam: 'Steam', xbox: 'Xbox', epic: 'Epic', ea: 'EA', ubisoft: 'Ubisoft', gog: 'GOG',
+  battlenet: 'Battle.net', rockstar: 'Rockstar', riot: 'Riot', amazon: 'Amazon', manuale: 'Aggiunto da te' };
+let stato = null, pagina = 'pc', noti = null, inModifica = null;
 
 // Nomi di giochi e dispositivi arrivano da fuori: entrano solo come testo.
 function crea(tag, testo, classe) {
@@ -38,6 +40,22 @@ function controllo(nome, va, testo) {
   riga.append(crea('i', va ? '✓' : '!'), testo);
   li.append(crea('b', nome), riga);
   return li;
+}
+
+// Solo per i giochi aggiunti a mano: gli altri seguono il loro launcher.
+function comandi(g) {
+  const riga = crea('div', '', 'comandi'), rinomina = crea('button', 'Rinomina', 'testuale'), togli = crea('button', 'Togli', 'testuale');
+  rinomina.setAttribute('aria-label', `Rinomina ${g.titolo}`);
+  togli.setAttribute('aria-label', `Togli ${g.titolo} dall’elenco`);
+  rinomina.onclick = () => {
+    inModifica = g.id;
+    $('nome-gioco').value = g.titolo;
+    $('rinomina').hidden = false;
+    $('nome-gioco').select();
+  };
+  togli.onclick = () => chiedi('dimentica', { id: g.id });
+  riga.append(rinomina, togli);
+  return riga;
 }
 
 function disegna() {
@@ -96,11 +114,14 @@ function disegna() {
     } else figura.append(crea('p', g.titolo));
     // Senza locandina il titolo è già nel riquadro.
     const nome = crea('p', g.locandina ? g.titolo : '');
-    nome.append(crea('small', g.fonte === 'xbox' ? 'Xbox' : 'Steam'));
+    nome.append(crea('small', fonti[g.fonte]));
     li.append(figura, nome);
+    if (g.fonte === 'manuale') li.append(comandi(g));
     return li;
   }));
   $('nessun-gioco').hidden = giochi > 0;
+  $('problema-gioco').textContent = s.problemaGioco ?? '';
+  $('problema-gioco').hidden = !s.problemaGioco;
 
   const r = s.richiesta;
   $('richiesta').hidden = !r;
@@ -143,6 +164,13 @@ $('apollo-copia').onclick = e => {
 $('apollo-apri').onclick = () => chiedi('apollo-apri');
 $('aggiorna').onclick = () => chiedi('aggiorna');
 $('cerca').onclick = () => chiedi('cerca');
+$('scegli').onclick = () => chiedi('scegli');
+$('annulla').onclick = () => $('rinomina').hidden = true;
+$('rinomina').onsubmit = e => {
+  e.preventDefault();
+  chiedi('rinomina', { id: inModifica, nome: $('nome-gioco').value });
+  $('rinomina').hidden = true;
+};
 $('conferma').onclick = () => { chiedi('conferma', { id: stato.richiesta.id }); $('richiesta').hidden = true; };
 $('rifiuta').onclick = () => chiedi('rifiuta', { id: stato.richiesta.id });
 $('avvio').onchange = e => chiedi('avvio', { attivo: e.target.checked });
