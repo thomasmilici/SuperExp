@@ -1,5 +1,7 @@
 using Microsoft.Win32;
 using SuperExp.Core;
+using SuperExp.Core.Ea;
+using SuperExp.Core.Epic;
 using SuperExp.Core.Sessions;
 using SuperExp.Core.Steam;
 using SuperExp.Core.Xbox;
@@ -10,6 +12,8 @@ namespace SuperExp.App;
 /// <summary>Giochi installati su questo PC. Dalla rete arriva solo un identificativo, che si cerca qui.</summary>
 internal sealed class GameSources(Catalog catalog)
 {
+    private static readonly GameArtwork NoArtwork = new(null, null, null);
+
     private readonly PlayHistory _history = new(Path.Combine(AppFolders.Data, "partite.json"));
     private readonly HttpClient _web = new() { Timeout = TimeSpan.FromSeconds(30) };
     private readonly SemaphoreSlim _one = new(1, 1);
@@ -52,24 +56,33 @@ internal sealed class GameSources(Catalog catalog)
         var entries = new List<CatalogEntry>();
         var targets = new Dictionary<string, BridgeTarget>();
         var sources = new Dictionary<string, Func<CancellationToken, Task<GameData?>>>();
+        // Alcuni giochi EA si installano da Steam o da Epic e compaiono anche nel registro: vale il launcher da cui vengono.
+        var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var root = SteamRoot();
         foreach (var game in root is null ? [] : SteamLibrary.Scan(root))
         {
-            var art = Best(game.Id, SteamArtwork.Find(root!, game.AppId));
-            targets[game.Id] = BridgeTarget.From(game, art);
-            entries.Add(new CatalogEntry(game.Id, game.Title, _history.LastPlayed(game.Id, game.LastPlayedAt), art, _data!.Get(game.Id)?.Info));
-            sources[game.Id] = cancel => AskSteam(game.AppId, cancel);
+            folders.Add(game.InstallPath);
+            Add(game.Id, game.Title, game.LastPlayedAt, SteamArtwork.Find(root!, game.AppId), art => BridgeTarget.From(game, art), cancel => AskSteam(game.AppId, cancel));
         }
         foreach (var game in XboxLibrary.Scan())
-        {
-            var art = Best(game.Id, new GameArtwork(null, null, null));
-            targets[game.Id] = BridgeTarget.From(game, art);
-            entries.Add(new CatalogEntry(game.Id, game.Title, _history.LastPlayed(game.Id, null), art, _data!.Get(game.Id)?.Info));
-            sources[game.Id] = cancel => AskMicrosoft(game.PackageFamily, cancel);
-        }
+            Add(game.Id, game.Title, null, NoArtwork, art => BridgeTarget.From(game, art), cancel => AskMicrosoft(game.PackageFamily, cancel));
+        foreach (var game in EpicLibrary.Scan(LauncherFolders.EpicManifests))
+            if (folders.Add(game.InstallPath))
+                Add(game.Id, game.Title, null, NoArtwork, art => BridgeTarget.From(game, art), cancel => AskEpic(game, cancel));
+        foreach (var game in EaLibrary.Scan(LauncherFolders.Ea()))
+            if (folders.Add(game.InstallPath))
+                Add(game.Id, game.Title, null, NoArtwork, art => BridgeTarget.From(game, art), cancel => AskSteam(game.Title, cancel));
         _targets = targets;
         catalog.Replace(entries.OrderBy(e => e.Title, StringComparer.CurrentCultureIgnoreCase));
         return sources;
+
+        void Add(string id, string title, DateTimeOffset? played, GameArtwork local, Func<GameArtwork, BridgeTarget> target, Func<CancellationToken, Task<GameData?>> ask)
+        {
+            var art = Best(id, local);
+            targets[id] = target(art);
+            entries.Add(new CatalogEntry(id, title, _history.LastPlayed(id, played), art, _data!.Get(id)?.Info));
+            sources[id] = ask;
+        }
     }
 
     private IEnumerable<string?> Images(string id) => _data!.Get(id) is { } d ? [d.CoverUrl, d.SpareCoverUrl, d.HeroUrl] : [];
@@ -88,14 +101,23 @@ internal sealed class GameSources(Catalog catalog)
         return new GameData(info, cover, hero);
     }
 
-    // Il catalogo Microsoft non ha il voto di Metacritic, e qualche locandina è solo un logo: se lo stesso gioco è anche su Steam si completa da lì.
+    /// <summary>Lo stesso gioco su Steam, se c'è: l'app EA non ha un catalogo da interrogare, e gli altri negozi non hanno il voto di Metacritic.</summary>
+    private async Task<GameData?> AskSteam(string title, CancellationToken cancel) =>
+        await new SteamStore(_web).FindAsync(title, cancel) is { } appId ? await AskSteam(appId, cancel) : null;
+
     private async Task<GameData?> AskMicrosoft(string family, CancellationToken cancel)
     {
         var data = await new MicrosoftStore(_web).GetAsync(family, cancel);
-        if (data?.StoreTitle is not { } title || await new SteamStore(_web).FindAsync(title, cancel) is not { } appId) return data;
-        var steam = await AskSteam(appId, cancel);
-        return data with { SpareCoverUrl = steam?.CoverUrl, Info = data.Info is { } info ? info with { Metacritic = steam?.Info?.Metacritic } : steam?.Info };
+        return data?.StoreTitle is { } title ? Complete(data, await AskSteam(title, cancel)) : data;
     }
+
+    private async Task<GameData?> AskEpic(EpicGame game, CancellationToken cancel) =>
+        Complete(await new EpicStore(_web, LauncherFolders.EpicCatalog).GetAsync(game.Namespace, game.ItemId, cancel), await AskSteam(game.Title, cancel));
+
+    // Qualche locandina è solo un logo: se lo stesso gioco è anche su Steam, quella di Steam fa da riserva.
+    private static GameData? Complete(GameData? data, GameData? steam) =>
+        data is null || steam is null ? data ?? steam
+            : data with { SpareCoverUrl = steam.CoverUrl, Info = data.Info is { } info ? info with { Metacritic = steam.Info?.Metacritic } : steam.Info };
 
     private static string? SteamRoot() =>
         Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) is string path && Directory.Exists(path) ? Path.GetFullPath(path) : null;

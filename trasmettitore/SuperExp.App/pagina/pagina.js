@@ -2,6 +2,7 @@
 const pc = window.chrome.webview;
 const $ = id => document.getElementById(id);
 const chiedi = (comando, altro = {}) => pc.postMessage({ comando, ...altro });
+const fonti = { steam: 'Steam', xbox: 'Xbox', epic: 'Epic', ea: 'EA' };
 let stato = null, pagina = 'pc', noti = null;
 
 // Nomi di giochi e dispositivi arrivano da fuori: entrano solo come testo.
@@ -80,7 +81,7 @@ function disegna() {
     } else figura.append(crea('p', g.titolo));
     // Senza locandina il titolo è già nel riquadro.
     const nome = crea('p', g.locandina ? g.titolo : '');
-    nome.append(crea('small', g.fonte === 'xbox' ? 'Xbox' : 'Steam'));
+    nome.append(crea('small', fonti[g.fonte]));
     li.append(figura, nome);
     return li;
   }));

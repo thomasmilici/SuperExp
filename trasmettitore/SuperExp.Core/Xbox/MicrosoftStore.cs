@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using SuperExp.Core.Steam;
 
@@ -10,8 +9,6 @@ namespace SuperExp.Core.Xbox;
 /// </summary>
 public sealed class MicrosoftStore(HttpClient web)
 {
-    private static readonly string[] Months = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
-
     // Il negozio dà le categorie solo in inglese. Quelle sconosciute restano come sono.
     private static readonly Dictionary<string, string> Genres = new()
     {
@@ -47,7 +44,7 @@ public sealed class MicrosoftStore(HttpClient web)
                 One(texts.Get("DeveloperName").Text()),
                 One(texts.Get("PublisherName").Text()),
                 [.. product.Get("Properties").Get("Categories").Items().Select(c => c.Text()).OfType<string>().Select(c => Genres.GetValueOrDefault(c, c))],
-                Date(product.Get("MarketProperties").Items().FirstOrDefault().Get("OriginalReleaseDate").Text()),
+                StoreDate.Write(product.Get("MarketProperties").Items().FirstOrDefault().Get("OriginalReleaseDate").Text()),
                 null);
             return new GameData(info, Pick(images, 1200, "Poster", "BrandedKeyArt", "BoxArt"), Pick(images, 2560, "SuperHeroArt", "TitledHeroArt", "Screenshot"),
                 StoreTitle: texts.Get("ProductTitle").Text());
@@ -63,9 +60,4 @@ public sealed class MicrosoftStore(HttpClient web)
     }
 
     private static IReadOnlyList<string> One(string? value) => value is null ? [] : [value];
-
-    // Chi pubblica usa date come il 9998 per dire "non lo so".
-    private static string? Date(string? text) =>
-        DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date) && date.Year is > 1970 and < 2100
-            ? $"{date.Day} {Months[date.Month - 1]} {date.Year}" : null;
 }

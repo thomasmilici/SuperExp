@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using SuperExp.Core;
 using SuperExp.Core.Steam;
 using SuperExp.Core.Xbox;
 
@@ -16,4 +17,9 @@ internal sealed record BridgeTarget(string Id, string Title, string? Hero, Func<
         game.Id, game.Title, art.Hero,
         () => new ProcessStartInfo("explorer.exe") { ArgumentList = { game.LaunchTarget } },
         pid => GameProbe.BelongsTo(pid, game.PackageFamily));
+
+    public static BridgeTarget From(LauncherGame game, GameArtwork art) => new(
+        game.Id, game.Title, art.Hero,
+        () => new ProcessStartInfo(game.LaunchUri) { UseShellExecute = true },
+        pid => GameProbe.RunsFrom(pid, game.InstallPath));
 }
