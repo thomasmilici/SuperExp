@@ -132,7 +132,7 @@ Fonti da confermare una per una **[P]**.
 | Launcher | Fonte | Avvio | Punto debole |
 | --- | --- | --- | --- |
 | Steam (prima versione) | `libraryfolders.vdf`, `appmanifest_*.acf` | `steam://rungameid/ID` | Aggiornamenti in attesa, finestre di scelta |
-| Epic | manifest `.item` in `ProgramData\Epic\EpicGamesLauncher\Data\Manifests` **[V]** | `com.epicgames.launcher://apps/spazio%3Aoggetto%3Aapp?action=launch&silent=true` **[P]** | Launcher non collegato |
+| Epic | launcher nuovo: `%LOCALAPPDATA%\com.epicgames.eglv2\installations.jsonl` **[V]**; launcher vecchio: manifest `.item` in `ProgramData\Epic\EpicGamesLauncher\Data\Manifests` **[V]** | `com.epicgames.launcher://apps/spazio%3Aoggetto%3Aapp?action=launch&silent=true` **[V]** | Launcher non collegato |
 | App EA | cartelle dalle voci di disinstallazione di EA nel registro, poi `__Installer\installerdata.xml` del gioco **[V]** | `origin2://game/launch/?offerIds=contentID` **[P]** | L'elenco dell'app EA è cifrato e non si usa |
 | Xbox | pacchetti dell'utente che contengono `MicrosoftGame.config` | `shell:AppsFolder\famiglia!app` | La cartella cambia a ogni aggiornamento: i processi si riconoscono dalla famiglia del pacchetto |
 | Ubisoft Connect | `HKLM\SOFTWARE\Ubisoft\Launcher\Installs` (32 bit) **[P]** | `uplay://launch/numero/0` **[P]** | Nessun gioco installato su cui provarlo |
@@ -146,6 +146,12 @@ Fonti da confermare una per una **[P]**.
 Le fonti dei launcher che non abbiamo potuto provare vengono dal codice pubblico di Playnite e di GLC.
 
 **Regole comuni.** L'identificativo è il nome del launcher più quello del gioco, per esempio `ea:contentID` o `epic:AppName`. I processi si riconoscono dalla cartella del gioco, come per Steam. Un identificativo con caratteri che cambierebbero il comando si scarta, e un intero disco non vale come cartella di un gioco: chiudendo il gioco si chiuderebbero tutti i programmi di quel disco. Un gioco che compare in due launcher con la stessa cartella si mostra una volta sola, con il launcher da cui viene. Di Epic si ignorano aggiunte, motori, plugin e installazioni a metà.
+
+**I due launcher di Epic.** Alla fine del 2026 Epic ha riscritto il suo launcher. Al primo avvio quello nuovo prende con sé i giochi del vecchio e ne cancella l'elenco: può succedere proprio quando SuperExp avvia un gioco, che così spariva dalla lista mentre era aperto **[V]**. SuperExp legge tutti e due gli elenchi, prima quello nuovo.
+
+- `installations.jsonl` è un registro: per ogni `installationId` vale l'ultima riga **[V]**. Quando il launcher verifica o aggiorna un gioco la riga torna `complete: false` ma conserva `version`, e il gioco resta in lista: visto con una verifica **[V]**, da vedere con un aggiornamento vero **[P]**. Una prima installazione non ha ancora `version` e si ignora **[P]**. `deleted` segna un gioco tolto e `parentInstallationId` un'aggiunta **[P]**.
+- Titoli, categorie e immagini stanno in `cache\prod\catalog-cache.json` **[V]**. È una copia con scadenza: se un gioco manca, il titolo viene dal vecchio manifest che il launcher conserva in `import-scan\v1-items`, poi dalla cartella.
+- Nella stessa cartella `api.json` e `auth` contengono segreti: SuperExp non li apre.
 
 ### Sfogliare, installare e disinstallare
 
@@ -425,7 +431,7 @@ Dopo l'installazione la stessa pagina mostra il codice per l'abbinamento, da con
 - Le immagini si scaricano solo dai server dei negozi, solo se sono davvero JPEG o PNG e fino a 20 MB. Quelle che non servono più si tolgono, sul PC e sul ricevitore.
 - Il gioco in primo piano usa lo sfondo; il titolo è scritto con il carattere di SuperExp, non con il logo del gioco (vedi sezione 22).
 - Se Metacritic manca, la riga non compare. Capita anche con giochi molto noti.
-- **Epic:** gli indirizzi di locandina e sfondo sono già sul PC, nel catalogo del launcher (`Data\Catalog\catcache.bin`, JSON in Base64) **[V]**. I testi no, perché lì le lettere accentate sono perse: arrivano dalla scheda del negozio, cercata con lo spazio dei nomi del gioco (`store-content-ipv4.ak.epicgames.com`) **[V]**. Metacritic e locandina di riserva da Steam, se il titolo è identico.
+- **Epic:** gli indirizzi di locandina e sfondo sono già sul PC, nel catalogo del launcher (`cache\prod\catalog-cache.json` in quello nuovo, `Data\Catalog\catcache.bin` in Base64 in quello vecchio) **[V]**. I testi arrivano dalla scheda del negozio, cercata con lo spazio dei nomi del gioco (`store-content-ipv4.ak.epicgames.com`) **[V]**. Metacritic e locandina di riserva da Steam, se il titolo è identico.
 - **Tutti gli altri launcher e i giochi aggiunti a mano:** scheda e immagini vengono da Steam, poi dal catalogo Microsoft, solo se il titolo è identico; altrimenti resta il riquadro con il titolo. Per quelli aggiunti a mano il titolo si corregge dalla finestra del trasmettitore.
 - IGDB e RAWG chiedono una chiave personale, che non deve mai entrare nel repository: non si usano.
 - Da prevedere: correzione a mano di titolo e locandina anche per i giochi dei launcher.
