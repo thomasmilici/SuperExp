@@ -1,5 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
+
+import 'android.dart';
+import 'pc.dart';
 
 class Screen {
   const Screen(this.width, this.height, this.hertz);
@@ -137,6 +141,54 @@ int _kbps(int width, int height, int fps) {
   }
   final frames = (fps <= 60 ? fps : sqrt(fps / 60) * 60) / 30;
   return (factor * frames * 1000).round();
+}
+
+/// Perché lo streaming non parte, con le parole da mostrare a chi gioca.
+class StreamProblem implements Exception {
+  const StreamProblem(this.message, {this.setup = false});
+  final String message;
+
+  /// Manca qualcosa che si sistema da questo dispositivo, nella schermata di preparazione.
+  final bool setup;
+  @override
+  String toString() => message;
+}
+
+/// Moonlight, che si apre in modo diverso a seconda del sistema.
+abstract class Moonlight {
+  Moonlight();
+  factory Moonlight.here() => Platform.isAndroid ? MoonlightAndroid() : MoonlightDesktop();
+
+  /// Controlla che si possa giocare, prima di prenotare il gioco sul PC.
+  Future<void> check(PairedPc pc);
+
+  /// Apre lo streaming e torna quando finisce.
+  Future<void> watch(PairedPc pc, StreamSettings settings, Screen screen);
+}
+
+/// Linux e Windows: Moonlight è un programma avviato da SuperExp.
+class MoonlightDesktop extends Moonlight {
+  (String, List<String>)? _found;
+
+  @override
+  Future<void> check(PairedPc pc) async {
+    _found = await findMoonlight();
+    if (_found == null) throw const StreamProblem('Moonlight non è installato su questo dispositivo.');
+  }
+
+  @override
+  Future<void> watch(PairedPc pc, StreamSettings settings, Screen screen) async {
+    final (program, prefix) = _found!;
+    final startedAt = DateTime.now();
+    final process = await Process.start(program, [...prefix, ...moonlightArguments(pc.address, settings, screen)]);
+    // Se nessuno legge l'uscita, dopo un po' Moonlight si bloccherebbe.
+    unawaited(process.stdout.drain<void>());
+    unawaited(process.stderr.drain<void>());
+    final code = await process.exitCode;
+    if (code != 0 || DateTime.now().difference(startedAt) < const Duration(seconds: 5)) {
+      throw const StreamProblem('Lo streaming si è chiuso subito. Controlla che Apollo sia attivo sul PC e che Moonlight sia abbinato.');
+    }
+  }
 }
 
 /// Moonlight installato sul dispositivo, oppure null.

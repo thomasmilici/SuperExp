@@ -74,7 +74,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   final game = state.games[i];
                   return Locandina(
                     key: ValueKey(game.id),
-                    title: game.title, image: state.image(game.cover), autofocus: i == 0, segno: chosen(game), spenta: state.link == Link.offline,
+                    title: game.title, image: state.image(game.cover), autofocus: i == 0, segno: chosen(game), spenta: state.link == Link.offline, dueTocchi: !choosing,
                     onSelected: () => setState(() => _selected = game),
                     onPressed: () => press(game),
                   );

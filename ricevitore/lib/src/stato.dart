@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 import 'aggiornamenti.dart';
+import 'android.dart';
 import 'archivio.dart';
 import 'modello.dart';
 import 'pc.dart';
@@ -13,7 +14,7 @@ enum Link { searching, notFound, confirming, connected, offline }
 
 /// Stato unico dell'app: le schermate lo leggono e chiamano i suoi comandi.
 class AppState extends ChangeNotifier {
-  AppState(this.archive) {
+  AppState(this.archive, {Moonlight? moonlight}) : moonlight = moonlight ?? Moonlight.here() {
     final pc = archive.read('pc'), library = archive.read('libreria'), shelf = archive.read('scelte'), settings = archive.read('impostazioni');
     if (pc != null) _pc = PairedPc.fromJson(pc);
     if (library != null) {
@@ -27,9 +28,11 @@ class AppState extends ChangeNotifier {
   }
 
   final Archive archive;
+  final Moonlight moonlight;
   PairedPc? _pc;
   String? _revision;
   Timer? _timer, _daily;
+  AppLifecycleListener? _lifecycle;
   bool _busy = false;
 
   Link link = Link.searching;
@@ -53,6 +56,9 @@ class AppState extends ChangeNotifier {
   /// Ultimo problema da spiegare a chi gioca.
   String? problem;
 
+  /// Il problema si risolve da qui: si mostra come preparare Moonlight.
+  bool setup = false;
+
   /// Versione più nuova da installare.
   String? update;
   bool updating = false;
@@ -73,11 +79,18 @@ class AppState extends ChangeNotifier {
   }
 
   void start() {
-    _timer = Timer.periodic(const Duration(seconds: 15), (_) => refresh());
+    // Su un telefono l'app resta aperta anche quando se ne usa un'altra: lì non deve consumare batteria.
+    _timer = Timer.periodic(const Duration(seconds: 15), (_) => _hidden ? null : refresh());
+    _lifecycle = AppLifecycleListener(onShow: refresh);
     paired ? refresh() : search();
     _daily = Timer.periodic(const Duration(days: 1), (_) => _checkUpdate());
     _checkUpdate();
   }
+
+  static bool get _hidden => switch (WidgetsBinding.instance.lifecycleState) {
+        AppLifecycleState.hidden || AppLifecycleState.paused || AppLifecycleState.detached => true,
+        _ => false,
+      };
 
   Future<void> _checkUpdate() async {
     update = await checkUpdate() ?? update;
@@ -86,12 +99,14 @@ class AppState extends ChangeNotifier {
 
   /// Installa la versione nuova e riapre SuperExp. Mai durante una partita.
   Future<void> installNow() async {
-    if (updating || launching != null) return;
+    final version = update;
+    if (updating || launching != null || version == null) return;
     updating = true;
     notifyListeners();
-    if (await installUpdate()) return restart();
+    final done = await installUpdate(version);
+    if (done && !Platform.isAndroid) return restart();
     updating = false;
-    problem = 'Aggiornamento non riuscito. La versione che stai usando resta al suo posto.';
+    if (!done) problem = 'Aggiornamento non riuscito. La versione che stai usando resta al suo posto.';
     notifyListeners();
   }
 
@@ -99,6 +114,7 @@ class AppState extends ChangeNotifier {
   void dispose() {
     _timer?.cancel();
     _daily?.cancel();
+    _lifecycle?.dispose();
     super.dispose();
   }
 
@@ -114,7 +130,7 @@ class AppState extends ChangeNotifier {
         }
         final client = PcClient(pcs.first.address, pcs.first.port);
         try {
-          final pc = await client.pair(Platform.localHostname, pcs.first.name, (c) {
+          final pc = await client.pair(Platform.isAndroid ? await androidDeviceName() : Platform.localHostname, pcs.first.name, (c) {
             code = c;
             link = Link.confirming;
             notifyListeners();
@@ -225,6 +241,7 @@ class AppState extends ChangeNotifier {
 
   void clearProblem() {
     problem = null;
+    setup = false;
     notifyListeners();
   }
 
@@ -234,32 +251,28 @@ class AppState extends ChangeNotifier {
     if (launching != null || !paired) return false;
     launching = game;
     problem = null;
+    setup = false;
     notifyListeners();
     final client = PcClient.of(_pc!);
     var left = false;
     try {
-      final moonlight = await findMoonlight();
-      if (moonlight == null) {
-        problem = 'Moonlight non è installato su questo dispositivo.';
-        return false;
-      }
+      await moonlight.check(_pc!);
       await client.launch(game.id);
-      final (program, prefix) = moonlight;
       final startedAt = DateTime.now();
-      final process = await Process.start(program, [...prefix, ...moonlightArguments(_pc!.address, streaming, screen)]);
-      // Se nessuno legge l'uscita, dopo un po' Moonlight si bloccherebbe.
-      unawaited(process.stdout.drain<void>());
-      unawaited(process.stderr.drain<void>());
-      final code = await process.exitCode;
-      final lasted = DateTime.now().difference(startedAt);
-      if (code != 0 || lasted < const Duration(seconds: 5)) {
-        problem = 'Lo streaming si è chiuso subito. Controlla che Apollo sia attivo sul PC e che Moonlight sia abbinato.';
+      try {
+        await moonlight.watch(_pc!, streaming, screen);
+      } finally {
+        _played(startedAt, DateTime.now().difference(startedAt));
       }
-      if (lasted.inMinutes > 0) {
-        playTime = playTime.add(startedAt, lasted);
-        archive.write('tempo', playTime.toJson());
+      left = await _stillOpen(client, game);
+      if (!left && running == null && moonlight is MoonlightAndroid && DateTime.now().difference(startedAt) < const Duration(minutes: 1)) {
+        // Moonlight non dice come è andata: se si torna subito e sul PC non c'è niente di aperto, di solito manca un passaggio.
+        problem = 'Se il gioco non è partito, controlla questi passaggi.';
+        setup = true;
       }
-      left = await _stillOpen(client, game) && problem == null;
+    } on StreamProblem catch (e) {
+      problem = e.message;
+      setup = e.setup;
     } on PcProblem catch (e) {
       problem = e.message;
     } on Exception {
@@ -275,6 +288,12 @@ class AppState extends ChangeNotifier {
   }
 
   // Si chiede prima di togliere l'attesa, così la Home non compare per un attimo.
+  void _played(DateTime from, Duration lasted) {
+    if (lasted.inMinutes == 0) return;
+    playTime = playTime.add(from, lasted);
+    archive.write('tempo', playTime.toJson());
+  }
+
   Future<bool> _stillOpen(PcClient client, Game game) async {
     try {
       running = await client.runningGame();

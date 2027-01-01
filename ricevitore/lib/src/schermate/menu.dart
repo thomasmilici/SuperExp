@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../android.dart';
 import '../aspetto/componenti.dart';
 import '../aspetto/tema.dart';
 import '../comandi.dart';
@@ -11,6 +12,7 @@ import 'avanzate.dart';
 import 'cerca.dart';
 import 'comuni.dart';
 import 'libreria.dart';
+import 'moonlight.dart';
 
 /// Pannello laterale: la schermata sotto resta visibile, scurita.
 class MenuScreen extends StatelessWidget {
@@ -19,6 +21,7 @@ class MenuScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = StateScope.of(context);
+    final moonlight = state.moonlight;
     final fondo = Tinte.neutre.fondo;
     return PadScreen(
       on: {Pad.b: () => back(context), Pad.menu: () => back(context)},
@@ -50,7 +53,10 @@ class MenuScreen extends StatelessWidget {
               const SizedBox(height: 10),
               Voce('Cerca', onPressed: () => open(context, const SearchScreen())),
               const SizedBox(height: 10),
-              Voce('Qualità dello streaming', note: state.quality.label, onPressed: () => open(context, const QualityScreen())),
+              if (moonlight is MoonlightAndroid)
+                Voce('Moonlight', note: 'Qualità e preparazione', onPressed: () => openMoonlight(context, moonlight))
+              else
+                Voce('Qualità dello streaming', note: state.quality.label, onPressed: () => open(context, const QualityScreen())),
               const SizedBox(height: 10),
               Voce('Aggiorna la libreria', note: state.link == Link.connected ? 'Collegato a ${state.pcName}' : '${state.pcName} non risponde', onPressed: state.refresh),
               const SizedBox(height: 10),

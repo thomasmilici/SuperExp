@@ -25,7 +25,8 @@ class Archive {
     final file = p.join(folder, '$name.json');
     final temporary = File('$file.nuovo')..writeAsStringSync('');
     // Il collegamento contiene il token: solo questo utente deve poterlo leggere.
-    if (!Platform.isWindows) Process.runSync('chmod', ['600', temporary.path]);
+    // Su Android la cartella dell'app è già chiusa alle altre.
+    if (!Platform.isWindows && !Platform.isAndroid) Process.runSync('chmod', ['600', temporary.path]);
     temporary
       ..writeAsStringSync(jsonEncode(value), flush: true)
       ..renameSync(file);

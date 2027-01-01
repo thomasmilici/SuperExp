@@ -292,29 +292,40 @@ class _TastoPainter extends CustomPainter {
 
 /// I comandi in basso, sempre uguali e sempre allo stesso posto.
 class BarraComandi extends StatelessWidget {
-  const BarraComandi({super.key, required this.hints, this.menu, this.rapido = false});
+  const BarraComandi({super.key, required this.hints, this.menu, this.rapido = false, this.onTocco});
   final List<(String, String)> hints;
   final String? menu;
 
   /// Da qui si apre il pannello rapido.
   final bool rapido;
 
+  /// Senza controller ogni comando si può toccare: riceve il tasto disegnato.
+  final ValueChanged<String>? onTocco;
+
   @override
   Widget build(BuildContext context) {
-    Widget comando(String tasto, String testo) => Row(mainAxisSize: MainAxisSize.min, children: [
-          Tasto(tasto),
-          const SizedBox(width: 12),
-          Text(testo, style: Tema.base.copyWith(fontSize: 25, fontWeight: FontWeight.w600)),
-        ]);
+    Widget comando(String tasto, String testo) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTocco == null ? null : () => onTocco!(tasto),
+          // Lo spazio intorno fa parte del comando: un dito è più largo del testo.
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 28),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Tasto(tasto),
+              const SizedBox(width: 12),
+              Text(testo, style: Tema.base.copyWith(fontSize: 25, fontWeight: FontWeight.w600)),
+            ]),
+          ),
+        );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(Tema.margine, 0, Tema.margine, 28),
+      padding: const EdgeInsets.symmetric(horizontal: Tema.margine - 22),
       child: SizedBox(
-        height: 44,
+        height: 100,
         child: Row(children: [
-          if (menu != null) ...[comando('≡', menu!), const SizedBox(width: 44)],
+          if (menu != null) comando('≡', menu!),
           if (rapido) comando(Tasto.rapido, 'Pannello rapido'),
           const Spacer(),
-          for (final (tasto, testo) in hints) ...[const SizedBox(width: 44), comando(tasto, testo)],
+          for (final (tasto, testo) in hints) comando(tasto, testo),
         ]),
       ),
     );
@@ -348,7 +359,7 @@ class Schede extends StatelessWidget {
 
 /// Locandina da scegliere. Quando è accesa cresce e ha un bordo chiaro.
 class Locandina extends StatelessWidget {
-  const Locandina({super.key, required this.title, required this.onPressed, this.onSelected, this.image, this.width, this.height, this.position, this.autofocus = false, this.spenta = false, this.segno = false});
+  const Locandina({super.key, required this.title, required this.onPressed, this.onSelected, this.image, this.width, this.height, this.position, this.autofocus = false, this.spenta = false, this.segno = false, this.dueTocchi = true});
   final String title;
   final VoidCallback onPressed;
   final VoidCallback? onSelected;
@@ -362,12 +373,16 @@ class Locandina extends StatelessWidget {
   /// Il gioco è già nella raccolta che si sta riempiendo.
   final bool segno;
 
+  /// Con il dito il primo tocco la sceglie, il secondo la apre.
+  final bool dueTocchi;
+
   @override
   Widget build(BuildContext context) => Selezionabile(
         onPressed: onPressed,
         onSelected: onSelected,
         autofocus: autofocus,
         scala: 1.09,
+        dueTocchi: dueTocchi,
         builder: (context, acceso) => SizedBox(
           width: width,
           height: height,
@@ -447,8 +462,9 @@ class _SenzaLocandina extends StatelessWidget {
 
 /// Ultimo posto della fila, per aggiungere un gioco.
 class Aggiungi extends StatelessWidget {
-  const Aggiungi({super.key, required this.onPressed});
+  const Aggiungi({super.key, required this.onPressed, this.width = 220});
   final VoidCallback onPressed;
+  final double width;
   @override
   Widget build(BuildContext context) => Selezionabile(
         onPressed: onPressed,
@@ -456,7 +472,7 @@ class Aggiungi extends StatelessWidget {
         builder: (context, acceso) {
           final colore = tra(Tema.testo, Tema.nero, acceso);
           return Container(
-            width: 220,
+            width: width,
             decoration: BoxDecoration(
               color: Tema.acceso.withValues(alpha: acceso),
               borderRadius: BorderRadius.circular(Tema.raggio),

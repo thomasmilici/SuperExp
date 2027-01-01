@@ -2,11 +2,13 @@ import 'dart:math';
 
 import 'package:flutter/widgets.dart';
 
+import 'android.dart';
 import 'aspetto/tema.dart';
 import 'schermate/avvio.dart';
 import 'schermate/collega.dart';
 import 'schermate/comuni.dart';
 import 'schermate/home.dart';
+import 'schermate/moonlight.dart';
 import 'stato.dart';
 
 class SuperExpApp extends StatelessWidget {
@@ -35,12 +37,16 @@ class _Start extends StatelessWidget {
 }
 
 /// Le schermate sono pensate per 1920x1080 e si ingrandiscono con lo schermo, così dal divano si legge sempre uguale.
+///
+/// Un telefono è molto più piccolo di quanto sia vicino: lì tutto cresce di un ottavo e si rinuncia allo spazio vuoto.
 class Scaled extends StatelessWidget {
   const Scaled({super.key, required this.child});
   final Widget child;
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final scale = min(box.maxWidth / 1920, box.maxHeight / 1080);
+        // Le TV Android dichiarano 540 punti di altezza, i telefoni meno di 480.
+        final design = box.biggest.shortestSide < 500 ? const Size(1706, 960) : const Size(1920, 1080);
+        final scale = min(box.maxWidth / design.width, box.maxHeight / design.height);
         if (scale <= 0) return const SizedBox();
         final size = Size(box.maxWidth / scale, box.maxHeight / scale);
         return FittedBox(
@@ -86,6 +92,7 @@ class _OverlayState extends State<_Overlay> {
   Widget build(BuildContext context) {
     final child = widget.child;
     final state = StateScope.of(context);
+    final moonlight = state.moonlight;
     final launching = state.launching, problem = state.paired ? state.problem : null;
     final covered = launching != null || problem != null;
     _remember(covered);
@@ -93,6 +100,8 @@ class _OverlayState extends State<_Overlay> {
       ExcludeFocus(excluding: covered, child: child),
       if (launching != null)
         LaunchScreen(launching)
+      else if (problem != null && state.setup && moonlight is MoonlightAndroid)
+        MoonlightScreen(moonlight, problem: problem, onClose: state.clearProblem)
       else if (problem != null)
         ProblemScreen(problem),
     ]);

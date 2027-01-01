@@ -21,5 +21,12 @@ void main() {
     expect(updateFrom({'message': 'Not Found'}, '0.1.0'), isNull);
   });
 
+  test('trova nel SHA256SUMS l’impronta del suo file', () {
+    final sums = '${'a' * 64}  superexp-ricevitore-linux-x64.tar.gz\n${'B' * 64} *superexp-ricevitore-android.apk\n';
+    expect(sumFor('superexp-ricevitore-android.apk', sums), 'b' * 64);
+    expect(sumFor('superexp-ricevitore.apk', sums), isNull);
+    expect(sumFor('superexp-ricevitore-android.apk', 'pagina di errore'), isNull);
+  });
+
   test('chi compila da sé non riceve avvisi', () => expect(updateFrom({'tag_name': 'v9.0.0'}, ''), isNull));
 }
