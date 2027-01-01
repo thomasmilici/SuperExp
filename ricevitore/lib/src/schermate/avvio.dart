@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/widgets.dart';
@@ -18,7 +19,7 @@ class LaunchScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final partenza = Selezionabile.centro;
+    final partenza = Selezionabile.centro, arrivo = GameCircle.place(context), stretto = Tema.stretto(context);
     return GameRoom(
       game: game,
       show: Proiezione.alone,
@@ -28,14 +29,14 @@ class LaunchScreen extends StatelessWidget {
           duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : Tema.lunga,
           curve: Tema.entrata,
           builder: (context, t, child) => Positioned.fromRect(
-            rect: Rect.fromCircle(center: Offset.lerp(partenza, GameCircle.place.center, t)!, radius: lerpDouble(15, GameCircle.place.width / 2, t)!),
+            rect: Rect.fromCircle(center: Offset.lerp(partenza, arrivo.center, t)!, radius: lerpDouble(15, arrivo.width / 2, t)!),
             child: child!,
           ),
           child: GameCircle(game),
         ),
         Positioned(
-          left: Tema.margine, top: 0, bottom: 0, width: 800,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+          left: Tema.margine, top: stretto ? arrivo.bottom + 60 : 0, bottom: 0, width: 800,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: stretto ? MainAxisAlignment.start : MainAxisAlignment.center, children: [
             Text('Sto preparando', style: Tema.grande),
             const SizedBox(height: 10),
             Titolo(game.title, larghezza: 760, corpo: 112),
@@ -53,7 +54,14 @@ class GameCircle extends StatelessWidget {
   const GameCircle(this.game, {super.key});
   final Game game;
 
-  static final place = Rect.fromCircle(center: const Offset(1370, 540), radius: 330);
+  /// A destra del testo. Su uno schermo più alto che largo sopra, nello spazio che il testo lascia, oppure da nessuna parte.
+  static Rect place(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    if (!Tema.stretto(context)) return Rect.fromCircle(center: Offset(min(1370, size.width - 336), size.height / 2), radius: 330);
+    const sopra = 130.0, sotto = 850.0;
+    final raggio = min(330.0, (size.height - sopra - sotto) / 2 - 20);
+    return Rect.fromCircle(center: Offset(size.width / 2, sopra + (size.height - sopra - sotto) / 2), radius: raggio < 90 ? 0 : raggio);
+  }
 
   @override
   Widget build(BuildContext context) {

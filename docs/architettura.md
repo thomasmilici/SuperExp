@@ -1,6 +1,6 @@
 # SuperExp: architettura
 
-Versione 0.3, 31/12/2026.
+Versione 0.4, 1/1/2027.
 Legenda: **[V]** verificato nelle fonti, **[P]** da provare sull'hardware, **[D]** decisione proposta.
 
 ## 1. Sintesi
@@ -39,7 +39,7 @@ Lo schermo virtuale nasce quando parte lo streaming **[V]**, quindi il gioco si 
 | Ricevitore | Flutter | Un solo codice per Ubuntu, Windows e Android; disegna da sé, senza browser | Tauri: la libreria per controller su cui si appoggia non copre Android **[V]**. Electron: niente Android, più memoria |
 | Controller | Pacchetto Flutter con supporto ai tre sistemi | Ne esistono diversi **[V]**; la qualità su Linux va misurata **[P]** | Codice nativo per ogni sistema: solo come riserva |
 | Trasmettitore | C# / .NET LTS | Accesso diretto a sessioni, energia, processi e servizi di Windows | Node, Python: più fragili per servizi e sessioni |
-| Streaming | Moonlight e Apollo installati a parte, usati come processi esterni | Meno codice da mantenere, aggiornamenti indipendenti | Incorporare Moonlight: troppo per la prima versione |
+| Streaming | Moonlight e Apollo usati come processi esterni; se mancano li installa e li configura SuperExp, scaricandoli dalle pagine ufficiali (sezione 8). Su Android Moonlight è un'altra app | Meno codice da mantenere, aggiornamenti indipendenti | Incorporare Moonlight: troppo per la prima versione. Metterli nei pacchetti: più pesanti, e ogni loro versione obbligherebbe a una nostra |
 
 ## 4. Struttura interna
 
@@ -49,7 +49,7 @@ Lo schermo virtuale nasce quando parte lo streaming **[V]**, quindi il gioco si 
 
 - *Agente*, nella sessione utente, senza privilegi elevati: rete, catalogo, avvio giochi, blocco sessione, icona e finestra.
 - *Ponte*, lanciato da Apollo.
-- *Aiutante con privilegi*, solo per installare, scrivere la voce in Apollo e aggiornare.
+- *Aiutante con privilegi*, solo per installare, scrivere la voce in Apollo, aggiornare e cambiare poche impostazioni di Apollo (sezione 11).
 - *Adattatori*, uno per launcher e uno per lo streaming (Apollo oggi, Sunshine domani).
 
 ## 5. Protocollo
@@ -80,7 +80,13 @@ La connessione è cifrata, con certificato fissato e token, quindi non servono a
 | GET | `/v1/artwork/{hash}` | nessuna | immagine | 10 s |
 | POST | `/v1/launch` | `{id}` | nessuna: il gioco è prenotato per 60 s | 10 s |
 | POST | `/v1/close` | `{id}` | nessuna: il PC comincia a chiudere il gioco; 409 se ne è aperto un altro | 10 s |
+| POST | `/v1/stream/pair` | `{pin}`: il codice di 4 cifre appena dato a Moonlight | nessuna se Apollo lo ha accettato; 202 se Moonlight non ha ancora bussato; 409 `apollo_password` o `stream_unavailable` | 10 s |
 | POST | `/v1/sleep` | nessuna | nessuna: il PC si sospende dopo un secondo | 10 s |
+| GET | `/v1/stream/tuning` | nessuna | `{prepared}`: il PC può cambiare le impostazioni di Apollo | 10 s |
+| POST | `/v1/stream/tuning` | `{lossProtection?, maxMbps?, encoder?}`: numeri in un intervallo, oppure una di tre parole | nessuna: Apollo usa già i valori nuovi; 409 se c'è un gioco aperto o il PC non è preparato | 45 s |
+| POST | `/v1/network/probe` | `{mbps}`, da 1 a 300 | `{ticket}`: permesso per una prova, vale 10 s e solo per chi l'ha chiesto | 10 s |
+
+**Prova della rete.** Con il permesso ricevuto il ricevitore manda un saluto UDP alla porta della scoperta; il PC risponde per 1,2 secondi con pacchetti da 1400 byte, numerati, alla velocità chiesta. Senza permesso il PC non risponde, quindi la prova non può essere usata per riempire di dati un altro dispositivo.
 
 **Avvio.** Apollo ha una sola voce, "SuperExp", che lancia il ponte. Il ricevitore prenota il gioco e apre lo streaming; Apollo avvia il ponte, il ponte ritira la prenotazione dall'agente e apre il gioco. Così le voci di Apollo non vanno riscritte a ogni gioco e dalla rete non arriva mai un comando.
 
@@ -96,7 +102,7 @@ La libreria viaggia sempre intera: anche con centinaia di giochi sono poche cent
 
 **Eventi** (non ancora presenti, per ora il ricevitore chiede `/v1/status`): `host.ready`, `library.sync.started`, `library.sync.completed`, `game.launching`, `game.needsAttention`, `game.ready`, `game.exited {reason: normal|crash}`, `host.error`, `host.shuttingDown`, `update.available`. Heartbeat ogni 5 s; tre mancati significano scollegato.
 
-**Errori:** `{code, message, retryable}` con codici `unauthorized`, `unknown_game`, `already_running`, `pc_in_use`, `launcher_attention`, `launch_timeout`, `stream_unavailable`, `protocol_mismatch`.
+**Errori:** `{code, message, retryable}` con codici `unauthorized`, `unknown_game`, `already_running`, `pc_in_use`, `launcher_attention`, `launch_timeout`, `stream_unavailable`, `apollo_password`, `bad_pin`, `protocol_mismatch`.
 
 ## 6. Dati di un gioco
 
@@ -113,18 +119,59 @@ Fonti da confermare una per una **[P]**.
 | Launcher | Fonte | Avvio | Punto debole |
 | --- | --- | --- | --- |
 | Steam (prima versione) | `libraryfolders.vdf`, `appmanifest_*.acf` | `steam://rungameid/ID` | Aggiornamenti in attesa, finestre di scelta |
-| Epic | manifest `.item` in ProgramData | URI `com.epicgames.launcher://` | Launcher non collegato |
+| Epic | manifest `.item` in `ProgramData\Epic\EpicGamesLauncher\Data\Manifests` **[V]** | `com.epicgames.launcher://apps/spazio%3Aoggetto%3Aapp?action=launch&silent=true` **[P]** | Launcher non collegato |
+| App EA | cartelle dalle voci di disinstallazione di EA nel registro, poi `__Installer\installerdata.xml` del gioco **[V]** | `origin2://game/launch/?offerIds=contentID` **[P]** | L'elenco dell'app EA è cifrato e non si usa |
 | Xbox | pacchetti dell'utente che contengono `MicrosoftGame.config` | `shell:AppsFolder\famiglia!app` | La cartella cambia a ogni aggiornamento: i processi si riconoscono dalla famiglia del pacchetto |
-| GOG | registro di Windows | Galaxy o eseguibile | Dati di gioco parziali |
-| Manuali | elenco scritto sul PC | eseguibile scelto sul PC | Nessuno dal ricevitore |
+| Ubisoft Connect | `HKLM\SOFTWARE\Ubisoft\Launcher\Installs` (32 bit) **[P]** | `uplay://launch/numero/0` **[P]** | Nessun gioco installato su cui provarlo |
+| GOG | programmi di Windows (`numero_is1`) e `goggame-numero.info` nella cartella **[P]** | Galaxy, se c'è; altrimenti il programma del gioco **[P]** | Come sopra |
+| Battle.net | programmi di Windows, `--uid=` nel comando per disinstallare **[P]** | `Battle.net.exe --exec="launch CODICE"` **[P]** | Battle.net deve essere già aperto: lo apre SuperExp. Un gioco fuori dall'elenco dei codici apre la sua pagina, dove premere Gioca |
+| Rockstar | programmi di Windows, `-uninstall=` **[P]** | `Launcher.exe -launchTitleInFolder "cartella"` **[P]** | Come Ubisoft |
+| Riot | programmi di Windows, `--uninstall-product=` **[P]** | `RiotClientServices.exe --launch-product=… --launch-patchline=…` **[P]** | Come Ubisoft |
+| Amazon | programmi di Windows, `Amazon Game Remover.exe -m Game -p` **[P]** | `amazon-games://play/…` **[P]** | Come Ubisoft |
+| Manuali | `manuali.json`, scritto dalla finestra del trasmettitore | il programma scelto sul PC | Nessuno dal ricevitore: dalla rete non si aggiunge niente |
+
+Le fonti dei launcher che non abbiamo potuto provare vengono dal codice pubblico di Playnite e di GLC.
+
+**Regole comuni.** L'identificativo è il nome del launcher più quello del gioco, per esempio `ea:contentID` o `epic:AppName`. I processi si riconoscono dalla cartella del gioco, come per Steam. Un identificativo con caratteri che cambierebbero il comando si scarta, e un intero disco non vale come cartella di un gioco: chiudendo il gioco si chiuderebbero tutti i programmi di quel disco. Un gioco che compare in due launcher con la stessa cartella si mostra una volta sola, con il launcher da cui viene. Di Epic si ignorano aggiunte, motori, plugin e installazioni a metà.
 
 ## 8. Moonlight e Apollo
 
 - **PC e Ubuntu:** `moonlight stream <host> SuperExp` con risoluzione, fps, bitrate e HDR **[V]**. **Non** si usa `--quit-after`, perché chiuderebbe il gioco a ogni uscita.
-- **Android:** Moonlight espone un'attività richiamabile da altre app con identificativo del PC e dell'app **[V]**. Il ritorno automatico alla nostra app va provato **[P]**.
+- **Android [D]:** si apre `com.limelight.ShortcutTrampoline`, l'attività delle scorciatoie di Moonlight, con i testi `UUID`, `Name` e `AppName`. Funziona con Moonlight 12.2 e, nel codice, anche con Artemis, la versione dell'autore di Apollo **[V]**. `UUID` e nome del PC si leggono da `/serverinfo` di Apollo, porta 47989: così si scopre anche se Apollo è spento prima di lasciare SuperExp.
+  - Moonlight va abbinato al PC una volta, aprendolo e scegliendo il PC: l'avvio diretto usa l'elenco delle app che salva in quel momento. Se manca dice "Provided App is not valid" **[V]**. SuperExp ha una schermata con i tre passaggi, e la mostra anche quando si torna subito senza un gioco aperto.
+  - Se Moonlight manca, SuperExp scarica la 12.2 da F-Droid, che la compila in un solo APK per tutti i processori, ne controlla l'impronta scritta nel codice e ne avvia l'installazione; Android chiede conferma. Se non ci riesce apre il Play Store **[D]**. Per passare a una versione nuova si cambiano indirizzo e impronta in `android.dart`.
+  - Moonlight si apre in un'attività separata e ripulita: alla chiusura torna davanti SuperExp e non l'elenco di Moonlight. Provato in un emulatore con Moonlight vero, chiudendo il suo messaggio di errore **[V]**; da provare a fine partita **[P]**.
+  - **Limite:** risoluzione, fps, banda e HDR non si possono passare dall'esterno **[V]**. Si scelgono una volta nelle impostazioni di Moonlight, e SuperExp su Android non mostra le proprie (sezione 19). L'alternativa è incorporare il motore di Moonlight, con licenza GPL: molto lavoro, da decidere a parte.
 - **Uscita:** Start + Select + L1 + R1 è già in Moonlight **[V]**; il gioco resta aperto e riaprendo la stessa app si riprende **[P]**.
 - **Fine sessione:** Apollo segue il processo avviato e ne ha le opzioni (`auto-detach`, `wait-all`, `exit-timeout`) **[V]**. Il ponte deve vivere più di 5 secondi, altrimenti Apollo lo considera staccato **[V]**. La voce "SuperExp" va registrata con `wait-all: false`: se Steam venisse aperto dal ponte, Apollo aspetterebbe anche la sua chiusura **[P]**.
 - **Scarto rispetto alle alternative:** una voce per ogni gioco obbliga a riscrivere `apps.json` a ogni sincronizzazione; avviare il gioco prima dello streaming lo fa nascere sullo schermo sbagliato.
+
+### Installare e configurare ciò che manca **[D]**
+
+SuperExp installa Apollo e Moonlight solo se mancano. Quelli già presenti non li tocca e non li aggiorna.
+
+| Cosa | Versione | Chi lo installa | Permesso |
+| --- | --- | --- | --- |
+| Apollo, sul PC da gioco | 0.4.6 | il trasmettitore, con "Installa Apollo e prepara" (`ApolloSetup.cs`) | amministratore, lo stesso della preparazione |
+| Moonlight, su Windows | 6.2.0 | l'installer del ricevitore alla prima installazione, oppure il ricevitore stesso (`installa/moonlight.ps1`) | amministratore |
+| Moonlight, su Linux | 6.2.0 | lo script di installazione, oppure il ricevitore stesso (`installa/linux.sh --solo-moonlight`) | nessuno: Flatpak per l'utente, o l'AppImage ufficiale in `~/.local/share/superexp/moonlight` se Flatpak non c'è |
+
+- **Versione e impronta fisse.** Ogni file scaricato si confronta con l'impronta SHA-256 scritta nel codice e resta bloccato finché l'installer non ha finito. Versione e impronta si cambiano insieme, dopo aver provato la nuova. Con Flatpak la versione la decide Flathub.
+- **Apollo porta con sé** un servizio di Windows, lo schermo virtuale, con il suo certificato tra quelli attendibili, il controller virtuale e proprie regole del firewall, che SuperExp non restringe **[V]**.
+- **Aggiornamenti dalla TV:** l'installer del ricevitore non cerca Moonlight, perché la richiesta di Windows si può accettare solo con mouse e tastiera. Se Moonlight manca, la schermata "Installa Moonlight" lo dice prima.
+
+**Abbinamento automatico.** Dopo l'abbinamento con SuperExp anche Moonlight si abbina ad Apollo da solo:
+
+1. il ricevitore chiede a Moonlight se è già abbinato (`moonlight list`, uscita 0 **[V]**); se lo è non fa altro;
+2. altrimenti sceglie un codice a caso di 4 cifre, lo dà a Moonlight (`moonlight pair --pin`) e lo manda al trasmettitore sul canale già cifrato e autenticato;
+3. il trasmettitore lo passa all'interfaccia web di Apollo, sullo stesso PC, e ripete finché Moonlight non ha bussato;
+4. Apollo dà tutti i permessi solo al primo dispositivo e ai successivi solo la vista **[V]**: SuperExp dà al nuovo dispositivo avvio, video e comandi di gioco, non appunti, file o comandi del PC.
+
+**Password di Apollo.** Se Apollo non ne ha una, SuperExp ne crea una casuale e la conserva con DPAPI per il solo utente; dalla finestra si può copiare. Se c'è già, la chiede una volta nella finestra del trasmettitore. Non passa mai dalla rete e non finisce nei registri.
+
+**Limite noto.** Apollo non dice chi sta chiedendo l'abbinamento: se un altro dispositivo di casa bussasse con lo stesso codice negli stessi secondi, potrebbe prendere il posto del ricevitore. Il codice è casuale, vale una volta e solo per quel tentativo.
+
+**Stato delle prove.** Abbinamento con Moonlight 6.2.0 vero e Sunshine su Linux **[V]**; installazione dell'AppImage **[V]**. Installazione di Apollo e Moonlight, voce SuperExp e abbinamento su Windows **[V]**: li ripete GitHub Actions su un PC temporaneo ("Installazione vera"), senza scheda video e già come amministratore. Richiesta di permesso di Windows vista da una persona, Flatpak dalla schermata del ricevitore e decodifica video con l'AppImage **[P]**.
 
 ## 9. Accensione, accesso e blocco
 
@@ -154,9 +201,11 @@ Blocco: 15 secondi dall'inizio della sessione, regolabili da 10 a 120. Vale solo
 
 Ascolto solo sulla rete privata, regola firewall limitata alla sottorete. Nessun percorso o comando accettato dalla rete, solo ID presenti nel catalogo. Token conservati con DPAPI su Windows, Keystore su Android, Secret Service su Ubuntu. Log senza token, codici o password. Un interruttore spegne in un colpo il controllo remoto.
 
-Il ricevitore conserva il token in un file leggibile solo dal suo utente. Il portachiavi di sistema **[D]** non va bene su una console che entra da sola: chiederebbe la password a ogni avvio. Il token vale solo per questo PC, solo in rete locale, e si revoca dal trasmettitore.
+Il ricevitore conserva il token in un file leggibile solo dal suo utente. Il portachiavi di sistema **[D]** non va bene su una console che entra da sola: chiederebbe la password a ogni avvio. Il token vale solo per questo PC, solo in rete locale, e si revoca dal trasmettitore. Anche su Android è un file nella cartella privata dell'app, che le altre app non leggono, escluso dalle copie di sicurezza e dal passaggio a un telefono nuovo **[D]**: lì si abbina di nuovo.
 
-**Permesso di amministratore.** Serve una volta sola, con "Prepara questo PC": regole del firewall limitate alla rete locale (la rete di casa è spesso segnata come pubblica, quindi il limite non può essere il profilo), voce "SuperExp" in Apollo con copia del file precedente, avvio di Apollo.
+**Permesso di amministratore.** Serve una volta sola, con "Prepara questo PC": regole del firewall limitate alla rete locale (la rete di casa è spesso segnata come pubblica, quindi il limite non può essere il profilo), installazione di Apollo se manca, voce "SuperExp" in Apollo con copia del file precedente, avvio di Apollo, attività dell'aiutante.
+
+**Aiutante per le impostazioni di Apollo [D].** Apollo le legge solo all'avvio, da un file che l'utente non può scrivere. Cambiarle a ogni partita chiederebbe ogni volta il permesso di amministratore. Per questo "Prepara questo PC" installa uno script in `Program Files\SuperExp`, scrivibile solo dagli amministratori, e un'attività pianificata che lo esegue come sistema. Chi è seduto al PC può avviarla ma non cambiarla. Le scelte passano da una chiave del registro; lo script accetta solo cinque impostazioni (`fec_percentage`, `max_bitrate`, `nvenc_preset`, `qsv_preset`, `amd_quality`) e solo valori di un elenco chiuso, conserva una copia del file originale e, se Apollo non riparte, rimette quello di prima. La password di Apollo non serve. Su un PC già preparato le regolazioni si attivano con un clic dalla finestra di SuperExp.
 
 **Finestra del trasmettitore [D].** È una pagina dentro il programma, mostrata con WebView2: non carica nulla da Internet e può chiedere solo una lista chiusa di comandi. Senza WebView2 il servizio funziona lo stesso.
 
@@ -166,13 +215,15 @@ Moonlight è un processo figlio sorvegliato: se si chiude, il ricevitore torna d
 
 ## 13. Aggiornamenti
 
-1. Dalla pagina Actions, "Rilascio", si scrive il numero di versione: GitHub compila gli installer Windows e il pacchetto Linux e li mette in una Release pubblica con `SHA256SUMS`. Le versioni con un trattino, come `0.1.0-prova.1`, sono prove: le app non le propongono.
-2. Ogni app controlla le Release all'avvio e una volta al giorno, senza chiavi di accesso, e avvisa con un numero di versione e le novità.
+1. Dalla pagina Actions, "Rilascio", si scrive il numero di versione: GitHub compila gli installer Windows, il pacchetto Linux e quello Android e li mette in una Release pubblica con `SHA256SUMS`. Le versioni con un trattino, come `0.1.0-prova.1`, sono prove: le app le propongono solo a chi ne usa già una. Chi ha una versione definitiva riceve solo definitive.
+2. Ogni app controlla le Release all'avvio e ogni ora, senza chiavi di accesso; il trasmettitore anche quando si apre la finestra. Propone la versione più nuova che contiene il pacchetto per quel sistema. **A ogni versione nuova compare il tasto "Aggiorna" in tutte le app:** nella Home e nel menu del ricevitore, nella finestra e nell'icona accanto all'orologio del trasmettitore.
 3. Prima di installare controlla l'impronta in `SHA256SUMS`, scaricata da GitHub in HTTPS. **Da aggiungere:** firma dei pacchetti con una chiave conservata solo nei segreti di GitHub Actions; fino ad allora chi controlla il repository controlla anche gli aggiornamenti.
 4. Trasmettitore e ricevitori propongono di aggiornarsi insieme. Mai con un gioco aperto.
 5. Si conserva la versione precedente per tornare indietro.
 
-Android chiede sempre conferma per installare fuori dal Play Store. Su Linux il ricevitore si installa nella cartella dell'utente **[D]**: non chiede password né all'installazione né agli aggiornamenti, e la versione precedente resta accanto. Senza certificato a pagamento, Windows può mostrare l'avviso SmartScreen alla prima installazione.
+**Android.** Un solo APK per telefoni, tablet e TV, a 32 e 64 bit. SuperExp lo scarica, controlla l'impronta e apre l'installazione di Android, che chiede sempre conferma. Android accetta un aggiornamento solo se è firmato con la stessa chiave e ha un numero più alto: il numero è quello dell'esecuzione di "Rilascio", la chiave sta nei segreti `ANDROID_CHIAVE` (il file PKCS12 in base64) e `ANDROID_CHIAVE_PASSWORD`. Senza, il rilascio salta Android e lo dice. Chi perde la chiave deve far disinstallare e reinstallare l'app a tutti: va conservata anche fuori da GitHub.
+
+Su Linux il ricevitore si installa nella cartella dell'utente **[D]**: non chiede password né all'installazione né agli aggiornamenti, e la versione precedente resta accanto. Senza certificato a pagamento, Windows può mostrare l'avviso SmartScreen alla prima installazione.
 
 Le due app dichiarano la versione del protocollo: con versioni diverse ma compatibili funzionano, altrimenti propongono l'aggiornamento.
 
@@ -180,7 +231,7 @@ Le due app dichiarano la versione del protocollo: con versioni diverse ma compat
 
 - **Fase 0, prove:** ponte in Apollo, uscita e ripresa, schermata di attesa, risveglio, controller in Flutter su Ubuntu, ritorno da Moonlight su Android.
 - **Fase 1, prima versione:** ricevitore Windows e Ubuntu, trasmettitore, Steam, abbinamento, cache, avvio, ritorno, energia, avviso aggiornamenti.
-- **Fase 2:** Android, Epic, Xbox, GOG, giochi manuali, preferiti e ricerca completi.
+- **Fase 2:** Android, altri launcher, giochi manuali, preferiti e ricerca completi.
 - **Fase 3:** avvio diretto in console su Ubuntu, impostazioni per gioco, più controller, Sunshine.
 
 ## 15. Prove sull'hardware
@@ -192,6 +243,10 @@ Le due app dichiarano la versione del protocollo: con versioni diverse ma compat
 | Schermata di attesa | Il desktop non si vede mai, 10 avvii su 10 |
 | Uscita e ripresa | Stesso gioco nello stesso punto |
 | Blocco sessione | Senza console, la sessione si blocca entro il tempo scelto |
+| Android: streaming e ritorno | Il gioco parte da SuperExp e, uscendo, si torna a SuperExp, 5 volte su 5 |
+| Android: controller e TV | Ogni schermata si usa con un controller vero, anche su una TV Android |
+| Regolazioni di Apollo | Cambiando la protezione dalle perdite, il gioco dopo parte e Apollo usa il valore nuovo, 5 volte su 5 |
+| Prova della rete | Il limite trovato regge una partita di 20 minuti con meno dell'1% di immagini perse |
 
 Con ricevitore e trasmettitore sullo stesso PC si provano abbinamento, libreria e comandi. Lo streaming vero richiede un secondo dispositivo.
 
@@ -218,6 +273,10 @@ Dopo l'installazione, il ricevitore si usa dall'inizio alla fine senza mouse e t
 - Se un launcher chiede qualcosa, "Mostra sulla TV" lascia muovere il puntatore con il controller: Moonlight offre già questa modalità **[V]**, la comodità va provata **[P]**.
 - **Restano fuori:** prima installazione, consensi di amministratore di Windows e blocco con PIN del PC. Windows li protegge apposta.
 
+**Con il dito.** Su telefoni e tablet tutto si usa anche toccando: il primo tocco su una locandina la sceglie, il secondo la apre, e i comandi scritti in basso sono pulsanti. Le schermate nascono per 1920x1080; su telefoni e tablet si ingrandiscono finché ogni pulsante è alto almeno 48 dp, la misura di un dito, e su un tablet grande si fermano a 56 per mostrare più giochi **[D]**. I telefoni scendono sotto quella misura, perché lo schermo è alto poco più di 400 dp, e restano in orizzontale.
+
+**Sui tablet** lo schermo gira in tutti i versi. In verticale quello che sta di fianco va sotto (tastiera e risultati, marchio e testo), la copertina della scheda si vede intera sopra al titolo e in Home le locandine prendono lo spazio in più. Un test apre le schermate in sei misure di tablet, le percorre con il controller e controlla la grandezza di tutto ciò che si tocca.
+
 Verifica: un test automatico percorre ogni schermata usando solo eventi del controller e fallisce se un comando non è raggiungibile.
 
 ## 18. Sulla TV solo il gioco
@@ -232,7 +291,7 @@ Apollo trasmette uno schermo, non una singola finestra **[V]**. Il risultato si 
 
 ## 19. Qualità dello streaming
 
-Un menu con quattro profili e una pagina Avanzate. Si salva per dispositivo e vale dal gioco successivo.
+Un menu con quattro profili e una pagina Avanzate. Si salva per dispositivo e vale dal gioco successivo. Su Android c'è la voce "Moonlight", che apre le sue impostazioni (sezione 8), e accanto "Regolazioni", con quello che fa rispettare il PC.
 
 | Profilo | Risoluzione | Fps | Banda | Quando |
 | --- | --- | --- | --- | --- |
@@ -248,16 +307,36 @@ Le bande seguono la formula predefinita di Moonlight **[V]**. Un profilo oltre l
 - **Apollo** crea lo schermo virtuale alla misura richiesta.
 - **Sunshine** adatta uno schermo esistente con le opzioni `dd_*` **[V]**, che l'adattatore imposta una volta sola.
 
-**Pagina Avanzate.** Risoluzione, fotogrammi, banda, formato video, HDR, audio e prestazioni a schermo. Le prime tre partono "dal profilo"; scegliere un profilo le riporta lì, **X** ripristina tutto. Risoluzione e fotogrammi non superano mai quelli dello schermo. SuperExp passa a Moonlight ogni scelta a ogni avvio, quindi queste valgono più di quelle salvate in Moonlight; le opzioni sono verificate nel codice di Moonlight 6.1 e 6.2 **[V]**. HDR, AV1 e audio 5.1 o 7.1 vanno provati con TV e impianto veri **[P]**.
+**Pagina Avanzate.** Quattro schede, che si cambiano con LB e RB. Sotto le righe c'è la spiegazione di quella scelta, e sotto ancora che cosa si chiederà davvero su questo schermo. Le regolazioni segnate con * le applica Apollo sul PC, le altre Moonlight.
 
-Le impostazioni interne dell'encoder (preset NVENC) restano quelle consigliate e non compaiono nel menu: sono comuni a tutti i dispositivi. **"Prova la rete"** misura la velocità tra PC e console e propone il profilo adatto.
+| Scheda | Regolazioni |
+| --- | --- |
+| Immagine | risoluzione, fotogrammi, formato video, HDR, colori pieni (4:4:4) |
+| Rete | adatta alla rete, banda massima, protezione dalle perdite*, dimensione dei pacchetti, "Prova la rete" |
+| Fluidità | immagine senza strappi (V-Sync), ritmo regolare (frame pacing), decodifica, codifica sul PC* |
+| Suono e comandi | audio, suono anche sul PC, tasti scambiati, prestazioni nel gioco |
+
+Risoluzione, fotogrammi e banda partono "dal profilo"; scegliere un profilo le riporta lì, **X** ripristina tutto. Risoluzione e fotogrammi non superano mai quelli dello schermo. SuperExp passa a Moonlight ogni scelta a ogni avvio, quindi queste valgono più di quelle salvate in Moonlight; le opzioni sono verificate nel codice di Moonlight 6.1 e 6.2 **[V]**. HDR, AV1, 4:4:4 e audio 5.1 o 7.1 vanno provati con TV e impianto veri **[P]**. Dove Moonlight non accetta scelte da fuori, come oggi su Android, la pagina mostra solo quello che fa rispettare il PC, compresa la banda massima.
+
+**Le regolazioni sul PC** arrivano prima di avviare il gioco. Se non cambia nulla il PC risponde subito; altrimenti Apollo riparte, e l'avvio dura qualche secondo in più **[P]**. Un PC non preparato o con una versione vecchia non impedisce di giocare: il motivo si legge nella pagina. Le impostazioni di Apollo sono comuni a tutti i dispositivi: se due ricevitori scelgono valori diversi, Apollo riparte quando si passa dall'uno all'altro. Con un gioco aperto non si toccano, perché lo streaming da riprendere andrebbe perso. Tornare ad "Automatica" o "Come in Apollo" rimette il valore che c'era prima di SuperExp.
+
+**"Prova la rete"** sale da 15 a 200 Mbps finché i pacchetti arrivano, poi cerca meglio il limite; misura anche dati persi, ritardo e oscillazione. Parte da sola la prima volta che il ricevitore trova il PC e si ripete quando si vuole.
+
+**Adatta alla rete** è acceso se non lo si spegne, e non tocca mai quello che si è scelto a mano **[D]**:
+
+- la banda resta entro il 70% della velocità misurata;
+- se per "Automatica" la banda non basta, si riduce prima la risoluzione fino a 1080p, poi i fotogrammi a 60, poi la risoluzione fino a 720p;
+- con lo 0,1% di dati persi la protezione sale al 30%, con l'1% al 45%; altrimenti resta quella di Apollo (20%);
+- alla fine di ogni partita SuperExp legge le statistiche di Moonlight **[V]**: dall'1% di immagini perse in su usa il 20% di banda in meno e protegge di più; dopo una partita pulita di almeno dieci minuti risale del 10%. Una prova nuova azzera tutto.
+
+Le soglie sono una scelta iniziale e vanno corrette con partite vere **[P]**. Prova della rete, adattamento e avvio sono verificati con il PC finto; l'aiutante su un Windows vero di GitHub, con un altro servizio al posto di Apollo **[V]**.
 
 ## 20. Aggiungere un dispositivo
 
 Il trasmettitore ha una pagina "Aggiungi un dispositivo" con tre schede.
 
-- **Android:** un codice QR porta all'APK dell'ultima Release. Il telefono chiede una volta il permesso di installare da fuori Play Store.
-- **Windows** e **Linux:** un comando da copiare, con i passaggi numerati. Gli script sono in `installa/`: scaricano l'ultima Release, ne controllano l'impronta con `SHA256SUMS` e installano Moonlight se manca.
+- **Android:** un codice QR porta alla pagina dell'ultima Release, da cui si scarica `superexp-ricevitore-android.apk`. Il telefono chiede una volta il permesso di installare da fuori Play Store. Moonlight lo installa SuperExp, che poi guida ad abbinarlo.
+- **Windows** e **Linux:** un comando da copiare, con i passaggi numerati. Gli script sono in `installa/`: scaricano l'ultima Release, ne controllano l'impronta con `SHA256SUMS` e installano Moonlight se manca (sezione 8).
 
 Dopo l'installazione la stessa pagina mostra il codice per l'abbinamento, da confrontare con quello sulla TV. L'impronta protegge da download rovinati; chi controlla il repository controlla anche gli script, quindi l'accesso a GitHub va protetto con la verifica in due passaggi.
 
@@ -279,14 +358,16 @@ Dopo l'installazione la stessa pagina mostra il codice per l'abbinamento, da con
 | Metacritic | `appdetails` | Il catalogo non lo ha: si prende da Steam se c'è lo stesso gioco, altrimenti la riga non compare |
 
 - Nessuna di queste fonti chiede una chiave **[V]**. Nessuna è documentata: può cambiare, e ogni problema vale "dato mancante". Il gioco resta visibile e avviabile.
-- Il gioco si cerca con il suo identificativo: niente locandine di un gioco sbagliato. Unica eccezione: un gioco Xbox si completa con Steam (Metacritic e locandina di riserva) solo se il titolo nei due negozi è identico, a parte maiuscole e segni.
+- Il gioco si cerca con il suo identificativo: niente locandine di un gioco sbagliato. Unica eccezione: Steam completa i giochi degli altri launcher, e solo se il titolo nei due negozi è identico, a parte maiuscole e segni.
 - La locandina di riserva si usa se la prima manca o è quasi vuota, per esempio un logo su fondo nero. Si riconosce dal peso del file rispetto alla misura **[V]** su sette giochi.
-- Le richieste partono solo dal trasmettitore e contengono solo l'identificativo del gioco. Schede e immagini restano sul PC: si richiedono dopo 30 giorni, oppure il giorno dopo se manca qualcosa. Una risposta incompleta non cancella quello che c'era.
-- Le immagini si scaricano solo dai server dei due negozi, solo se sono davvero JPEG o PNG e fino a 20 MB. Quelle che non servono più si tolgono, sul PC e sul ricevitore.
+- Le richieste partono solo dal trasmettitore e contengono solo l'identificativo del gioco o il suo titolo. Schede e immagini restano sul PC: si richiedono dopo 30 giorni, oppure il giorno dopo se manca qualcosa. Una risposta incompleta non cancella quello che c'era.
+- Le immagini si scaricano solo dai server dei negozi, solo se sono davvero JPEG o PNG e fino a 20 MB. Quelle che non servono più si tolgono, sul PC e sul ricevitore.
 - Il gioco in primo piano usa lo sfondo; il titolo è scritto con il carattere di SuperExp, non con il logo del gioco (vedi sezione 22).
 - Se Metacritic manca, la riga non compare. Capita anche con giochi molto noti.
-- Epic e altri: fonte da scegliere. IGDB e RAWG chiedono una chiave personale, che non deve mai entrare nel repository. Fuori dalla prima versione.
-- Da prevedere: correzione a mano di titolo e locandina, per gli abbinamenti sbagliati.
+- **Epic:** gli indirizzi di locandina e sfondo sono già sul PC, nel catalogo del launcher (`Data\Catalog\catcache.bin`, JSON in Base64) **[V]**. I testi no, perché lì le lettere accentate sono perse: arrivano dalla scheda del negozio, cercata con lo spazio dei nomi del gioco (`store-content-ipv4.ak.epicgames.com`) **[V]**. Metacritic e locandina di riserva da Steam, se il titolo è identico.
+- **Tutti gli altri launcher e i giochi aggiunti a mano:** scheda e immagini vengono da Steam, poi dal catalogo Microsoft, solo se il titolo è identico; altrimenti resta il riquadro con il titolo. Per quelli aggiunti a mano il titolo si corregge dalla finestra del trasmettitore.
+- IGDB e RAWG chiedono una chiave personale, che non deve mai entrare nel repository: non si usano.
+- Da prevedere: correzione a mano di titolo e locandina anche per i giochi dei launcher.
 
 ## 22. Aspetto: la luce **[D]**
 
@@ -309,4 +390,4 @@ Il punto acceso del marchio dice se il PC è pronto. La luce dice che cosa stai 
 
 **Prestazioni.** Lo sfondo sfocato e sfumato si prepara una volta per gioco e resta un'immagine sola; se ne conservano otto. Durante la partita la schermata di avvio resta dietro al gioco: dopo l'apertura è ferma, senza animazioni continue. L'unica animazione senza fine è la ricerca del PC al primo avvio. Se il sistema chiede meno movimento, le schermate cambiano senza animazioni.
 
-**Verificato:** ogni voce si raggiunge dal controller (test automatico su Home, menu, libreria, ricerca, qualità, avanzate, scheda, ritorno e pannello rapido), le schermate a 1920x1080 e 1280x800, l'avvio su Linux. **Da provare [P]:** fluidità in 4K su grafica integrata, lettura dal divano, controller fisico.
+**Verificato:** ogni voce si raggiunge dal controller (test automatico su Home, menu, libreria, ricerca, qualità, avanzate, prova della rete, scheda, ritorno e pannello rapido), le schermate a 1920x1080 e 1280x800, l'avvio su Linux. **Da provare [P]:** fluidità in 4K su grafica integrata, lettura dal divano, controller fisico.

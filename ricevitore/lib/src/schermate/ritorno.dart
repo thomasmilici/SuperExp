@@ -30,13 +30,13 @@ class ReturnScreen extends StatelessWidget {
         game: game,
         show: Proiezione.alone,
         child: Stack(children: [
-          Positioned.fromRect(rect: GameCircle.place, child: GameCircle(game)),
+          Positioned.fromRect(rect: GameCircle.place(context), child: GameCircle(game)),
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const StatusBar(),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(Tema.margine, 12, Tema.margine, 90),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: Tema.stretto(context) ? MainAxisAlignment.end : MainAxisAlignment.center, children: [
                   Titolo(game.title, larghezza: 800, corpo: 104),
                   const SizedBox(height: 14),
                   Text(state.closing ? 'si sta chiudendo…' : 'è ancora aperto sul PC, fermo dove l’hai lasciato.', style: Tema.grande),

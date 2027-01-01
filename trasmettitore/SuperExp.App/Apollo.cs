@@ -9,7 +9,7 @@ namespace SuperExp.App;
 /// <summary>Tutto quello che SuperExp sa di Apollo. Con un altro programma di streaming cambia solo questo file.</summary>
 internal static class Apollo
 {
-    private const string ServiceName = "ApolloService";
+    public const string ServiceName = "ApolloService";
     private const int DefaultPort = 47989;
 
     /// <summary>Cartella di Apollo, letta dal suo servizio.</summary>
@@ -26,6 +26,7 @@ internal static class Apollo
     }
 
     public static string? AppsFile => Folder is { } folder ? Path.Combine(folder, "config", "apps.json") : null;
+    public static string? ConfigFile => Folder is { } folder ? Path.Combine(folder, "config", "sunshine.conf") : null;
 
     public static bool IsRunning
     {
@@ -62,11 +63,14 @@ internal static class Apollo
         }
     }
 
+    /// <summary>Apollo ha finito di avviarsi e accetta i dispositivi.</summary>
+    public static bool IsListening => IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(l => l.Port == Port.Value);
+
     private static readonly Lazy<int> Port = new(() =>
     {
         try
         {
-            return File.ReadLines(Path.Combine(Folder!, "config", "sunshine.conf"))
+            return File.ReadLines(ConfigFile!)
                 .Select(l => l.Split('=', 2, StringSplitOptions.TrimEntries))
                 .Where(p => p is ["port", _]).Select(p => int.TryParse(p[1], out var port) ? port : DefaultPort)
                 .FirstOrDefault(DefaultPort);
@@ -74,30 +78,67 @@ internal static class Apollo
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentNullException) { return DefaultPort; }
     });
 
+    /// <summary>La pagina web di Apollo, vista da questo PC.</summary>
+    public static Uri WebPage => new($"https://127.0.0.1:{Port.Value + 1}");
+
+    /// <summary>
+    /// Appena installato, Apollo crea il suo elenco al primo avvio: si aspetta che sia completo. Da eseguire come amministratore.
+    /// </summary>
+    public static async Task WaitUntilReadyAsync(TimeSpan limit)
+    {
+        var until = DateTime.UtcNow + limit;
+        while (true)
+        {
+            try
+            {
+                if (AppsFile is { } file && File.Exists(file))
+                {
+                    ApolloApps.AddSuperExp(File.ReadAllText(file), Program.BridgeCommand);
+                    return;
+                }
+            }
+            catch (Exception e) when (e is IOException or FormatException && DateTime.UtcNow < until) { } // lo sta ancora scrivendo
+            if (DateTime.UtcNow >= until) throw new System.TimeoutException("Apollo è installato ma non ha creato il suo elenco.");
+            await Task.Delay(500);
+        }
+    }
+
     /// <summary>Da eseguire come amministratore.</summary>
     public static void AddSuperExp()
     {
         var file = AppsFile ?? throw new InvalidOperationException("Apollo non è installato.");
-        var changed = ApolloApps.AddSuperExp(File.ReadAllText(file), Program.BridgeCommand);
-        if (changed is not null)
+        if (ApolloApps.AddSuperExp(File.ReadAllText(file), Program.BridgeCommand) is null)
         {
+            Start();
+            return;
+        }
+        using (var service = new ServiceController(ServiceName))
+        {
+            if (service.Status == ServiceControllerStatus.Running)
+            {
+                // Da fermo, Apollo non può riscrivere l'elenco mentre lo si cambia.
+                service.Stop();
+                service.WaitForStatus(ServiceControllerStatus.Stopped, Wait);
+            }
+        }
+        try
+        {
+            if (ApolloApps.AddSuperExp(File.ReadAllText(file), Program.BridgeCommand) is not { } changed) return;
             var backup = file + ".prima-di-superexp";
             if (!File.Exists(backup)) File.Copy(file, backup);
             // Si riscrive lo stesso file, così restano i suoi permessi.
             File.WriteAllText(file, changed);
         }
+        finally { Start(); }
+    }
 
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
+
+    private static void Start()
+    {
         using var service = new ServiceController(ServiceName);
-        var wait = TimeSpan.FromSeconds(30);
-        if (changed is not null && service.Status == ServiceControllerStatus.Running)
-        {
-            service.Stop();
-            service.WaitForStatus(ServiceControllerStatus.Stopped, wait);
-        }
-        if (service.Status != ServiceControllerStatus.Running)
-        {
-            service.Start();
-            service.WaitForStatus(ServiceControllerStatus.Running, wait);
-        }
+        if (service.Status == ServiceControllerStatus.Running) return;
+        service.Start();
+        service.WaitForStatus(ServiceControllerStatus.Running, Wait);
     }
 }

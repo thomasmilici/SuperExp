@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="icona">#1B212B</color>
+    <!-- Tinte.neutre.fondo: all'apertura non si vede nessun lampo di un altro colore. -->
+    <color name="fondo">#070C1A</color>
+</resources>

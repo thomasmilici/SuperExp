@@ -1,19 +1,22 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 import 'aggiornamenti.dart';
+import 'android.dart';
 import 'archivio.dart';
 import 'modello.dart';
+import 'moonlight.dart';
 import 'pc.dart';
+import 'rete.dart';
 import 'streaming.dart';
 
 enum Link { searching, notFound, confirming, connected, offline }
 
 /// Stato unico dell'app: le schermate lo leggono e chiamano i suoi comandi.
 class AppState extends ChangeNotifier {
-  AppState(this.archive) {
+  AppState(this.archive, {Moonlight? moonlight}) : moonlight = moonlight ?? Moonlight.here() {
     final pc = archive.read('pc'), library = archive.read('libreria'), shelf = archive.read('scelte'), settings = archive.read('impostazioni');
     if (pc != null) _pc = PairedPc.fromJson(pc);
     if (library != null) {
@@ -22,14 +25,17 @@ class AppState extends ChangeNotifier {
     }
     if (shelf != null) this.shelf = Shelf.fromJson(shelf);
     if (settings != null) streaming = StreamSettings.fromJson(settings);
+    network = Network.fromJson(archive.read('rete') ?? const {});
     playTime = PlayTime.fromJson(archive.read('tempo') ?? const {});
     link = paired ? Link.offline : Link.searching;
   }
 
   final Archive archive;
+  final Moonlight moonlight;
   PairedPc? _pc;
   String? _revision;
-  Timer? _timer, _daily;
+  Timer? _timer, _hourly;
+  AppLifecycleListener? _lifecycle;
   bool _busy = false;
 
   Link link = Link.searching;
@@ -37,6 +43,17 @@ class AppState extends ChangeNotifier {
   Shelf shelf = const Shelf();
   StreamSettings streaming = const StreamSettings();
   PlayTime playTime = const PlayTime();
+  Network network = const Network();
+
+  /// A che punto è la prova della rete, da 0 a 1, e a quale velocità. Null se non è in corso.
+  (double, int)? measuring;
+
+  /// Perché l'ultima prova non è riuscita.
+  String? measureProblem;
+  bool _stopMeasuring = false, _measuredAlone = false;
+
+  /// Perché il PC non applica le regolazioni di Apollo. Null se le applica, o se non si sa ancora.
+  String? tuningProblem;
 
   /// Codice da confrontare con quello sul PC.
   String? code;
@@ -52,6 +69,12 @@ class AppState extends ChangeNotifier {
 
   /// Ultimo problema da spiegare a chi gioca.
   String? problem;
+
+  /// Il problema si risolve da qui: si mostra come preparare Moonlight.
+  bool setup = false;
+
+  /// SuperExp sta installando Moonlight.
+  bool installing = false;
 
   /// Versione più nuova da installare.
   String? update;
@@ -73,11 +96,18 @@ class AppState extends ChangeNotifier {
   }
 
   void start() {
-    _timer = Timer.periodic(const Duration(seconds: 15), (_) => refresh());
+    // Su un telefono l'app resta aperta anche quando se ne usa un'altra: lì non deve consumare batteria.
+    _timer = Timer.periodic(const Duration(seconds: 15), (_) => _hidden ? null : refresh());
+    _lifecycle = AppLifecycleListener(onShow: refresh);
     paired ? refresh() : search();
-    _daily = Timer.periodic(const Duration(days: 1), (_) => _checkUpdate());
+    _hourly = Timer.periodic(const Duration(hours: 1), (_) => _checkUpdate());
     _checkUpdate();
   }
+
+  static bool get _hidden => switch (WidgetsBinding.instance.lifecycleState) {
+        AppLifecycleState.hidden || AppLifecycleState.paused || AppLifecycleState.detached => true,
+        _ => false,
+      };
 
   Future<void> _checkUpdate() async {
     update = await checkUpdate() ?? update;
@@ -86,19 +116,22 @@ class AppState extends ChangeNotifier {
 
   /// Installa la versione nuova e riapre SuperExp. Mai durante una partita.
   Future<void> installNow() async {
-    if (updating || launching != null) return;
+    final version = update;
+    if (updating || launching != null || version == null) return;
     updating = true;
     notifyListeners();
-    if (await installUpdate()) return restart();
+    final done = await installUpdate(version);
+    if (done && !Platform.isAndroid) return restart();
     updating = false;
-    problem = 'Aggiornamento non riuscito. La versione che stai usando resta al suo posto.';
+    if (!done) problem = 'Aggiornamento non riuscito. La versione che stai usando resta al suo posto.';
     notifyListeners();
   }
 
   @override
   void dispose() {
     _timer?.cancel();
-    _daily?.cancel();
+    _hourly?.cancel();
+    _lifecycle?.dispose();
     super.dispose();
   }
 
@@ -114,7 +147,7 @@ class AppState extends ChangeNotifier {
         }
         final client = PcClient(pcs.first.address, pcs.first.port);
         try {
-          final pc = await client.pair(Platform.localHostname, pcs.first.name, (c) {
+          final pc = await client.pair(Platform.isAndroid ? await androidDeviceName() : Platform.localHostname, pcs.first.name, (c) {
             code = c;
             link = Link.confirming;
             notifyListeners();
@@ -132,7 +165,48 @@ class AppState extends ChangeNotifier {
           code = null;
           client.close();
         }
-      }).then((_) => paired ? refresh() : null);
+      }).then((_) async {
+        if (!paired) return;
+        unawaited(prepareStreaming());
+        await refresh();
+      });
+
+  /// Subito dopo l'abbinamento sistema anche lo streaming, così il primo gioco parte senza sorprese.
+  Future<void> prepareStreaming() async {
+    final pc = _pc;
+    if (pc == null || launching != null) return;
+    try {
+      await moonlight.check(pc);
+    } on StreamProblem catch (e) {
+      problem = e.message;
+      setup = e.setup;
+    } on PcProblem catch (e) {
+      problem = e.message;
+    } on Exception {
+      return; // il PC si è appena spento: se ne riparla al primo gioco
+    }
+    notifyListeners();
+  }
+
+  /// Installa Moonlight, poi lo abbina.
+  Future<void> installStreaming() async {
+    final moonlight = this.moonlight;
+    if (installing || moonlight is! MoonlightDesktop) return;
+    installing = true;
+    notifyListeners();
+    final result = await moonlight.install();
+    installing = false;
+    switch (result) {
+      case MoonlightInstall.done:
+        clearProblem();
+        await prepareStreaming();
+      case MoonlightInstall.denied:
+        problem = 'Windows non ha avuto il permesso, quindi Moonlight non c’è ancora. Riprova e scegli Sì con il mouse o la tastiera.';
+      case MoonlightInstall.failed:
+        problem = 'Moonlight non si è installato. Controlla la connessione a Internet e riprova.';
+    }
+    notifyListeners();
+  }
 
   /// Aggiorna libreria e stato del PC. A PC spento resta quello che c'è.
   Future<void> refresh() async {
@@ -156,6 +230,11 @@ class AppState extends ChangeNotifier {
           archive.write('pc', moved.toJson());
         }
         await _loadImages(client);
+        // La prima volta la rete si prova da sola: così l'adattamento funziona anche se nessuno apre le impostazioni.
+        if (!_measuredAlone && !network.measured && streaming.adapt && running == null) {
+          _measuredAlone = true;
+          unawaited(measure());
+        }
       } on PcProblem catch (e) {
         if (e.notPaired) return forget();
         link = Link.offline;
@@ -214,6 +293,70 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Prova la rete tra il PC e questo dispositivo. Dura circa dieci secondi.
+  Future<void> measure() async {
+    if (measuring != null || !paired) return;
+    measuring = (0, 0);
+    measureProblem = null;
+    _stopMeasuring = false;
+    notifyListeners();
+    final client = PcClient.of(_pc!);
+    try {
+      final result = await measureNetwork(
+        client, network,
+        onStep: (done, mbps) {
+          measuring = (done, mbps);
+          notifyListeners();
+        },
+        stop: () => _stopMeasuring || launching != null,
+      );
+      if (result != null) _learn(result);
+    } on PcProblem catch (e) {
+      measureProblem = e.message;
+    } on Exception {
+      measureProblem = 'La prova si è interrotta. Controlla che il PC sia acceso.';
+    } finally {
+      client.close();
+      measuring = null;
+      notifyListeners();
+    }
+  }
+
+  void stopMeasuring() => _stopMeasuring = true;
+
+  void _learn(Network value) {
+    network = value;
+    archive.write('rete', value.toJson());
+  }
+
+  /// Chiede al PC se può cambiare le impostazioni di Apollo.
+  Future<void> askTuning() async {
+    if (!paired) return;
+    final client = PcClient.of(_pc!);
+    try {
+      tuningProblem = await client.canTune() ? null : 'Apri SuperExp sul PC e scegli "Attiva le regolazioni".';
+    } on PcProblem catch (e) {
+      tuningProblem = e.message;
+    } on Exception {
+      // Il PC è spento: si saprà al prossimo gioco.
+    } finally {
+      client.close();
+      notifyListeners();
+    }
+  }
+
+  // Un PC non ancora preparato non impedisce di giocare: il motivo si legge nella qualità avanzata.
+  Future<void> _tune(PcClient client) async {
+    try {
+      await client.tune(streaming.onPc(network, moonlightTakesOptions: moonlight.takesOptions));
+      tuningProblem = null;
+    } on PcProblem catch (e) {
+      tuningProblem = e.message;
+    } on TimeoutException {
+      tuningProblem = 'L’ultima volta il PC non ha finito in tempo.';
+    }
+  }
+
   /// Dimentica il PC. Libreria e scelte restano.
   void forget() {
     _pc = null;
@@ -225,6 +368,7 @@ class AppState extends ChangeNotifier {
 
   void clearProblem() {
     problem = null;
+    setup = false;
     notifyListeners();
   }
 
@@ -234,32 +378,32 @@ class AppState extends ChangeNotifier {
     if (launching != null || !paired) return false;
     launching = game;
     problem = null;
+    setup = false;
     notifyListeners();
     final client = PcClient.of(_pc!);
     var left = false;
     try {
-      final moonlight = await findMoonlight();
-      if (moonlight == null) {
-        problem = 'Moonlight non è installato su questo dispositivo.';
-        return false;
-      }
+      await moonlight.check(_pc!);
+      // Cambiare Apollo lo fa ripartire: con il gioco già aperto lo streaming da riprendere andrebbe perso.
+      if (running != game.id) await _tune(client);
       await client.launch(game.id);
-      final (program, prefix) = moonlight;
       final startedAt = DateTime.now();
-      final process = await Process.start(program, [...prefix, ...moonlightArguments(_pc!.address, streaming, screen)]);
-      // Se nessuno legge l'uscita, dopo un po' Moonlight si bloccherebbe.
-      unawaited(process.stdout.drain<void>());
-      unawaited(process.stderr.drain<void>());
-      final code = await process.exitCode;
-      final lasted = DateTime.now().difference(startedAt);
-      if (code != 0 || lasted < const Duration(seconds: 5)) {
-        problem = 'Lo streaming si è chiuso subito. Controlla che Apollo sia attivo sul PC e che Moonlight sia abbinato.';
+      try {
+        final stats = await moonlight.watch(_pc!, streaming, screen, network);
+        // Con la banda scelta a mano una perdita dice poco della rete.
+        if (stats != null) _learn(network.after(stats, DateTime.now().difference(startedAt), learn: streaming.adapt && streaming.mbps == 0));
+      } finally {
+        _played(startedAt, DateTime.now().difference(startedAt));
       }
-      if (lasted.inMinutes > 0) {
-        playTime = playTime.add(startedAt, lasted);
-        archive.write('tempo', playTime.toJson());
+      left = await _stillOpen(client, game);
+      if (!left && running == null && moonlight is MoonlightAndroid && DateTime.now().difference(startedAt) < const Duration(minutes: 1)) {
+        // Moonlight non dice come è andata: se si torna subito e sul PC non c'è niente di aperto, di solito manca un passaggio.
+        problem = 'Se il gioco non è partito, controlla questi passaggi.';
+        setup = true;
       }
-      left = await _stillOpen(client, game) && problem == null;
+    } on StreamProblem catch (e) {
+      problem = e.message;
+      setup = e.setup;
     } on PcProblem catch (e) {
       problem = e.message;
     } on Exception {
@@ -272,6 +416,12 @@ class AppState extends ChangeNotifier {
     }
     unawaited(refresh());
     return left;
+  }
+
+  void _played(DateTime from, Duration lasted) {
+    if (lasted.inMinutes == 0) return;
+    playTime = playTime.add(from, lasted);
+    archive.write('tempo', playTime.toJson());
   }
 
   // Si chiede prima di togliere l'attesa, così la Home non compare per un attimo.

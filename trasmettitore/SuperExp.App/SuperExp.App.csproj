@@ -32,6 +32,7 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="superexp.ico" LogicalName="superexp.ico" />
+    <EmbeddedResource Include="aiutante\regola-apollo.ps1" LogicalName="regola-apollo.ps1" />
     <EmbeddedResource Include="pagina\*" LogicalName="pagina/%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\ricevitore\caratteri\*.ttf" LogicalName="pagina/%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\assets\logo\superexp-marchio.svg" LogicalName="pagina/marchio.svg" />

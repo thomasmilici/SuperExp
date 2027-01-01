@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
+using SuperExp.Core.Apollo;
 using SuperExp.Core.Steam;
 using SuperExp.Servizio;
 
@@ -154,6 +155,35 @@ public sealed class ApiTests : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData(PinOutcome.Accepted, HttpStatusCode.NoContent)]
+    [InlineData(PinOutcome.NotAskedYet, HttpStatusCode.Accepted)]
+    [InlineData(PinOutcome.NeedsPassword, HttpStatusCode.Conflict)]
+    [InlineData(PinOutcome.Unavailable, HttpStatusCode.Conflict)]
+    public async Task Il_codice_di_Moonlight_arriva_ad_Apollo_con_il_nome_del_dispositivo(PinOutcome outcome, HttpStatusCode expected)
+    {
+        (string, string)? seen = null;
+        _host.PinRequested = (pin, device, _) => { seen = (pin, device); return Task.FromResult(outcome); };
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _web.PostAsJsonAsync("/v1/stream/pair", new { pin = "0482" })).StatusCode);
+        Assert.Null(seen);
+        SignIn();
+        Assert.Equal(expected, (await _web.PostAsJsonAsync("/v1/stream/pair", new { pin = "0482" })).StatusCode);
+        Assert.Equal(("0482", "TV"), seen);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("48")]
+    [InlineData("12345")]
+    [InlineData("12a4")]
+    [InlineData("١٢٣٤")]
+    public async Task Ad_Apollo_arrivano_solo_codici_di_quattro_cifre(string pin)
+    {
+        _host.PinRequested = (_, _, _) => throw new InvalidOperationException("non doveva arrivare");
+        SignIn();
+        Assert.Equal(HttpStatusCode.BadRequest, (await _web.PostAsJsonAsync("/v1/stream/pair", new { pin })).StatusCode);
+    }
+
+    [Theory]
     [InlineData("0000000000000000000000000000000000000000000000000000000000000000")]
     [InlineData("..%2f..%2fdispositivi.json")]
     public async Task Si_scaricano_solo_le_immagini_del_catalogo(string hash)
@@ -184,4 +214,60 @@ public sealed class ApiTests : IAsyncLifetime
     [InlineData("2001:4860:4860::8888", false)]
     public void Si_risponde_solo_alla_rete_di_casa(string address, bool allowed) =>
         Assert.Equal(allowed, HomeNetwork.Contains(IPAddress.Parse(address)));
+
+    private sealed class Tuner(TuningResult result) : IStreamTuner
+    {
+        public StreamTuning? Asked;
+        public bool IsPrepared => result != TuningResult.NotPrepared;
+        public Task<TuningResult> ApplyAsync(StreamTuning tuning) { Asked = tuning; return Task.FromResult(result); }
+    }
+
+    [Fact]
+    public async Task Le_regolazioni_arrivano_al_PC()
+    {
+        SignIn();
+        var tuner = new Tuner(TuningResult.Applied);
+        _host.Tuner = tuner;
+        Assert.True((await _web.GetFromJsonAsync<JsonElement>("/v1/stream/tuning")).GetProperty("prepared").GetBoolean());
+        var reply = await _web.PostAsJsonAsync("/v1/stream/tuning", new { lossProtection = 35, maxMbps = 40, encoder = "balanced" });
+        Assert.Equal(HttpStatusCode.NoContent, reply.StatusCode);
+        Assert.Equal(new StreamTuning(35, 40, EncoderEffort.Balanced), tuner.Asked);
+    }
+
+    [Theory]
+    [InlineData("""{"encoder":"nvenc_preset = 7"}""")]
+    [InlineData("""{"lossProtection":400}""")]
+    [InlineData("""{"maxMbps":-1}""")]
+    public async Task Una_regolazione_che_non_esiste_non_arriva_ad_Apollo(string body)
+    {
+        SignIn();
+        var tuner = new Tuner(TuningResult.Applied);
+        _host.Tuner = tuner;
+        var reply = await _web.PostAsync("/v1/stream/tuning", new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, reply.StatusCode);
+        Assert.Null(tuner.Asked);
+    }
+
+    [Theory]
+    [InlineData(TuningResult.Busy, "pc_in_use")]
+    [InlineData(TuningResult.NotPrepared, "not_prepared")]
+    [InlineData(TuningResult.Failed, "tuning_failed")]
+    public async Task Se_le_regolazioni_non_si_applicano_si_dice_perche(TuningResult result, string code)
+    {
+        SignIn();
+        _host.Tuner = new Tuner(result);
+        var reply = await _web.PostAsJsonAsync("/v1/stream/tuning", new { });
+        Assert.False(reply.IsSuccessStatusCode);
+        Assert.Equal(code, (await reply.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task La_prova_della_rete_si_chiede_con_il_token()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _web.PostAsJsonAsync("/v1/network/probe", new { mbps = 50 })).StatusCode);
+        SignIn();
+        var reply = await (await _web.PostAsJsonAsync("/v1/network/probe", new { mbps = 50 })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(50, _host.Probe.Redeem([.. "superexp?p"u8, .. reply.GetProperty("ticket").GetBytesFromBase64()], IPAddress.Loopback));
+        Assert.Equal(HttpStatusCode.BadRequest, (await _web.PostAsJsonAsync("/v1/network/probe", new { mbps = 5000 })).StatusCode);
+    }
 }

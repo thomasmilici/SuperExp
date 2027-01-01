@@ -65,7 +65,8 @@ internal sealed class Cover : Form
         else
         {
             Log.Write($"Avvio {_game.Title}.");
-            Process.Start(_game.Launch())?.Dispose();
+            _timer.Start(); // un launcher da aprire prima può metterci un minuto
+            await _game.Launch(stop);
         }
         _timer.Start();
         return await _outcome.Task;

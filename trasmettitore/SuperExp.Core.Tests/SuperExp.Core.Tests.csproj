@@ -22,4 +22,7 @@
     <ProjectReference Include="..\SuperExp.Core\SuperExp.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\SuperExp.App\aiutante\regola-apollo.ps1" Link="regola-apollo.ps1" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

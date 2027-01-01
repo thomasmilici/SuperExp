@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using SuperExp.Core.Apollo;
 
 namespace SuperExp.Servizio;
 
@@ -26,6 +27,9 @@ public sealed class Host : IAsyncDisposable
     public LaunchDesk Launches { get; }
     public DeviceRegistry Devices { get; }
     public Pairing Pairing { get; }
+    public NetworkProbe Probe { get; } = new();
+    /// <summary>Senza, questo PC dice ai ricevitori che non può cambiare le impostazioni dello streaming.</summary>
+    public IStreamTuner? Tuner { get; set; }
     /// <summary>Impronta SHA-256 del certificato: il ricevitore accetta solo questa.</summary>
     public byte[] Fingerprint { get; }
     public Uri Address => new(_app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single());
@@ -34,6 +38,9 @@ public sealed class Host : IAsyncDisposable
     public event Action<string>? CloseRequested;
     /// <summary>Un ricevitore chiede di sospendere il PC. Chi ascolta deve lasciare il tempo di rispondere.</summary>
     public event Action? SleepRequested;
+
+    /// <summary>Consegna ad Apollo il codice di Moonlight: codice, nome del dispositivo, annullamento.</summary>
+    public Func<string, string, CancellationToken, Task<PinOutcome>> PinRequested { get; set; } = (_, _, _) => Task.FromResult(PinOutcome.Unavailable);
 
     private Host(HostOptions options)
     {
@@ -76,11 +83,16 @@ public sealed class Host : IAsyncDisposable
             return Task.CompletedTask;
         }
         var path = context.Request.Path;
-        var bearer = context.Request.Headers.Authorization.ToString();
         if (path == "/v1/health" || path.StartsWithSegments("/v1/pair")
-            || bearer.StartsWith("Bearer ", StringComparison.Ordinal) && Devices.Find(bearer["Bearer ".Length..]) is not null)
+            || Caller(context) is not null)
             return next(context);
         return TypedResults.Json(new Problem("unauthorized", "Dispositivo non abbinato."), statusCode: 401).ExecuteAsync(context);
+    }
+
+    private Device? Caller(HttpContext context)
+    {
+        var bearer = context.Request.Headers.Authorization.ToString();
+        return bearer.StartsWith("Bearer ", StringComparison.Ordinal) ? Devices.Find(bearer["Bearer ".Length..]) : null;
     }
 
     private void Map(WebApplication app)
@@ -123,6 +135,38 @@ public sealed class Host : IAsyncDisposable
             SleepRequested?.Invoke();
             return TypedResults.NoContent();
         });
+        // 202: Moonlight non ha ancora bussato ad Apollo, il ricevitore riprova tra poco.
+        app.MapPost("/v1/stream/pair", async Task<Results<NoContent, Accepted, JsonHttpResult<Problem>>> (StreamPair body, HttpContext context) =>
+        {
+            if (body.Pin is not { Length: 4 } pin || !pin.All(char.IsAsciiDigit))
+                return TypedResults.Json(new Problem("bad_pin", "Il codice di Moonlight non è valido."), statusCode: 400);
+            return await PinRequested(pin, Caller(context)!.Name, context.RequestAborted) switch
+            {
+                PinOutcome.Accepted => TypedResults.NoContent(),
+                PinOutcome.NotAskedYet => TypedResults.Accepted((string?)null),
+                PinOutcome.NeedsPassword => TypedResults.Json(new Problem("apollo_password", "Sul PC Apollo ha già una password. Apri SuperExp sul PC e scrivila in \"Questo PC\": serve una volta sola."), statusCode: 409),
+                _ => TypedResults.Json(new Problem("stream_unavailable", "Apollo non risponde. Sul PC apri SuperExp e controlla \"Questo PC\"."), statusCode: 409),
+            };
+        });
+        app.MapGet("/v1/stream/tuning", () => new { prepared = Tuner?.IsPrepared ?? false });
+        app.MapPost("/v1/stream/tuning", async Task<Results<NoContent, JsonHttpResult<Problem>>> (TuningRequest body) =>
+        {
+            if (!body.TryRead(out var tuning))
+                return TypedResults.Json(new Problem("bad_tuning", "Questa regolazione non esiste su questo PC."), statusCode: 400);
+            // Con un gioco aperto Apollo non si riavvia: lo schermo su cui gira sparirebbe.
+            var result = Tuner is null ? TuningResult.NotPrepared : await Tuner.ApplyAsync(tuning);
+            return result switch
+            {
+                TuningResult.Applied => TypedResults.NoContent(),
+                TuningResult.Busy => TypedResults.Json(new Problem("pc_in_use", "C’è un gioco aperto: le regolazioni del PC valgono dal prossimo."), statusCode: 409),
+                TuningResult.NotPrepared => TypedResults.Json(new Problem("not_prepared", "Apri SuperExp sul PC e scegli \"Attiva le regolazioni\"."), statusCode: 409),
+                _ => TypedResults.Json(new Problem("tuning_failed", "Apollo non ha accettato le regolazioni. Restano quelle di prima."), statusCode: 502),
+            };
+        });
+        app.MapPost("/v1/network/probe", Results<Ok<ProbeTicket>, JsonHttpResult<Problem>> (ProbeRequest body, HttpContext context) =>
+            body.Mbps is >= 1 and <= NetworkProbe.MaxMbps
+                ? TypedResults.Ok(new ProbeTicket(Probe.Grant(context.Connection.RemoteIpAddress!, body.Mbps)))
+                : TypedResults.Json(new Problem("bad_speed", "Velocità non prevista."), statusCode: 400));
         app.MapGet("/v1/artwork/{hash}", Results<PhysicalFileHttpResult, NotFound> (string hash) =>
             Catalog.FileOf(hash) is { } file && File.Exists(file)
                 ? TypedResults.PhysicalFile(file, file.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg")
@@ -154,5 +198,17 @@ public sealed class Host : IAsyncDisposable
     private sealed record PairCollect(string Id);
     private sealed record PairToken(string Token);
     private sealed record LaunchRequest(string Id);
+    private sealed record StreamPair(string? Pin);
     private sealed record SyncRequest(string? Revision);
+    private sealed record ProbeRequest(int Mbps);
+    private sealed record ProbeTicket(byte[] Ticket);
+    private sealed record TuningRequest(int? LossProtection, int? MaxMbps, string? Encoder)
+    {
+        public bool TryRead(out StreamTuning tuning)
+        {
+            EncoderEffort? encoder = Encoder switch { "fast" => EncoderEffort.Fast, "balanced" => EncoderEffort.Balanced, "accurate" => EncoderEffort.Accurate, _ => null };
+            tuning = new StreamTuning(LossProtection, MaxMbps, encoder);
+            return tuning.IsValid && (Encoder is null || encoder is not null);
+        }
+    }
 }

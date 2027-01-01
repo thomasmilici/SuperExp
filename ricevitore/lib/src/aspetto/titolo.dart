@@ -54,6 +54,7 @@ class Titolo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final larghezza = min(this.larghezza, MediaQuery.sizeOf(context).width - 2 * Tema.margine);
     final (asse, corpoGiusto, righe) = misura(testo, larghezza, corpo);
     return SizedBox(
       width: larghezza + 8,

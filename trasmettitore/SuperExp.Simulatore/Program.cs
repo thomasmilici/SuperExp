@@ -1,4 +1,5 @@
 using System.Net;
+using SuperExp.Core.Apollo;
 using SuperExp.Core.Steam;
 using SuperExp.Servizio;
 
@@ -7,7 +8,8 @@ using SuperExp.Servizio;
 var autoConfirm = args.Contains("--conferma");
 var data = Path.Combine(Path.GetTempPath(), "superexp-simulatore");
 await using var host = await Host.StartAsync(new HostOptions(data, 47811, IPAddress.Any));
-using var discovery = new Discovery(47811, "PC di prova");
+using var discovery = new Discovery(47811, "PC di prova", probe: host.Probe);
+host.Tuner = new FakeTuner(host);
 
 var now = DateTimeOffset.UtcNow;
 host.Catalog.Replace([
@@ -28,6 +30,13 @@ host.CloseRequested += id => _ = Task.Run(async () =>
     await Task.Delay(1500);
     host.Launches.Running = null;
 });
+// Apollo finto: la prima volta Moonlight non ha ancora bussato, poi il codice va bene.
+var knocks = 0;
+host.PinRequested = (pin, device, _) =>
+{
+    Console.WriteLine($"Codice di Moonlight da {device}: {pin}");
+    return Task.FromResult(++knocks % 2 == 0 ? PinOutcome.Accepted : PinOutcome.NotAskedYet);
+};
 host.SleepRequested += () => Console.WriteLine("Sospensione richiesta");
 
 host.Pairing.Open();
@@ -55,4 +64,21 @@ static CatalogEntry Game(int id, string title, string art, DateTimeOffset? playe
     var file = Path.Combine(AppContext.BaseDirectory, "giochi", art + ".png");
     return new($"steam:{id}", title, played, new GameArtwork(file, art == "orbita" ? Path.Combine(AppContext.BaseDirectory, "giochi", "orbita-sfondo.png") : null, null),
         new GameInfo(text, [studio], [studio], [genre, genre2], date, score));
+}
+
+/// <summary>Come Apollo: quando qualcosa cambia serve qualche secondo per ripartire.</summary>
+sealed class FakeTuner(Host host) : IStreamTuner
+{
+    private StreamTuning _current = new();
+    public bool IsPrepared => true;
+
+    public async Task<TuningResult> ApplyAsync(StreamTuning tuning)
+    {
+        if (tuning == _current) return TuningResult.Applied;
+        if (host.Launches.Running is not null) return TuningResult.Busy;
+        Console.WriteLine($"Regolazioni: {tuning}");
+        await Task.Delay(3000);
+        _current = tuning;
+        return TuningResult.Applied;
+    }
 }

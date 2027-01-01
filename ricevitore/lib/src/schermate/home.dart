@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/widgets.dart';
 
 import '../aspetto/componenti.dart';
@@ -34,8 +36,11 @@ class _HomeScreenState extends State<HomeScreen> {
     final selected = _selected ?? featured;
     void go(int step) => setState(() => _tab = (tab + step) % _labels.length);
 
+    // Il posto che avanza in altezza, come su un tablet, va alle locandine. Su un telefono lo cedono alle scritte.
+    final Size(:width, :height) = MediaQuery.sizeOf(context);
+    final covers = height < 1000 ? 172.0 : min((220 + (height - 1080) * .3).clamp(196.0, 360.0), (width - 2 * Tema.margine) / 3.2);
+
     return PadScreen(
-      menuLabel: state.update == null ? 'Menu' : 'Menu: aggiornamento disponibile',
       on: {
         Pad.menu: () => openPanel(context, const MenuScreen()),
         Pad.quick: () => openPanel(context, const QuickPanel()),
@@ -62,14 +67,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
             ),
           ),
-          const SizedBox(height: 26),
+          const SizedBox(height: 26 - Schede.spazio),
           Padding(
             padding: const EdgeInsets.only(left: Tema.margine - 14),
             child: Schede(labels: _labels, active: tab, onChanged: (i) => setState(() => _tab = i)),
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 28 - Schede.spazio),
           SizedBox(
-            height: 330,
+            height: covers * 1.5,
             child: ListView(
               key: ValueKey(tab),
               scrollDirection: Axis.horizontal,
@@ -81,12 +86,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     key: ValueKey(game.id),
                     padding: const EdgeInsets.only(right: 28),
                     child: Locandina(
-                      title: game.title, image: state.image(game.cover), width: 220, position: tab == 0 ? i + 1 : null, spenta: state.link == Link.offline,
+                      title: game.title, image: state.image(game.cover), width: covers, position: tab == 0 ? i + 1 : null, spenta: state.link == Link.offline,
                       onSelected: () => setState(() => _selected = game),
                       onPressed: () => play(context, game),
                     ),
                   ),
-                if (tab != 1) Aggiungi(onPressed: () => open(context, LibraryScreen(purpose: tab == 0 ? Purpose.later : Purpose.favorites))),
+                if (tab != 1) Aggiungi(width: covers, onPressed: () => open(context, LibraryScreen(purpose: tab == 0 ? Purpose.later : Purpose.favorites))),
               ],
             ),
           ),
@@ -133,6 +138,7 @@ class _Stage extends StatelessWidget {
         Pulsante(state.running == featured.id ? 'Riprendi' : 'Gioca', gioca: true, autofocus: true, onPressed: () => play(context, featured)),
         const SizedBox(width: 26),
         Pulsante('Scheda', onPressed: () => open(context, GameScreen(featured.id))),
+        if (state.update != null) ...[const SizedBox(width: 26), const _Update()],
       ]),
     ]);
   }
@@ -146,6 +152,19 @@ class _Empty extends StatelessWidget {
         const SizedBox(height: 22),
         Text('I giochi installati sul PC compaiono qui da soli.', style: Tema.base.copyWith(fontSize: 29)),
         const SizedBox(height: 30),
-        Pulsante('Aggiorna', autofocus: true, onPressed: StateScope.of(context).refresh),
+        Row(children: [
+          Pulsante('Cerca di nuovo', autofocus: true, onPressed: StateScope.of(context).refresh),
+          if (StateScope.of(context).update != null) ...[const SizedBox(width: 26), const _Update()],
+        ]),
       ]);
+}
+
+/// Compare solo quando c'è una versione nuova: si aggiorna da qui, senza passare dal menu.
+class _Update extends StatelessWidget {
+  const _Update();
+  @override
+  Widget build(BuildContext context) {
+    final state = StateScope.of(context);
+    return Pulsante(state.updating ? 'Aggiorno, un momento' : 'Aggiorna SuperExp', onPressed: state.installNow);
+  }
 }

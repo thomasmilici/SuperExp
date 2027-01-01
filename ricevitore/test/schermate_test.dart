@@ -1,25 +1,32 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gamepads/gamepads.dart';
+import 'package:superexp/src/android.dart';
 import 'package:superexp/src/app.dart';
 import 'package:superexp/src/archivio.dart';
-import 'package:superexp/src/aspetto/luce.dart';
+import 'package:superexp/src/aspetto/componenti.dart';
+import 'package:superexp/src/aspetto/scelte.dart';
 import 'package:superexp/src/aspetto/tema.dart';
-import 'package:superexp/src/aspetto/titolo.dart';
 import 'package:superexp/src/comandi.dart';
 import 'package:superexp/src/modello.dart';
+import 'package:superexp/src/moonlight.dart';
 import 'package:superexp/src/pc.dart';
+import 'package:superexp/src/rete.dart';
+import 'package:superexp/src/schermate/avanzate.dart';
+import 'package:superexp/src/schermate/comuni.dart' show route;
+import 'package:superexp/src/schermate/menu.dart';
 import 'package:superexp/src/stato.dart';
 import 'package:superexp/src/streaming.dart';
 
 /// Un PC che risponde subito, senza rete.
 class _FakePc extends AppState {
-  _FakePc(super.archive) {
+  _FakePc(super.archive, {super.moonlight}) {
     link = Link.connected;
   }
 
@@ -59,6 +66,57 @@ class _FakePc extends AppState {
 
   @override
   Future<void> refresh() async {}
+
+  /// Che cosa risponde il PC quando gli si chiede se può cambiare Apollo.
+  String? notReady;
+
+  @override
+  Future<void> askTuning() async {
+    tuningProblem = notReady;
+    notifyListeners();
+  }
+
+  /// Com'è la rete, oppure null se la prova non riesce.
+  Network? found = const Network().measuredAs(mbps: 100, loss: .2, delay: 3.4, jitter: 2, at: DateTime(2027));
+  bool stopped = false;
+
+  @override
+  Future<void> measure() async {
+    measuring = (.5, 60);
+    measureProblem = null;
+    notifyListeners();
+    await Future<void>.delayed(const Duration(seconds: 1));
+    measuring = null;
+    found == null ? measureProblem = 'Il PC non risponde.' : network = found!;
+    notifyListeners();
+  }
+
+  @override
+  void stopMeasuring() => stopped = true;
+}
+
+/// Un dispositivo senza Moonlight, finché qualcuno non lo installa.
+class _NoMoonlight extends MoonlightDesktop {
+  int installs = 0;
+  bool _there = false;
+  Completer<MoonlightInstall>? _running;
+
+  @override
+  Future<MoonlightInstall> install() {
+    installs++;
+    return (_running = Completer()).future;
+  }
+
+  Future<void> finish(WidgetTester tester, MoonlightInstall result) async {
+    _there = result == MoonlightInstall.done;
+    _running!.complete(result);
+    await tester.pumpAndSettle();
+  }
+
+  @override
+  Future<void> check(PairedPc pc) async {
+    if (!_there) throw const StreamProblem('Serve Moonlight.', setup: true);
+  }
 }
 
 /// Usa le schermate solo con il controller, come dal divano.
@@ -67,6 +125,9 @@ void main() {
   late AppState state;
   late StreamController<NormalizedGamepadEvent> pad;
   late Controller controller;
+
+  /// Giochi che si è provato ad avviare.
+  final started = <String>[];
 
   // Con i caratteri veri: quelli finti dei test hanno larghezze diverse e nascondono i testi troppo lunghi.
   setUpAll(() async {
@@ -85,7 +146,7 @@ void main() {
     folder.deleteSync(recursive: true);
   });
 
-  Future<void> start(WidgetTester tester, {int games = 3, bool paired = true, String title = 'Gioco', AppState Function(Archive)? pc}) async {
+  Future<void> start(WidgetTester tester, {int games = 3, bool paired = true, String title = 'Gioco', AppState Function(Archive)? pc, Moonlight? moonlight, Size screen = const Size(2560, 1440), double density = 1}) async {
     final archive = Archive(folder.path);
     // La ricerca del PC pulsa senza fine: con le animazioni ridotte le prove possono aspettare che tutto si fermi.
     tester.platformDispatcher.accessibilityFeaturesTestValue = FakeAccessibilityFeatures(disableAnimations: !paired);
@@ -103,10 +164,12 @@ void main() {
           ).toJson(),
       ],
     });
-    state = pc == null ? AppState(archive) : pc(archive);
+    started.clear();
+    state = pc == null ? AppState(archive, moonlight: moonlight ?? _StreamRefused()) : pc(archive);
+    state.addListener(() => state.launching != null && state.launching!.id != started.lastOrNull ? started.add(state.launching!.id) : null);
     controller = Controller(events: pad.stream);
-    tester.view.physicalSize = const Size(2560, 1440);
-    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = screen;
+    tester.view.devicePixelRatio = density;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SuperExpApp(state: state));
     await tester.pumpAndSettle();
@@ -121,6 +184,26 @@ void main() {
     await tester.pump(const Duration(milliseconds: 30));
     send(button, 0);
     await tester.pumpAndSettle();
+  }
+
+  /// Prova tutte le frecce da ogni voce raggiunta, finché non se ne trovano altre.
+  Future<void> everythingReachable(WidgetTester tester) async {
+    const arrows = [GamepadButton.dpadDown, GamepadButton.dpadRight, GamepadButton.dpadUp, GamepadButton.dpadLeft];
+    FocusNode focus() => FocusManager.instance.primaryFocus!;
+    final reached = {focus()}, queue = [focus()];
+    while (queue.isNotEmpty) {
+      final from = queue.removeLast();
+      for (final arrow in arrows) {
+        from.requestFocus();
+        await tester.pumpAndSettle();
+        await press(tester, arrow);
+        if (reached.add(focus())) queue.add(focus());
+      }
+    }
+    final all = {for (final item in find.byType(Selezionabile).evaluate()) if (item.renderObject!.attached && ModalRoute.isCurrentOf(item)!) item};
+    final lit = {for (final node in reached) node.context!.findAncestorStateOfType<State<Selezionabile>>()?.context};
+    expect(all, isNotEmpty);
+    expect(lit, containsAll(all));
   }
 
   testWidgets("all'apertura c'è l'ultimo gioco, già pronto da avviare", (tester) async {
@@ -197,6 +280,208 @@ void main() {
     expect(state.later.single.title, 'Gioco 1');
   });
 
+  testWidgets('un tasto tenuto premuto vale una volta, anche se il sistema lo ripete', (tester) async {
+    await start(tester);
+    for (var i = 0; i < 4; i++) {
+      send(GamepadButton.y, 1); // Android ripete l'evento finché il tasto è giù
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    send(GamepadButton.y, 0);
+    await tester.pumpAndSettle();
+    expect(state.later, hasLength(1));
+    await press(tester, GamepadButton.y);
+    expect(state.later, isEmpty);
+  });
+
+  const phone = Size(2340, 1080), phoneDensity = 2.625;
+
+  testWidgets('su un telefono le scritte sono più grandi che su una TV', (tester) async {
+    double textHeight() {
+      final box = tester.renderObject<RenderBox>(find.text('Scheda').last);
+      return box.localToGlobal(Offset(0, box.size.height)).dy - box.localToGlobal(Offset.zero).dy;
+    }
+
+    await start(tester, screen: const Size(1920, 1080));
+    final onTv = textHeight() / 1080;
+    controller.dispose();
+    await start(tester, screen: phone, density: phoneDensity);
+    expect(textHeight() / (phone.height / phoneDensity), greaterThan(onTv * 1.1));
+  });
+
+  for (final title in ['Gioco', 'Il lunghissimo e straordinario viaggio del cavaliere senza nome: edizione definitiva']) {
+    testWidgets('su un telefono ogni schermata ci sta tutta, con titoli di ${title.length} lettere', (tester) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('superexp/android'), (_) async => null);
+      await start(tester, games: 8, title: title, pc: (a) => _FakePc(a, moonlight: MoonlightAndroid()), screen: phone, density: phoneDensity);
+      final bar = tester.getBottomLeft(find.byType(BarraAlta).first).dy;
+      void below() => expect(tester.getTopLeft(find.byType(Titolo).last).dy, greaterThanOrEqualTo(bar));
+      below();
+      await press(tester, GamepadButton.x);
+      below();
+      await press(tester, GamepadButton.b);
+      for (final label in ['Libreria', 'Cerca', 'Moonlight', 'Regolazioni']) {
+        await press(tester, GamepadButton.start);
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        await press(tester, GamepadButton.b);
+        await press(tester, GamepadButton.b);
+      }
+      await press(tester, GamepadButton.back);
+      expect(find.text('Pannello rapido'), findsWidgets);
+      await press(tester, GamepadButton.b);
+      await press(tester, GamepadButton.a);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Sospendi il PC'), findsOneWidget);
+      below();
+    });
+  }
+
+  testWidgets('con il dito i comandi in basso si toccano', (tester) async {
+    await start(tester);
+    await tester.tap(find.text('Gioca dopo').last);
+    await tester.pumpAndSettle();
+    expect(state.later.single.title, 'Gioco 1');
+    await tester.tap(find.text('Menu'));
+    await tester.pumpAndSettle();
+    expect(find.text('Libreria'), findsOneWidget);
+    await tester.tap(find.text('Indietro'));
+    await tester.pumpAndSettle();
+    expect(find.text('Libreria'), findsNothing);
+  });
+
+  // Un dito chiede almeno 48 dp. Le misure sono in punti, come le vede Android.
+  const tablets = {'11 pollici': Size(1280, 800), '4:3': Size(1024, 768), '8 pollici': Size(960, 600), 'in verticale': Size(800, 1280), '4:3 in verticale': Size(768, 1024), '8 pollici in verticale': Size(600, 960)};
+  for (final MapEntry(key: name, value: size) in tablets.entries) {
+    for (final title in ['Gioco', 'Il lunghissimo e straordinario viaggio del cavaliere senza nome: edizione definitiva']) {
+      testWidgets('il tasto Aggiorna sta intero anche su telefoni e tablet', (tester) async {
+    for (final size in [const Size(2340, 1080) / phoneDensity, ...tablets.values]) {
+      await start(tester, screen: size * 2, density: 2);
+      state.update = '0.1.0-prova.10';
+      state.clearProblem(); // avvisa le schermate
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: '$size');
+      final button = tester.getRect(find.widgetWithText(Pulsante, 'Aggiorna SuperExp'));
+      expect(Rect.fromLTRB(0, 0, tester.getSize(find.byType(SuperExpApp)).width, double.infinity).contains(button.topRight), isTrue, reason: '$size $button');
+    }
+  });
+
+  testWidgets('su un tablet $name tutto ci sta e si tocca bene, con titoli di ${title.length} lettere', (tester) async {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('superexp/android'), (_) async => null);
+        void touchable() {
+          for (final item in find.byWidgetPredicate((w) => w is Selezionabile || w is GestureDetector && w.onTap != null).evaluate()) {
+            final box = item.renderObject! as RenderBox;
+            if (!box.attached || !(ModalRoute.isCurrentOf(item) ?? true)) continue;
+            final shown = MatrixUtils.transformRect(box.getTransformTo(null), Offset.zero & box.size);
+            // Le lettere sono dieci per riga, come in ogni tastiera: conta l'altezza.
+            final letter = item.findAncestorWidgetOfExactType<Lettera>() != null;
+            expect(letter ? shown.height : shown.shortestSide, greaterThanOrEqualTo(47.9), reason: '${item.widget} $shown');
+          }
+        }
+
+        await start(tester, title: title, pc: (a) => _FakePc(a, moonlight: MoonlightAndroid()), screen: size * 2, density: 2);
+        final bar = tester.getBottomLeft(find.byType(BarraAlta).first).dy;
+        void below() => expect(tester.getTopLeft(find.byType(Titolo).last).dy, greaterThanOrEqualTo(bar));
+        below();
+        touchable();
+        await everythingReachable(tester);
+        await press(tester, GamepadButton.x);
+        below();
+        touchable();
+        await everythingReachable(tester);
+        await press(tester, GamepadButton.b);
+        for (final label in ['Libreria', 'Cerca', 'Moonlight', 'Regolazioni']) {
+          await press(tester, GamepadButton.start);
+          touchable();
+          await tester.tap(find.text(label));
+          await tester.pumpAndSettle();
+          touchable();
+          await everythingReachable(tester);
+          await press(tester, GamepadButton.b);
+          await press(tester, GamepadButton.b);
+        }
+        await press(tester, GamepadButton.back);
+        touchable();
+        await press(tester, GamepadButton.b);
+        await press(tester, GamepadButton.a);
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        expect(find.text('Sospendi il PC'), findsOneWidget);
+        below();
+        touchable();
+      });
+    }
+  }
+
+  testWidgets('su un tablet in verticale ci sta anche la ricerca del PC', (tester) async {
+    await start(tester, paired: false, screen: const Size(1600, 2560), density: 2);
+    expect(find.text('Cerco il PC'), findsOneWidget);
+  });
+
+  testWidgets('dove c’è più spazio le locandine sono più grandi', (tester) async {
+    double cover() => tester.getSize(find.byType(Locandina).first).width;
+    await start(tester, screen: const Size(1920, 1080));
+    final onTv = cover();
+    controller.dispose();
+    await start(tester, screen: const Size(2048, 1536), density: 2);
+    expect(cover(), greaterThan(onTv));
+  });
+
+  // Alcuni dispositivi non dicono con che cosa si tocca.
+  for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.unknown]) {
+    testWidgets('con il dito il primo tocco sceglie il gioco, il secondo lo avvia (${kind.name})', (tester) async {
+      await start(tester);
+      final cover = find.byWidgetPredicate((w) => w is Locandina && w.title == 'Gioco 2');
+      await tester.tap(cover, kind: kind);
+      await tester.pumpAndSettle();
+      expect(started, isEmpty);
+      await press(tester, GamepadButton.y);
+      expect(state.later.single.title, 'Gioco 2');
+      await tester.tap(cover);
+      await tester.pumpAndSettle();
+      expect(started, ['steam:2']);
+    });
+  }
+
+  testWidgets('su Android senza Moonlight si spiega come prepararlo, e si torna al gioco', (tester) async {
+    final asked = <String>[];
+    var installed = false;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('superexp/android'), (call) async {
+      asked.add(call.method);
+      return call.method == 'moonlight' && installed ? 'com.limelight' : null;
+    });
+    await start(tester, moonlight: MoonlightAndroid());
+    await press(tester, GamepadButton.a);
+    expect(find.text('Installa Moonlight'), findsOneWidget);
+    await press(tester, GamepadButton.a);
+    expect(asked.last, 'getMoonlight');
+
+    // Al ritorno dal negozio la schermata se ne accorge da sola.
+    installed = true;
+    for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Apri Moonlight'), findsOneWidget);
+    await press(tester, GamepadButton.dpadRight);
+    await press(tester, GamepadButton.a);
+    expect(find.text('Apri Moonlight'), findsNothing);
+    await press(tester, GamepadButton.y);
+    expect(state.later, isNotEmpty);
+  });
+
+  testWidgets('su Android la qualità rimanda a Moonlight, che ha le sue impostazioni', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('superexp/android'), (call) async => call.method == 'moonlight' ? 'com.limelight' : null);
+    await start(tester, moonlight: MoonlightAndroid());
+    await press(tester, GamepadButton.start);
+    expect(find.text('Qualità dello streaming'), findsNothing);
+    await tester.tap(find.text('Moonlight'));
+    await tester.pumpAndSettle();
+    expect(find.text('Apri Moonlight'), findsOneWidget);
+    expect(find.textContaining('risoluzione'), findsOneWidget);
+    await press(tester, GamepadButton.b);
+    expect(find.text('Moonlight'), findsOneWidget);
+  });
+
   testWidgets('durante lo streaming il controller non muove la Home', (tester) async {
     await start(tester);
     controller.enabled = false;
@@ -214,6 +499,31 @@ void main() {
     await press(tester, GamepadButton.a);
     expect(find.text('Moonlight non è installato.'), findsNothing);
     await press(tester, GamepadButton.y);
+    expect(state.later, isNotEmpty);
+  });
+
+  testWidgets('Moonlight si installa dal controller, e se non riesce si può riprovare', (tester) async {
+    final moonlight = _NoMoonlight();
+    await start(tester, pc: (a) => AppState(a, moonlight: moonlight));
+    await press(tester, GamepadButton.a);
+    expect(find.text('Manca Moonlight'), findsOneWidget);
+    await press(tester, GamepadButton.b);
+    expect(find.text('Manca Moonlight'), findsNothing);
+    expect(moonlight.installs, 0);
+
+    await press(tester, GamepadButton.a);
+    await press(tester, GamepadButton.a);
+    expect(find.text('Installo Moonlight'), findsOneWidget);
+    await press(tester, GamepadButton.b); // a metà non si esce
+    expect(find.text('Installo Moonlight'), findsOneWidget);
+    await moonlight.finish(tester, MoonlightInstall.failed);
+    expect(find.textContaining('Controlla la connessione'), findsOneWidget);
+
+    await press(tester, GamepadButton.a);
+    await moonlight.finish(tester, MoonlightInstall.done);
+    expect(moonlight.installs, 2);
+    expect(find.textContaining('Moonlight'), findsNothing);
+    await press(tester, GamepadButton.y); // la selezione è tornata sulla Home
     expect(state.later, isNotEmpty);
   });
 
@@ -235,37 +545,20 @@ void main() {
     expect(FocusManager.instance.primaryFocus!.context!.findAncestorWidgetOfExactType<FocusableActionDetector>(), isNotNull);
   });
 
-  testWidgets('un aggiornamento si vede dalla Home e si installa dal menu', (tester) async {
+  testWidgets('un aggiornamento si installa dalla Home o dal menu', (tester) async {
     await start(tester);
     expect(find.text('Aggiorna SuperExp'), findsNothing);
     state.update = '0.2.0';
     state.clearProblem(); // avvisa le schermate
     await tester.pumpAndSettle();
-    expect(find.text('Menu: aggiornamento disponibile'), findsOneWidget);
+    await press(tester, GamepadButton.dpadRight);
+    await press(tester, GamepadButton.dpadRight);
+    final focused = FocusManager.instance.primaryFocus!.context!.findAncestorWidgetOfExactType<Pulsante>();
+    expect(focused?.label, 'Aggiorna SuperExp');
     await press(tester, GamepadButton.start);
-    expect(find.text('Aggiorna SuperExp'), findsOneWidget);
+    expect(find.descendant(of: find.byType(MenuScreen), matching: find.text('Aggiorna SuperExp')), findsOneWidget);
     expect(find.text('Versione 0.2.0'), findsOneWidget);
   });
-
-  /// Prova tutte le frecce da ogni voce raggiunta, finché non se ne trovano altre.
-  Future<void> everythingReachable(WidgetTester tester) async {
-    const arrows = [GamepadButton.dpadDown, GamepadButton.dpadRight, GamepadButton.dpadUp, GamepadButton.dpadLeft];
-    FocusNode focus() => FocusManager.instance.primaryFocus!;
-    final reached = {focus()}, queue = [focus()];
-    while (queue.isNotEmpty) {
-      final from = queue.removeLast();
-      for (final arrow in arrows) {
-        from.requestFocus();
-        await tester.pumpAndSettle();
-        await press(tester, arrow);
-        if (reached.add(focus())) queue.add(focus());
-      }
-    }
-    final all = {for (final item in find.byType(Selezionabile).evaluate()) if (item.renderObject!.attached && ModalRoute.isCurrentOf(item)!) item};
-    final lit = {for (final node in reached) node.context!.findAncestorStateOfType<State<Selezionabile>>()?.context};
-    expect(all, isNotEmpty);
-    expect(lit, containsAll(all));
-  }
 
   testWidgets('dal controller si raggiunge ogni voce di ogni schermata', (tester) async {
     await start(tester, games: 5);
@@ -539,17 +832,45 @@ void main() {
       expect(state.streaming.toJson(), const StreamSettings().toJson());
     });
 
-    testWidgets('ogni riga si raggiunge e si cambia', (tester) async {
+    testWidgets('ogni riga di ogni scheda si raggiunge e si cambia', (tester) async {
       await openAdvanced(tester);
-      await everythingReachable(tester);
-      for (var i = 0; i < 7; i++) {
-        await press(tester, GamepadButton.dpadUp);
+      for (final rows in [5, 4, 4, 4]) {
+        final before = state.streaming;
+        await everythingReachable(tester);
+        state.setStreaming(before); // cercando, destra e sinistra hanno cambiato i valori
+        for (var i = 0; i < 6; i++) {
+          await press(tester, GamepadButton.dpadUp);
+        }
+        for (var i = 0; i < rows; i++) {
+          // "Adatta alla rete" e "Immagine senza strappi" partono accese: A le spegne.
+          await press(tester, GamepadButton.a);
+          await press(tester, GamepadButton.dpadDown);
+        }
+        await press(tester, GamepadButton.rightBumper);
       }
-      for (var i = 0; i < 7; i++) {
-        await press(tester, GamepadButton.dpadRight);
-        await press(tester, GamepadButton.dpadDown);
-      }
-      expect(state.streaming.toJson(), const StreamSettings(height: 720, fps: 30, mbps: 10, codec: VideoCodec.hevc, hdr: true, audio: AudioLayout.surround51, stats: true).toJson());
+      expect(
+          state.streaming.toJson(),
+          const StreamSettings(
+            height: 720, fps: 30, codec: VideoCodec.hevc, hdr: true, fullColor: true,
+            adapt: false, mbps: 10, protection: Protection.low, smallPackets: true,
+            vsync: false, pacing: true, decoder: VideoDecoder.hardware, encoder: Encoder.fast,
+            audio: AudioLayout.surround51, audioOnPc: true, swapButtons: true, stats: true,
+          ).toJson());
+      expect(focused('Risoluzione'), isTrue, reason: 'dopo l’ultima scheda si torna alla prima');
+    });
+
+    testWidgets('la spiegazione segue la riga, e dice se il PC va ancora preparato', (tester) async {
+      await start(tester, pc: (a) => _FakePc(a, moonlight: _NoMoonlight())..notReady = 'Apri SuperExp sul PC.');
+      await press(tester, GamepadButton.back);
+      await press(tester, GamepadButton.dpadDown);
+      await press(tester, GamepadButton.a);
+      await press(tester, GamepadButton.dpadDown);
+      await press(tester, GamepadButton.a);
+      await press(tester, GamepadButton.rightBumper);
+      expect(find.textContaining('SuperExp misura la rete'), findsOneWidget);
+      await press(tester, GamepadButton.dpadDown);
+      await press(tester, GamepadButton.dpadDown);
+      expect(find.text('Non ancora attiva. Apri SuperExp sul PC.'), findsOneWidget);
     });
 
     testWidgets('scegliere un profilo toglie le modifiche a mano', (tester) async {
@@ -561,4 +882,82 @@ void main() {
       expect(state.streaming.changed, isFalse);
     });
   });
+
+  group('prova la rete', () {
+    Future<_FakePc> openProbe(WidgetTester tester, {Network? Function(_FakePc)? found, Size screen = const Size(2560, 1440), double density = 1}) async {
+      await start(tester, screen: screen, density: density, pc: (a) {
+        final pc = _FakePc(a, moonlight: _NoMoonlight());
+        if (found != null) pc.found = found(pc);
+        return pc;
+      });
+      unawaited(Navigator.of(tester.element(find.byType(BarraAlta))).push(route(const AdvancedScreen())));
+      await tester.pumpAndSettle();
+      await press(tester, GamepadButton.rightBumper);
+      for (var i = 0; i < 4; i++) {
+        await press(tester, GamepadButton.dpadDown);
+      }
+      expect(focused('Prova la rete'), isTrue);
+      await press(tester, GamepadButton.a);
+      return state as _FakePc;
+    }
+
+    testWidgets('mostra a che punto è, poi com’è la rete e che cosa cambia', (tester) async {
+      await openProbe(tester);
+      expect(find.text('60 Mbps'), findsOneWidget);
+      expect(focused('Annulla'), isTrue);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Rete buona'), findsOneWidget);
+      expect(find.text('100 Mbps'), findsOneWidget);
+      expect(find.text('0,2%'), findsOneWidget);
+      expect(find.text('3,4 ms'), findsOneWidget);
+      expect(find.textContaining('al massimo 70 Mbps e più protezione'), findsOneWidget);
+      expect(focused('Fatto'), isTrue);
+      await everythingReachable(tester);
+      await press(tester, GamepadButton.b);
+      expect(focused('Prova la rete'), isTrue);
+    });
+
+    testWidgets('si annulla e, se non riesce, lo spiega', (tester) async {
+      final pc = await openProbe(tester, found: (_) => null);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Prova non riuscita'), findsOneWidget);
+      expect(find.text('Il PC non risponde.'), findsOneWidget);
+      await press(tester, GamepadButton.dpadRight);
+      await press(tester, GamepadButton.a);
+      expect(focused('Annulla'), isTrue);
+      expect(pc.stopped, isFalse);
+      await press(tester, GamepadButton.a);
+      expect(pc.stopped, isTrue);
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    for (final MapEntry(key: name, value: size) in tablets.entries) {
+      testWidgets('tutte le regolazioni e la prova ci stanno anche su un tablet $name', (tester) async {
+        await openProbe(tester, screen: size * 2, density: 2);
+        final bar = tester.getBottomLeft(find.byType(BarraAlta).last).dy;
+        void below() => expect(tester.getTopLeft(find.byType(Titolo).last).dy, greaterThanOrEqualTo(bar));
+        below();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        below();
+        await everythingReachable(tester);
+        await press(tester, GamepadButton.b);
+        for (var i = 0; i < 4; i++) {
+          below();
+          await press(tester, GamepadButton.rightBumper);
+        }
+      });
+    }
+  });
+}
+
+class _StreamRefused extends Moonlight {
+  @override
+  Future<void> check(PairedPc pc) async => throw const StreamProblem('Moonlight non è installato.');
+  @override
+  Future<SessionStats?> watch(PairedPc pc, StreamSettings settings, Screen screen, Network network) async => null;
+  @override
+  bool get takesOptions => true;
 }
