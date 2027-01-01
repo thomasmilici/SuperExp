@@ -18,6 +18,13 @@ void main() {
     expect(lastPlayed([]), isNull);
   });
 
+  test('di un gioco si ricorda da quale launcher viene', () {
+    final again = Game.fromJson(const Game(id: 'xbox:a', title: 'a', launcher: 'launcher:xbox', removable: true).toJson());
+    expect((again.launcher, again.removable), ('launcher:xbox', true));
+    final old = Game.fromJson(const {'id': 'a', 'title': 'a'}); // da un PC con la versione di prima
+    expect((old.launcher, old.removable), (null, false));
+  });
+
   group('Gioca dopo', () {
     test("mantiene l'ordine di scelta", () {
       final shelf = const Shelf().toggleLater('b').toggleLater('a');

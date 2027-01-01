@@ -6,9 +6,10 @@ Console da salotto: ricevitore (Ubuntu, Windows, Android) e trasmettitore (PC da
 - **Il repository è pubblico.** Mai nomi, indirizzi, percorsi personali o dettagli della rete e del PC di chi lo usa.
 - Decisioni: `docs/architettura.md`; ogni decisione importante va scritta lì.
 - Stile Steam Deck originale: nessun marchio o risorsa di Valve o Microsoft.
-- In streaming passa solo il gioco: desktop, launcher e altri suoni non devono arrivare sulla TV.
+- In streaming passa solo il gioco: desktop, launcher e altri suoni non devono arrivare sulla TV. Unica eccezione: il launcher che chi gioca apre da "Installa giochi".
+- Negozi: solo vie ufficiali. SuperExp non entra negli account e non preme pulsanti al posto di chi gioca.
 - Il ricevitore si usa per intero con il controller. Una schermata non raggiungibile da controller è un errore.
-- Il ricevitore invia solo ID di giochi noti, mai percorsi o comandi.
+- Il ricevitore invia solo ID di giochi e launcher noti, mai percorsi o comandi.
 - Mai segreti nel repository, nei log o nei pacchetti distribuiti.
 - Distingui sempre fatti verificati, ipotesi e prove da fare.
 

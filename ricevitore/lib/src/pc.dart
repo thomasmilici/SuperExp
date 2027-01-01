@@ -134,7 +134,22 @@ class PcClient {
 
   Future<String?> runningGame() async => (await _send('GET', '/v1/status'))!['running'] as String?;
 
-  Future<void> launch(String gameId) => _post('/v1/launch', {'id': gameId});
+  /// Con un launcher, [page] è il gioco di cui aprire la pagina.
+  Future<void> launch(String id, {String? page}) => _post('/v1/launch', {'id': id, 'game': ?page});
+
+  /// Un trasmettitore di prima non ne ha.
+  Future<List<Launcher>> launchers() async {
+    try {
+      final list = (await _send('GET', '/v1/launchers'))!['launchers'] as List;
+      return [for (final l in list) Launcher.fromJson(l as Map<String, dynamic>)];
+    } on PcProblem catch (e) {
+      if (e.code != 'host_error') rethrow;
+      return const [];
+    }
+  }
+
+  /// Comincia a disinstallare. Quando è finito il gioco sparisce dalla libreria.
+  Future<void> uninstall(String gameId) => _command('/v1/uninstall', {'id': gameId});
 
   /// Chiude il gioco aperto. Il PC risponde subito: quando è chiuso davvero lo dice [runningGame].
   Future<void> quitGame(String gameId) => _command('/v1/close', {'id': gameId});

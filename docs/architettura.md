@@ -77,9 +77,11 @@ La connessione è cifrata, con certificato fissato e token, quindi non servono a
 | POST | `/v1/pair/collect` | `{id}`, senza token | `{token}`, oppure 202 finché manca la conferma | 5 s |
 | GET | `/v1/status` | nessuna | `{running}`: gioco aperto sul PC, se c'è | 10 s |
 | POST | `/v1/library/sync` | `{revision}` | `{revision, games[]}`; `games` è `null` se nulla è cambiato | 10 s |
+| GET | `/v1/launchers` | nessuna | `{launchers[] {id, name, usesPad}}` | 10 s |
 | GET | `/v1/artwork/{hash}` | nessuna | immagine | 10 s |
-| POST | `/v1/launch` | `{id}` | nessuna: il gioco è prenotato per 60 s | 10 s |
+| POST | `/v1/launch` | `{id, game?}`: un gioco, oppure un launcher ed eventualmente il gioco di cui aprire la pagina | nessuna: è prenotato per 60 s | 10 s |
 | POST | `/v1/close` | `{id}` | nessuna: il PC comincia a chiudere il gioco; 409 se ne è aperto un altro | 10 s |
+| POST | `/v1/uninstall` | `{id}` | nessuna: il PC comincia a disinstallare; 404 se non lo sa fare da solo, 409 se il gioco è aperto | 10 s |
 | POST | `/v1/sleep` | nessuna | nessuna: il PC si sospende dopo un secondo | 10 s |
 
 **Avvio.** Apollo ha una sola voce, "SuperExp", che lancia il ponte. Il ricevitore prenota il gioco e apre lo streaming; Apollo avvia il ponte, il ponte ritira la prenotazione dall'agente e apre il gioco. Così le voci di Apollo non vanno riscritte a ogni gioco e dalla rete non arriva mai un comando.
@@ -100,7 +102,7 @@ La libreria viaggia sempre intera: anche con centinaia di giochi sono poche cent
 
 ## 6. Dati di un gioco
 
-`id`, `launcher`, `launcherGameId`, `title`, `sortTitle`, `installed`, `artwork[] {kind, hash}`, `lastPlayedAt`, `playtimeMinutes`, `addedAt`, `updatedAt`, `revision`.
+`id`, `launcher` (il launcher che si può aprire per quel gioco), `removable` (SuperExp lo disinstalla da solo), `launcherGameId`, `title`, `sortTitle`, `installed`, `artwork[] {kind, hash}`, `lastPlayedAt`, `playtimeMinutes`, `addedAt`, `updatedAt`, `revision`.
 
 `info` (facoltativo): `description`, `developers[]`, `publishers[]`, `genres[]`, `releaseDate`, `metacritic`. Un dato assente resta assente.
 
@@ -127,6 +129,33 @@ Fonti da confermare una per una **[P]**.
 Le fonti dei launcher che non abbiamo potuto provare vengono dal codice pubblico di Playnite e di GLC.
 
 **Regole comuni.** L'identificativo è il nome del launcher più quello del gioco, per esempio `ea:contentID` o `epic:AppName`. I processi si riconoscono dalla cartella del gioco, come per Steam. Un identificativo con caratteri che cambierebbero il comando si scarta, e un intero disco non vale come cartella di un gioco: chiudendo il gioco si chiuderebbero tutti i programmi di quel disco. Un gioco che compare in due launcher con la stessa cartella si mostra una volta sola, con il launcher da cui viene. Di Epic si ignorano aggiunte, motori, plugin e installazioni a metà.
+
+### Sfogliare, installare e disinstallare
+
+**Decisione [D], scelta da chi usa SuperExp:** solo vie ufficiali. SuperExp non entra negli account dei negozi e non preme pulsanti al posto di chi gioca: apre il launcher sulla TV, e lì si sfoglia, si installa e si conferma. Vale per ogni launcher, compresi quelli che non conosciamo, perché non dipende da come il negozio è fatto dentro.
+
+**Trovare i launcher.** Ogni launcher registra in Windows il programma che apre i suoi indirizzi: si parte da lì, perché tra i programmi installati qualcuno compare due volte o senza cartella. Chi non registra indirizzi si cerca tra i programmi installati. L'app Xbox si trova dal suo pacchetto. Gli altri si aggiungono a mano dalla finestra del trasmettitore (`launcher.json`), mai dalla rete.
+
+| Launcher | Come si trova | Come si apre |
+| --- | --- | --- |
+| Steam | indirizzi `steam:` **[V]** | `steam://open/bigpicture`, già fatto per il controller **[P]** |
+| Xbox e Game Pass | pacchetto `Microsoft.GamingApp` **[V]** | la sua applicazione **[P]** |
+| Epic, EA, Ubisoft, GOG | indirizzi `com.epicgames.launcher:`, `origin2:`, `uplay:`, `goggalaxy:` **[V]** | il programma stesso **[P]** |
+| Battle.net, Rockstar, Riot, Amazon, itch.io | indirizzi o programmi installati **[P]** | il programma stesso **[P]** |
+
+**La sessione di un launcher** passa dal ponte come un gioco, ma con regole sue:
+
+- è aperto solo se ha una finestra, perché molti restano accesi accanto all'orologio;
+- i giochi dentro la cartella del launcher non contano come launcher;
+- finisce quando si chiude la finestra o lo streaming si ferma per più di 3 secondi. La finestra si riduce a icona e il launcher resta acceso, così i download continuano;
+- se da lì si avvia un gioco conosciuto, la sessione passa al gioco e all'uscita il ricevitore lo trova aperto **[P]**;
+- dopo un passaggio in un launcher i giochi si cercano ogni minuto per tre ore, invece che ogni dieci minuti.
+
+**Disinstallare.** I giochi Xbox li toglie Windows, per il solo utente del PC, dopo la conferma sulla TV **[P]**. Per Steam si apre `steam://uninstall/ID`, lo stesso comando che Steam registra in Windows **[V]**, e per GOG la pagina del gioco **[P]**. Per gli altri si apre il launcher.
+
+**Limiti noti.** Le richieste di amministratore di Windows si confermano dal PC. Il primo accesso conviene farlo dal PC: qualche negozio lo apre nel browser, che sulla TV non si vede.
+
+**Un elenco unico.** GOG Galaxy può riunire i giochi posseduti in più negozi e li scrive in un archivio sul PC: SuperExp potrà leggerlo, senza toccare gli account, per chi lo usa già **[P]**. Solo Epic e Xbox hanno un collegamento ufficiale, gli altri sono della comunità. Non sostituisce i launcher, perché per installare si passa comunque da loro.
 
 ## 8. Moonlight e Apollo
 
@@ -202,6 +231,9 @@ Le due app dichiarano la versione del protocollo: con versioni diverse ma compat
 | Schermata di attesa | Il desktop non si vede mai, 10 avvii su 10 |
 | Uscita e ripresa | Stesso gioco nello stesso punto |
 | Blocco sessione | Senza console, la sessione si blocca entro il tempo scelto |
+| Launcher sulla TV | Ognuno si apre a tutto schermo, si sfoglia e si scrive con il controller, e all'uscita il desktop non si vede |
+| Download e ritorno | Lasciato il launcher il download continua, e il gioco compare nella libreria entro un minuto dalla fine |
+| Disinstallare | Un gioco Xbox sparisce dalla libreria; per Steam compare la richiesta di conferma |
 
 Con ricevitore e trasmettitore sullo stesso PC si provano abbinamento, libreria e comandi. Lo streaming vero richiede un secondo dispositivo.
 
@@ -225,7 +257,8 @@ Dopo l'installazione, il ricevitore si usa dall'inizio alla fine senza mouse e t
 - Ogni schermata ha un elemento selezionato sempre visibile. Croce e levetta sinistra muovono, **A** conferma, **B** torna indietro, **X** e **Y** sono scritti in basso, **Menu** apre il menu, **LB/RB** cambiano zona, **View** (Select) apre il pannello rapido: stato del PC, tempo giocato nella settimana, qualità, HDR e sospensione.
 - Testo e codici si inseriscono con la tastiera su schermo di SuperExp, compreso il codice di abbinamento. La ricerca usa questa tastiera: **X** cancella, **Y** mette lo spazio, **RB** passa ai giochi trovati e **LB** torna a scrivere. Accenti e maiuscole non contano.
 - Se il controller si scollega durante l'uso, la console lo dice e riprende dallo stesso punto quando torna.
-- Se un launcher chiede qualcosa, "Mostra sulla TV" lascia muovere il puntatore con il controller: Moonlight offre già questa modalità **[V]**, la comodità va provata **[P]**.
+- Nei launcher fatti per il mouse il controller diventa puntatore e tastiera: levetta sinistra muove, **A** fa clic, levetta destra scorre, **B** vale Esc, **LB** torna alla pagina prima, **Y** apre la tastiera su schermo, la levetta premuta accende e spegne il puntatore. Steam e Xbox leggono già il controller, quindi lì parte spento. Lavora sul PC e solo con il launcher davanti: mai sul desktop, mai dentro un gioco. La tastiera è di SuperExp perché quella di Windows accetta solo un mouse vero. Legge il controller con XInput: se Apollo ne crea uno di tipo PlayStation serve il puntatore di Moonlight, tenendo premuto Start **[P]**.
+- Se un launcher chiede qualcosa durante l'avvio di un gioco, "Mostra sulla TV" lascia muovere il puntatore con il controller: Moonlight offre già questa modalità **[V]**, la comodità va provata **[P]**.
 - **Restano fuori:** prima installazione, consensi di amministratore di Windows e blocco con PIN del PC. Windows li protegge apposta.
 
 Verifica: un test automatico percorre ogni schermata usando solo eventi del controller e fallisce se un comando non è raggiungibile.
@@ -236,7 +269,7 @@ Apollo trasmette uno schermo, non una singola finestra **[V]**. Il risultato si 
 
 1. Il gioco gira su uno schermo virtuale dedicato, creato per la sessione.
 2. Una copertura SuperExp nasconde tutto finché il gioco non è davanti, e torna dopo un secondo se davanti compare altro.
-3. La copertura si toglie solo con "Mostra sulla TV", scelto da chi gioca.
+3. La copertura si toglie solo con "Mostra sulla TV", scelto da chi gioca. L'unica eccezione è un launcher aperto apposta da "Installa giochi": si vede solo la sua finestra, a tutto schermo, e se davanti compare altro la copertura torna.
 4. Durante la sessione si attiva "Non disturbare" di Windows, se esiste un modo supportato per farlo **[P]**. Una notifica può comparire sopra il gioco: è il limite noto.
 5. **Audio:** Apollo cattura un'uscita audio intera, quindi si sentirebbero anche altri programmi, come Discord. Il trasmettitore li silenzia per la durata della sessione e poi ripristina i volumi **[P]**. Si può disattivare per chi vuole la chat vocale.
 

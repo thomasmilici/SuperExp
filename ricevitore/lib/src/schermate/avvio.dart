@@ -19,6 +19,7 @@ class LaunchScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final partenza = Selezionabile.centro;
+    final launcher = isLauncher(game.id);
     return GameRoom(
       game: game,
       show: Proiezione.alone,
@@ -36,11 +37,11 @@ class LaunchScreen extends StatelessWidget {
         Positioned(
           left: Tema.margine, top: 0, bottom: 0, width: 800,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-            Text('Sto preparando', style: Tema.grande),
+            Text(launcher ? 'Sto aprendo' : 'Sto preparando', style: Tema.grande),
             const SizedBox(height: 10),
             Titolo(game.title, larghezza: 760, corpo: 112),
             const SizedBox(height: 32),
-            Text('Il gioco si apre da solo appena è pronto.', style: Tema.grande),
+            Text(launcher ? 'Per tornare qui tieni premuti insieme Menu, View, L1 e R1.' : 'Il gioco si apre da solo appena è pronto.', style: Tema.grande),
           ]),
         ),
       ]),

@@ -127,7 +127,7 @@ class _StatusBarState extends State<StatusBar> {
     final ok = state.link == Link.connected;
     return BarraAlta(
       ok: ok,
-      status: !ok ? 'PC non raggiungibile' : ready < total ? 'Immagini dal PC, $ready di $total' : state.running != null ? 'Gioco aperto sul PC' : 'PC pronto',
+      status: !ok ? 'PC non raggiungibile' : ready < total ? 'Immagini dal PC, $ready di $total' : state.removing != null ? 'Disinstallo ${state.removing!.title}' : isLauncher(state.running) ? 'Launcher aperto sul PC' : state.running != null ? 'Gioco aperto sul PC' : 'PC pronto',
       progress: ok && ready < total ? ready / total : null,
       time: '${now.hour}:${now.minute.toString().padLeft(2, '0')}',
     );

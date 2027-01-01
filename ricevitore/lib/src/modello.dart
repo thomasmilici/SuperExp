@@ -25,7 +25,7 @@ class GameInfo {
 }
 
 class Game {
-  const Game({required this.id, required this.title, this.lastPlayed, this.cover, this.hero, this.logo, this.info});
+  const Game({required this.id, required this.title, this.lastPlayed, this.cover, this.hero, this.logo, this.info, this.launcher, this.removable = false});
 
   final String id, title;
   final DateTime? lastPlayed;
@@ -33,6 +33,12 @@ class Game {
   /// Impronte delle immagini, da chiedere al PC una volta sola.
   final String? cover, hero, logo;
   final GameInfo? info;
+
+  /// Il launcher da cui viene, se il PC lo sa aprire sulla TV.
+  final String? launcher;
+
+  /// Il PC lo sa disinstallare da solo, senza passare dal launcher.
+  final bool removable;
 
   Iterable<String> get images => [cover, hero, logo].nonNulls;
 
@@ -44,13 +50,32 @@ class Game {
         hero: j['hero'] as String?,
         logo: j['logo'] as String?,
         info: j['info'] == null ? null : GameInfo.fromJson(j['info'] as Map<String, dynamic>),
+        launcher: j['launcher'] as String?,
+        removable: j['removable'] == true,
       );
 
   Map<String, dynamic> toJson() => {
         'id': id, 'title': title, 'lastPlayedAt': lastPlayed?.toUtc().toIso8601String(),
         'cover': cover, 'hero': hero, 'logo': logo, 'info': info?.toJson(),
+        'launcher': launcher, 'removable': removable,
       };
 }
+
+/// Un negozio installato sul PC, da aprire sulla TV per sfogliare, installare e disinstallare.
+class Launcher {
+  const Launcher(this.id, this.name, {this.usesPad = false});
+  final String id, name;
+
+  /// È già fatto per il controller. Negli altri il controller muove il puntatore.
+  final bool usesPad;
+
+  factory Launcher.fromJson(Map<String, dynamic> j) => Launcher(j['id'] as String, j['name'] as String, usesPad: j['usesPad'] == true);
+
+  /// Mentre si apre, la schermata di attesa lo mostra come un gioco.
+  Game get game => Game(id: id, title: name);
+}
+
+bool isLauncher(String? id) => id?.startsWith('launcher:') ?? false;
 
 /// Il gioco da mettere in primo piano.
 Game? lastPlayed(List<Game> games) {

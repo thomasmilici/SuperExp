@@ -50,6 +50,22 @@ void main() {
     expect(state.link, Link.offline);
   });
 
+  test('apre un launcher, aspetta che il PC lo lasci e disinstalla un gioco', () async {
+    if (Platform.environment['MOONLIGHT_FINTO'] == null) return markTestSkipped('serve un comando moonlight finto, nel PATH, che duri più di 5 secondi');
+    final state = AppState(Archive(folder.path));
+    await state.search();
+    await state.refresh();
+    expect(state.launchers.map((l) => l.name), ['Epic Games', 'Steam', 'Xbox e Game Pass']);
+    final game = state.games.firstWhere((g) => g.removable);
+    await state.openLauncher(state.launchers.first, const Screen(1920, 1080, 60), page: game);
+    expect(state.problem, isNull);
+    expect(state.running, isNull);
+    expect(state.playTime.days, isEmpty);
+    await state.uninstall(game);
+    expect(state.problem, isNull);
+    expect(state.games.any((g) => g.id == game.id), isFalse);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
   test('rifiuta un PC con un certificato diverso', () async {
     final found = (await findPcs()).single;
     final client = PcClient(found.address, found.port, fingerprint: '0' * 64, token: 'x');

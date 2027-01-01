@@ -5,6 +5,7 @@ import '../aspetto/tema.dart';
 import '../comandi.dart';
 import '../modello.dart';
 import 'comuni.dart';
+import 'launcher.dart';
 import 'rapido.dart';
 
 class GameScreen extends StatelessWidget {
@@ -42,9 +43,13 @@ class GameScreen extends StatelessWidget {
       if (info?.genres.isNotEmpty ?? false) ('Genere', info!.genres.take(2).join(', ')),
       ('Giocato', whenPlayed(game.lastPlayed, DateTime.now())),
     ];
+    final removable = game.removable || game.launcher != null;
     return PadScreen(
-      on: {Pad.b: () => back(context), Pad.quick: () => openPanel(context, const QuickPanel()), Pad.y: () => state.toggleLater(game)},
-      hints: [('A', 'Scegli'), ('Y', later ? 'Togli da Gioca dopo' : 'Gioca dopo'), ('B', 'Indietro')],
+      on: {
+        Pad.b: () => back(context), Pad.quick: () => openPanel(context, const QuickPanel()), Pad.y: () => state.toggleLater(game),
+        if (removable) Pad.x: () => open(context, UninstallScreen(game)),
+      },
+      hints: [('A', 'Scegli'), if (removable) ('X', 'Disinstalla'), ('Y', later ? 'Togli da Gioca dopo' : 'Gioca dopo'), ('B', 'Indietro')],
       child: GameRoom(
         game: game,
         show: Proiezione.copertina,

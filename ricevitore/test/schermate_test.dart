@@ -57,6 +57,32 @@ class _FakePc extends AppState {
     notifyListeners();
   }
 
+  /// I launcher aperti, con il gioco di cui si vuole la pagina.
+  final opened = <(String, String?)>[];
+  final removed = <String>[];
+  bool removes = true;
+
+  @override
+  Future<void> openLauncher(Launcher launcher, Screen screen, {Game? page}) async {
+    opened.add((launcher.id, page?.id));
+    launching = launcher.game;
+    notifyListeners();
+    await Future<void>.delayed(const Duration(seconds: 1));
+    launching = null;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> uninstall(Game game) async {
+    removing = game;
+    notifyListeners();
+    await Future<void>.delayed(const Duration(seconds: 1));
+    removing = null;
+    removed.add(game.id);
+    removes ? games = [...games.where((g) => g.id != game.id)] : problem = 'Non si è disinstallato.';
+    notifyListeners();
+  }
+
   @override
   Future<void> refresh() async {}
 }
@@ -559,6 +585,120 @@ void main() {
       await press(tester, GamepadButton.dpadUp);
       await press(tester, GamepadButton.a);
       expect(state.streaming.changed, isFalse);
+    });
+  });
+
+  group('launcher', () {
+    const steam = Launcher('launcher:steam', 'Steam', usesPad: true), epic = Launcher('launcher:epic', 'Epic Games');
+
+    Future<_FakePc> openLaunchers(WidgetTester tester, {List<Launcher> launchers = const [epic, steam]}) async {
+      await start(tester, pc: (archive) => _FakePc(archive)..launchers = launchers);
+      await press(tester, GamepadButton.start);
+      for (var i = 0; i < 3; i++) {
+        await press(tester, GamepadButton.dpadDown);
+      }
+      expect(focused('Installa giochi'), isTrue);
+      await press(tester, GamepadButton.a);
+      return state as _FakePc;
+    }
+
+    testWidgets('dal menu si apre un launcher sulla TV, e si sa come tornare', (tester) async {
+      final pc = await openLaunchers(tester);
+      expect(focused('Epic Games'), isTrue);
+      await everythingReachable(tester);
+      await press(tester, GamepadButton.dpadUp);
+      await press(tester, GamepadButton.dpadDown);
+      send(GamepadButton.a, 1);
+      await tester.pump(const Duration(milliseconds: 30));
+      send(GamepadButton.a, 0);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Sto aprendo'), findsOneWidget);
+      expect(find.textContaining('Menu, View, L1 e R1'), findsNWidgets(2), reason: 'prima di aprire e mentre si apre');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(pc.opened, [('launcher:steam', null)]);
+      expect(focused('Steam'), isTrue, reason: 'si torna da dove si era partiti');
+    });
+
+    testWidgets('con tanti launcher si arriva fino in fondo', (tester) async {
+      final pc = await openLaunchers(tester, launchers: [for (var i = 0; i < 14; i++) Launcher('launcher:$i', 'Launcher $i')]);
+      await everythingReachable(tester);
+      for (var i = 0; i < 14; i++) {
+        await press(tester, GamepadButton.dpadDown);
+      }
+      await press(tester, GamepadButton.a);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(pc.opened.single.$1, 'launcher:13');
+    });
+
+    testWidgets('senza launcher si spiega perché e si torna indietro', (tester) async {
+      await openLaunchers(tester, launchers: const []);
+      expect(find.textContaining('versione nuova'), findsOneWidget);
+      expect(focused('Indietro'), isTrue);
+      await press(tester, GamepadButton.a);
+      expect(focused('Installa giochi'), isTrue);
+    });
+
+    Future<_FakePc> openSheet(WidgetTester tester, {String? launcher = 'launcher:steam', bool removable = false}) async {
+      await start(tester, pc: (archive) {
+        final pc = _FakePc(archive)..launchers = const [epic, steam];
+        return pc..games = [for (final g in pc.games) Game(id: g.id, title: g.title, lastPlayed: g.lastPlayed, info: g.info, launcher: launcher, removable: removable)];
+      });
+      await press(tester, GamepadButton.dpadRight);
+      await press(tester, GamepadButton.a);
+      expect(find.text('Descrizione'), findsOneWidget);
+      await press(tester, GamepadButton.x);
+      return state as _FakePc;
+    }
+
+    testWidgets('dalla scheda si disinstalla, solo dopo averlo confermato', (tester) async {
+      final pc = await openSheet(tester, removable: true);
+      expect(focused('Annulla'), isTrue, reason: 'premere A due volte non deve togliere nulla');
+      await press(tester, GamepadButton.a);
+      await tester.pump(const Duration(seconds: 1));
+      expect(pc.removed, isEmpty);
+      await press(tester, GamepadButton.x);
+      await everythingReachable(tester);
+      await press(tester, GamepadButton.b);
+      await press(tester, GamepadButton.x);
+      await press(tester, GamepadButton.dpadDown);
+      await press(tester, GamepadButton.a);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(pc.removed, ['steam:1']);
+      expect(find.text('Non è più sul PC'), findsOneWidget);
+      await press(tester, GamepadButton.a);
+      expect(focused('Scheda'), isTrue, reason: 'si torna da dove si era partiti');
+    });
+
+    testWidgets('se la disinstallazione non riesce lo si legge', (tester) async {
+      final pc = await openSheet(tester, removable: true);
+      pc.removes = false;
+      await press(tester, GamepadButton.dpadDown);
+      await press(tester, GamepadButton.a);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Non si è disinstallato.'), findsOneWidget);
+      await press(tester, GamepadButton.a);
+      expect(focused('Annulla') || focused('Disinstalla'), isTrue);
+    });
+
+    testWidgets('gli altri giochi si disinstallano dal loro launcher', (tester) async {
+      final pc = await openSheet(tester);
+      await press(tester, GamepadButton.dpadDown);
+      expect(focused('Apri Steam'), isTrue);
+      await press(tester, GamepadButton.a);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(pc.opened, [('launcher:steam', 'steam:1')]);
+      expect(pc.removed, isEmpty);
+    });
+
+    testWidgets('un gioco aggiunto a mano non si disinstalla da qui', (tester) async {
+      await openSheet(tester, launcher: null);
+      expect(find.text('Descrizione'), findsOneWidget);
+      expect(find.text('Disinstalla'), findsNothing);
     });
   });
 }
