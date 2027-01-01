@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
+using QRCoder;
 using SuperExp.Core.Apollo;
 
 namespace SuperExp.App;
@@ -78,6 +80,7 @@ internal sealed class MainWindow : Form
         const string cover = "locandine/";
         var content = path.StartsWith(cover, StringComparison.Ordinal)
             ? _agent.Host?.Catalog.FileOf(path[cover.Length..]) is { } file && File.Exists(file) ? File.OpenRead(file) : null
+            : path == "android.svg" && _agent.AndroidApp is { } app ? QrCode(app)
             : Assembly.GetExecutingAssembly().GetManifestResourceStream("pagina/" + path);
         if (content is null) return environment.CreateWebResourceResponse(null, 404, "Not Found", "");
         var type = Path.GetExtension(path) switch
@@ -90,6 +93,14 @@ internal sealed class MainWindow : Form
             _ => "image/jpeg",
         };
         return environment.CreateWebResourceResponse(content, 200, "OK", $"Content-Type: {type}\r\nX-Content-Type-Options: nosniff");
+    }
+
+    // Poca correzione degli errori: su uno schermo basta, e con un indirizzo lungo tiene i quadretti grandi.
+    private static MemoryStream QrCode(Uri address)
+    {
+        using var data = QRCodeGenerator.GenerateQrCode(address.ToString(), QRCodeGenerator.ECCLevel.L);
+        using var code = new SvgQRCode(data);
+        return new(Encoding.UTF8.GetBytes(code.GetGraphic(1, "#000", "#fff", sizingMode: SvgQRCode.SizingMode.ViewBoxAttribute)));
     }
 
     private void Receive(string message)
@@ -204,6 +215,7 @@ internal sealed class MainWindow : Form
             regolabile = _tunable,
             preparazione = _preparing,
             aggiornamento = _agent.Update,
+            android = _agent.AndroidApp,
             inAggiornamento = _updating,
             aggiornamentoFallito = _updateFailed,
             avvio = Autostart.Enabled,
