@@ -38,4 +38,35 @@ public class ApolloConfigTests
     [InlineData(null, 0)]
     [InlineData(null, 501)]
     public void Fuori_misura_non_si_accetta(int? protection, int? mbps) => Assert.False(new StreamTuning(protection, mbps).IsValid);
+
+    // Di base Apollo lascia accesi i monitor del PC, e il gioco si apre lì: alla TV arriva uno schermo vuoto.
+    [Theory]
+    [InlineData("")]
+    [InlineData("port = 47989\n")]
+    [InlineData("dd_configuration_option = disabled\nport = 47989\n")]
+    [InlineData("  dd_configuration_option=verify_only\r\nport = 47989\r\n")]
+    [InlineData("dd_configuration_option = ensure_active")]
+    public void Durante_il_gioco_resta_acceso_solo_lo_schermo_trasmesso(string before)
+    {
+        var after = ApolloConfig.OnlyStreamedScreen(before)!;
+        var lines = after.Split('\n', StringSplitOptions.TrimEntries);
+        Assert.Equal(["dd_configuration_option = ensure_only_display"], lines.Where(l => l.StartsWith("dd_configuration_option")));
+        Assert.Contains("dd_config_revert_on_disconnect = enabled", lines);
+        Assert.Equal(before.Contains("port"), lines.Contains("port = 47989"));
+        Assert.Null(ApolloConfig.OnlyStreamedScreen(after));
+    }
+
+    [Theory]
+    [InlineData("dd_configuration_option = ensure_only_display\n")]
+    [InlineData("dd_configuration_option = ensure_primary\n")]
+    public void Chi_ha_gia_scelto_che_il_gioco_vada_sullo_schermo_trasmesso_non_si_tocca(string before) =>
+        Assert.Null(ApolloConfig.OnlyStreamedScreen(before));
+
+    [Fact]
+    public void Se_lo_schermo_del_PC_torna_lo_decide_chi_lo_ha_gia_scritto()
+    {
+        var after = ApolloConfig.OnlyStreamedScreen("dd_config_revert_on_disconnect = disabled\n")!;
+        Assert.Contains("dd_config_revert_on_disconnect = disabled", after);
+        Assert.DoesNotContain("enabled", after);
+    }
 }

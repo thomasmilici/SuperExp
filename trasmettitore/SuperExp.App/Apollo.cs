@@ -41,11 +41,16 @@ internal static class Apollo
         }
     }
 
+    /// <summary>La voce SuperExp c'è, e durante il gioco resta acceso solo lo schermo trasmesso.</summary>
     public static bool HasSuperExp
     {
         get
         {
-            try { return AppsFile is { } file && File.Exists(file) && ApolloApps.HasSuperExp(File.ReadAllText(file), Program.BridgeCommand); }
+            try
+            {
+                return AppsFile is { } file && File.Exists(file) && ApolloApps.HasSuperExp(File.ReadAllText(file), Program.BridgeCommand)
+                    && ApolloConfig.OnlyStreamedScreen(ReadSettings()) is null;
+            }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         }
     }
@@ -106,8 +111,8 @@ internal static class Apollo
     /// <summary>Da eseguire come amministratore.</summary>
     public static void AddSuperExp()
     {
-        var file = AppsFile ?? throw new InvalidOperationException("Apollo non è installato.");
-        if (ApolloApps.AddSuperExp(File.ReadAllText(file), Program.BridgeCommand) is null)
+        var apps = AppsFile ?? throw new InvalidOperationException("Apollo non è installato.");
+        if (ApolloApps.AddSuperExp(File.ReadAllText(apps), Program.BridgeCommand) is null && ApolloConfig.OnlyStreamedScreen(ReadSettings()) is null)
         {
             Start();
             return;
@@ -115,13 +120,25 @@ internal static class Apollo
         Stop();
         try
         {
-            if (ApolloApps.AddSuperExp(File.ReadAllText(file), Program.BridgeCommand) is not { } changed) return;
-            var backup = file + ".prima-di-superexp";
-            if (!File.Exists(backup)) File.Copy(file, backup);
-            // Si riscrive lo stesso file, così restano i suoi permessi.
-            File.WriteAllText(file, changed);
+            Replace(apps, ApolloApps.AddSuperExp(File.ReadAllText(apps), Program.BridgeCommand));
+            Replace(ConfigFile!, ApolloConfig.OnlyStreamedScreen(ReadSettings()));
         }
         finally { Start(); }
+    }
+
+    private static string ReadSettings() => ConfigFile is { } file && File.Exists(file) ? File.ReadAllText(file) : "";
+
+    // Si riscrive lo stesso file, così restano i suoi permessi. La copia è di com'era prima di SuperExp, quindi si fa una volta sola.
+    private static void Replace(string file, string? changed)
+    {
+        if (changed is null) return;
+        var backup = file + ".prima-di-superexp";
+        if (!File.Exists(backup))
+        {
+            if (File.Exists(file)) File.Copy(file, backup);
+            else File.WriteAllText(backup, "");
+        }
+        File.WriteAllText(file, changed);
     }
 
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);

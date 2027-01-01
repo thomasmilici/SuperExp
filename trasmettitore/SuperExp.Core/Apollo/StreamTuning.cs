@@ -38,6 +38,25 @@ public static partial class ApolloConfig
         return changes;
     }
 
+    private const string Screens = "dd_configuration_option", ScreensBack = "dd_config_revert_on_disconnect";
+
+    /// <summary>
+    /// Durante il gioco resta acceso solo lo schermo che si trasmette. Di base Apollo non spegne i monitor del PC:
+    /// il gioco si aprirebbe lì e alla TV arriverebbe uno schermo vuoto.
+    /// </summary>
+    /// <returns>Il nuovo contenuto del file, oppure null se va già bene.</returns>
+    public static string? OnlyStreamedScreen(string current)
+    {
+        // "ensure_primary" lascia accesi gli altri, ma il gioco va comunque sullo schermo trasmesso: è una scelta di chi usa il PC.
+        if (Find(current, Screens) is "ensure_only_display" or "ensure_primary") return null;
+        var rest = string.Join('\n', current.Split('\n').Where(l => Line().Match(l).Groups[1].Value != Screens));
+        return $"{Screens} = ensure_only_display\n{(Find(current, ScreensBack) is null ? $"{ScreensBack} = enabled\n" : "")}{rest}";
+    }
+
+    // Se una chiave è ripetuta Apollo tiene la prima.
+    private static string? Find(string text, string key) =>
+        Line().Matches(text).FirstOrDefault(l => l.Groups[1].Value == key)?.Groups[2].Value.Trim();
+
     private static string? Value(string key, StreamTuning t) => key switch
     {
         LossProtection => t.LossProtection?.ToString(),

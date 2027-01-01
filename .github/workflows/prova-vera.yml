@@ -41,6 +41,8 @@ jobs:
           if ($esito -ne 0) { exit $esito }
           $voce = (Get-Content 'C:\Program Files\Apollo\config\apps.json' -Raw | ConvertFrom-Json).apps | Where-Object name -eq 'SuperExp'
           if (-not $voce) { throw 'Manca la voce SuperExp.' }
+          Get-Content 'C:\Program Files\Apollo\config\sunshine.conf'
+          if (-not (Select-String '^dd_configuration_option = ensure_only_display$' 'C:\Program Files\Apollo\config\sunshine.conf')) { throw 'Il monitor del PC resterebbe acceso.' }
           if ((Get-Service ApolloService).Status -ne 'Running') { throw 'Apollo è fermo.' }
       - name: Prepara di nuovo, con Apollo già presente
         run: |

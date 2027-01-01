@@ -26,7 +26,7 @@ internal sealed class Cover : Form
     private readonly ForegroundWatcher _foreground;
     private readonly Image? _art;
     private DateTimeOffset? _finishedAt;
-    private string? _lastRaise;
+    private string? _lastRaise, _lastScreens;
     private bool _dismissed, _sampling, _again;
 
     /// <param name="games">Da un launcher si può aprire un gioco: va riconosciuto.</param>
@@ -166,6 +166,7 @@ internal sealed class Cover : Form
             return;
         }
 
+        LogScreens();
         var before = _session.State;
         var state = _session.Update(sample);
         if (state != before) Log.Write($"{before} -> {state} dopo {(sample.At - _startedAt).TotalSeconds:F1} s");
@@ -197,6 +198,14 @@ internal sealed class Cover : Form
         var outcome = GameProbe.Raise(window) ? $"Gioco portato davanti a {front}." : $"Il gioco resta dietro a {front}.";
         if (outcome != _lastRaise) Log.Write(outcome); // si riprova ogni secondo: nel registro basta una volta
         _lastRaise = outcome;
+    }
+
+    // Se sulla TV non si vede niente, di solito il gioco è su un altro schermo: dal registro si deve capire.
+    private void LogScreens()
+    {
+        var screens = string.Join(", ", Screen.AllScreens.Select(s => $"{s.Bounds.Width}x{s.Bounds.Height}{(s.Primary ? " principale" : "")}"));
+        if (screens != _lastScreens) Log.Write($"Schermi accesi: {screens}.");
+        _lastScreens = screens;
     }
 
     private void SetCover(bool show)
