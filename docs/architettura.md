@@ -167,7 +167,7 @@ SuperExp installa Apollo e Moonlight solo se mancano. Quelli già presenti non l
 3. il trasmettitore lo passa all'interfaccia web di Apollo, sullo stesso PC, e ripete finché Moonlight non ha bussato;
 4. Apollo dà tutti i permessi solo al primo dispositivo e ai successivi solo la vista **[V]**: SuperExp dà al nuovo dispositivo avvio, video e comandi di gioco, non appunti, file o comandi del PC.
 
-**Password di Apollo.** Se Apollo non ne ha una, SuperExp ne crea una casuale e la conserva con DPAPI per il solo utente; dalla finestra si può copiare. Se c'è già, la chiede una volta nella finestra del trasmettitore. Non passa mai dalla rete e non finisce nei registri.
+**Password di Apollo.** Se Apollo non ne ha una, SuperExp ne crea una casuale e la conserva con DPAPI per il solo utente; dalla finestra si può copiare. Se c'è già, la finestra del trasmettitore la chiede una volta, e solo quando un dispositivo nuovo non può collegarsi senza: a chi ha già tutto collegato non serve, quindi non compare. Chi non la ricorda sceglie "Non la ricordo": SuperExp ne crea una nuova con il permesso di Windows, e al processo con i privilegi passa solo l'impronta. Cambia le tre voci nel file di Apollo lasciando identico il resto. Il comando `--creds` di Apollo 0.4.6 non va bene: riscrive numeri e sì/no come testo, e al riavvio i dispositivi abbinati perderebbero i loro permessi **[V, dal suo codice]**. Non passa mai dalla rete e non finisce nei registri.
 
 **Limite noto.** Apollo non dice chi sta chiedendo l'abbinamento: se un altro dispositivo di casa bussasse con lo stesso codice negli stessi secondi, potrebbe prendere il posto del ricevitore. Il codice è casuale, vale una volta e solo per quel tentativo.
 

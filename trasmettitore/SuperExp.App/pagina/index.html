@@ -18,6 +18,18 @@
 
 <main>
   <div class="avviso" id="avviso" hidden><p id="testo-avviso"></p><button id="aggiorna">Aggiorna</button></div>
+  <form class="apollo" id="apollo-password" role="alert" hidden>
+    <p><strong><span id="apollo-chi"></span> aspetta la password di Apollo.</strong> Apollo è il programma che manda il gioco sullo schermo. Scrivi il nome e la password che hai scelto quando l’hai installato: non sono quelli di Windows. Serve una volta sola.</p>
+    <div class="azioni">
+      <input id="apollo-nome" placeholder="Nome" aria-label="Nome in Apollo" autocomplete="off" spellcheck="false" required>
+      <input id="apollo-segreta" type="password" placeholder="Password" aria-label="Password di Apollo" autocomplete="off" required>
+      <button>Collega</button>
+    </div>
+    <div class="scordata"><button type="button" id="apollo-nuova">Non la ricordo</button><p class="nota">SuperExp ne crea una nuova e Windows ti chiede il permesso. La vecchia non vale più, i dispositivi già collegati restano.</p></div>
+    <p class="errore" id="apollo-sbagliata" role="alert" hidden>Apollo non accetta questo nome e questa password.</p>
+    <p class="errore" id="apollo-esito" role="alert" hidden></p>
+  </form>
+  <p class="fatto" id="apollo-riprova" role="status" hidden></p>
   <section id="pc">
     <h1 id="titolo-pc">Un momento</h1>
     <p class="sotto" id="sotto-pc"></p>
@@ -27,15 +39,6 @@
 
     <ul class="controlli" id="controlli"></ul>
 
-    <form class="apollo" id="apollo-password" hidden>
-      <p><strong>Apollo ha già una password.</strong> Scrivila una volta: così i nuovi dispositivi si collegano allo streaming da soli. Resta cifrata su questo PC.</p>
-      <div class="azioni">
-        <input id="apollo-nome" placeholder="Nome" aria-label="Nome in Apollo" autocomplete="off" spellcheck="false" required>
-        <input id="apollo-segreta" type="password" placeholder="Password" aria-label="Password di Apollo" autocomplete="off" required>
-        <button>Collega</button>
-      </div>
-      <p class="errore" id="apollo-sbagliata" role="alert" hidden>Apollo non accetta questo nome e questa password.</p>
-    </form>
     <p class="nota" id="apollo-nostra" hidden>La password di Apollo l’ha creata SuperExp. Per aprire le sue impostazioni usa il nome <code>superexp</code>.
       <button class="testuale" id="apollo-copia">Copia la password</button> · <button class="testuale" id="apollo-apri">Apri Apollo</button></p>
 

@@ -112,15 +112,7 @@ internal static class Apollo
             Start();
             return;
         }
-        using (var service = new ServiceController(ServiceName))
-        {
-            if (service.Status == ServiceControllerStatus.Running)
-            {
-                // Da fermo, Apollo non può riscrivere l'elenco mentre lo si cambia.
-                service.Stop();
-                service.WaitForStatus(ServiceControllerStatus.Stopped, Wait);
-            }
-        }
+        Stop();
         try
         {
             if (ApolloApps.AddSuperExp(File.ReadAllText(file), Program.BridgeCommand) is not { } changed) return;
@@ -133,6 +125,33 @@ internal static class Apollo
     }
 
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Dà ad Apollo una password nuova. Di quella riceve solo l'impronta. Da eseguire come amministratore.
+    /// </summary>
+    public static void SetPassword(string salt, string seal)
+    {
+        var settings = ConfigFile ?? throw new InvalidOperationException("Apollo non è installato.");
+        var file = ApolloPassword.FileIn(File.Exists(settings) ? File.ReadAllText(settings) : "", Path.GetDirectoryName(settings)!);
+        _ = ApolloPassword.Replace(File.ReadAllText(file), salt, seal); // se non si può fare, Apollo non si ferma nemmeno
+        Stop();
+        try
+        {
+            var before = File.ReadAllText(file);
+            try { File.WriteAllText(file, ApolloPassword.Replace(before, salt, seal)); }
+            catch { File.WriteAllText(file, before); throw; }
+        }
+        finally { Start(); }
+    }
+
+    // Da fermo, Apollo non può riscrivere i suoi file mentre li si cambia.
+    private static void Stop()
+    {
+        using var service = new ServiceController(ServiceName);
+        if (service.Status != ServiceControllerStatus.Running) return;
+        service.Stop();
+        service.WaitForStatus(ServiceControllerStatus.Stopped, Wait);
+    }
 
     private static void Start()
     {

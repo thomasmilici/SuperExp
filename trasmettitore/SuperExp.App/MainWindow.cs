@@ -21,8 +21,8 @@ internal sealed class MainWindow : Form
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(15, 20, 27) };
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 500 };
     private string? _sent, _gameTrouble;
-    private SetupOutcome _outcome;
-    private bool _ready, _preparing, _updating, _updateFailed, _apolloRunning, _prepared, _tunable;
+    private SetupOutcome _outcome, _passwordOutcome;
+    private bool _ready, _preparing, _renewing, _updating, _updateFailed, _apolloRunning, _prepared, _tunable;
 
     public MainWindow(Agent agent)
     {
@@ -122,6 +122,7 @@ internal sealed class MainWindow : Form
             case "dimentica": _agent.Games?.RemoveManual(Text("id")); _agent.Rescan(); break;
             case "prepara": Prepare(); break;
             case "apollo-entra": _ = _agent.CheckApolloAsync(new ApolloLogin(Text("nome"), Text("password"))); break;
+            case "apollo-nuova": RenewPassword(); break;
             case "apollo-copia" when ApolloDoor.Read() is { } login: Clipboard.SetText(login.Password); break;
             case "apollo-apri": Process.Start(new ProcessStartInfo(Apollo.WebPage.ToString()) { UseShellExecute = true })?.Dispose(); break;
             case "aggiorna": InstallUpdate(); break;
@@ -163,6 +164,16 @@ internal sealed class MainWindow : Form
         if (!IsDisposed) Push();
     }
 
+    private async void RenewPassword()
+    {
+        if (_renewing) return;
+        (_renewing, _passwordOutcome) = (true, SetupOutcome.Ready);
+        Push();
+        _passwordOutcome = await _agent.RenewApolloPasswordAsync();
+        _renewing = false;
+        if (!IsDisposed) Push();
+    }
+
     /// <summary>Manda alla pagina lo stato, se è cambiato.</summary>
     public async void Push()
     {
@@ -181,7 +192,10 @@ internal sealed class MainWindow : Form
             {
                 installato = installed,
                 attivo = _apolloRunning,
-                accesso = _agent.ApolloAccess switch { ApolloAccess.Ready => "pronto", ApolloAccess.NeedsPassword => "password", _ => null },
+                aspetta = _agent.AwaitingPassword,
+                riprova = _agent.CanRetry,
+                rinnovo = _renewing,
+                esitoRinnovo = _passwordOutcome.ToString(),
                 sbagliata = _agent.WrongPassword,
                 nostra = _agent.ApolloAccess == ApolloAccess.Ready && ApolloDoor.Read()?.Name == ApolloWeb.OwnName,
             },

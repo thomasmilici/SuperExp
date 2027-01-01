@@ -144,7 +144,7 @@ public sealed class Host : IAsyncDisposable
             {
                 PinOutcome.Accepted => TypedResults.NoContent(),
                 PinOutcome.NotAskedYet => TypedResults.Accepted((string?)null),
-                PinOutcome.NeedsPassword => TypedResults.Json(new Problem("apollo_password", "Sul PC Apollo ha già una password. Apri SuperExp sul PC e scrivila in \"Questo PC\": serve una volta sola."), statusCode: 409),
+                PinOutcome.NeedsPassword => TypedResults.Json(new Problem("apollo_password", "Apri SuperExp sul PC: ti chiede la password di Apollo, e se non la ricordi ne crea una nuova. Poi riprova da qui."), statusCode: 409),
                 _ => TypedResults.Json(new Problem("stream_unavailable", "Apollo non risponde. Sul PC apri SuperExp e controlla \"Questo PC\"."), statusCode: 409),
             };
         });

@@ -25,6 +25,7 @@ internal static class Program
                 ["--nascosto"] => RunAgent(visible: false),
                 ["ponte"] => RunBridge(),
                 ["prepara"] => (int)Setup.RunAsync().GetAwaiter().GetResult(),
+                ["password-apollo", var salt, var seal] => (int)Setup.SetPassword(salt, seal),
                 _ => 2, // nessun altro argomento è previsto
             };
         }

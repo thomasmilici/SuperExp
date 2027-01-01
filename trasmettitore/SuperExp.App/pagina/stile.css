@@ -47,11 +47,15 @@ h2 { font-size: 18px; font-weight: 700; margin: 40px 0 8px; }
 .controlli i { font-style: normal; color: var(--buono); }
 .controlli .no i { color: var(--attenzione); }
 .errore { color: var(--attenzione); font-weight: 600; margin-top: 14px; max-width: 62ch; }
-.apollo { background: var(--superficie); border-radius: 12px; padding: 18px; margin-top: 12px; }
+.apollo { background: var(--superficie); border-radius: 12px; padding: 18px; margin-bottom: 24px; }
 .apollo p { max-width: 66ch; }
 .apollo .azioni { margin-top: 14px; flex-wrap: wrap; }
 .apollo input { font: inherit; color: inherit; background: var(--barra); border: 1px solid var(--selezionato); border-radius: 8px; height: 44px; padding: 0 14px; flex: 1 1 180px; min-width: 0; }
 .apollo button { background: var(--selezionato); }
+.scordata { display: flex; align-items: center; gap: 16px; margin-top: 14px; }
+.scordata button { flex: none; }
+.scordata .nota { margin: 0; }
+#apollo-riprova { margin: 0 0 24px; }
 .righe li { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--alta); padding: 8px 0; }
 .righe button { height: 36px; padding: 0 16px; font-size: 14px; }
 .vuoto { color: var(--tenue); }
