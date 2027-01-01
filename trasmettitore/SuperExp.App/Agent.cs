@@ -55,6 +55,8 @@ internal sealed class Agent : ApplicationContext
     public string? Trouble { get; private set; }
     public string? PlayingTitle => _host?.Launches.Running is { } id ? _games?.Find(id)?.Title : null;
 
+    public GameSources? Games => _games;
+
     private async void Start()
     {
         try

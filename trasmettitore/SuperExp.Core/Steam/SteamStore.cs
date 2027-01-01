@@ -43,18 +43,16 @@ public sealed partial class SteamStore(HttpClient web)
 
     public static uint? ParseSearch(string json, string title)
     {
-        var wanted = Letters(title);
+        var wanted = GameTitle.Letters(title);
         if (wanted.Length == 0) return null;
         try
         {
             using var document = JsonDocument.Parse(json);
             return (uint?)((JsonElement?)document.RootElement).Get("items").Items()
-                .FirstOrDefault(i => i.Get("name").Text() is { } name && Letters(name) == wanted).Get("id").Number();
+                .FirstOrDefault(i => i.Get("name").Text() is { } name && GameTitle.Letters(name) == wanted).Get("id").Number();
         }
         catch (JsonException) { return null; }
     }
-
-    private static string Letters(string title) => string.Concat(title.Where(char.IsLetterOrDigit)).ToUpperInvariant();
 
     public static GameInfo? Parse(string json, uint appId)
     {

@@ -116,10 +116,17 @@ Fonti da confermare una per una **[P]**.
 | Epic | manifest `.item` in `ProgramData\Epic\EpicGamesLauncher\Data\Manifests` **[V]** | `com.epicgames.launcher://apps/spazio%3Aoggetto%3Aapp?action=launch&silent=true` **[P]** | Launcher non collegato |
 | App EA | cartelle dalle voci di disinstallazione di EA nel registro, poi `__Installer\installerdata.xml` del gioco **[V]** | `origin2://game/launch/?offerIds=contentID` **[P]** | L'elenco dell'app EA è cifrato e non si usa |
 | Xbox | pacchetti dell'utente che contengono `MicrosoftGame.config` | `shell:AppsFolder\famiglia!app` | La cartella cambia a ogni aggiornamento: i processi si riconoscono dalla famiglia del pacchetto |
-| GOG | registro di Windows | Galaxy o eseguibile | Dati di gioco parziali |
-| Manuali | elenco scritto sul PC | eseguibile scelto sul PC | Nessuno dal ricevitore |
+| Ubisoft Connect | `HKLM\SOFTWARE\Ubisoft\Launcher\Installs` (32 bit) **[P]** | `uplay://launch/numero/0` **[P]** | Nessun gioco installato su cui provarlo |
+| GOG | programmi di Windows (`numero_is1`) e `goggame-numero.info` nella cartella **[P]** | Galaxy, se c'è; altrimenti il programma del gioco **[P]** | Come sopra |
+| Battle.net | programmi di Windows, `--uid=` nel comando per disinstallare **[P]** | `Battle.net.exe --exec="launch CODICE"` **[P]** | Battle.net deve essere già aperto: lo apre SuperExp. Un gioco fuori dall'elenco dei codici apre la sua pagina, dove premere Gioca |
+| Rockstar | programmi di Windows, `-uninstall=` **[P]** | `Launcher.exe -launchTitleInFolder "cartella"` **[P]** | Come Ubisoft |
+| Riot | programmi di Windows, `--uninstall-product=` **[P]** | `RiotClientServices.exe --launch-product=… --launch-patchline=…` **[P]** | Come Ubisoft |
+| Amazon | programmi di Windows, `Amazon Game Remover.exe -m Game -p` **[P]** | `amazon-games://play/…` **[P]** | Come Ubisoft |
+| Manuali | `manuali.json`, scritto dalla finestra del trasmettitore | il programma scelto sul PC | Nessuno dal ricevitore: dalla rete non si aggiunge niente |
 
-**EA ed Epic.** L'identificativo è `ea:contentID` ed `epic:AppName`. I processi si riconoscono dalla cartella del gioco, come per Steam. Un identificativo con caratteri che cambierebbero il comando si scarta, e un intero disco non vale come cartella di un gioco: chiudendo il gioco si chiuderebbero tutti i programmi di quel disco. Un gioco EA installato da Steam o da Epic compare una volta sola, con il launcher da cui viene. Di Epic si ignorano aggiunte, motori, plugin e installazioni a metà.
+Le fonti dei launcher che non abbiamo potuto provare vengono dal codice pubblico di Playnite e di GLC.
+
+**Regole comuni.** L'identificativo è il nome del launcher più quello del gioco, per esempio `ea:contentID` o `epic:AppName`. I processi si riconoscono dalla cartella del gioco, come per Steam. Un identificativo con caratteri che cambierebbero il comando si scarta, e un intero disco non vale come cartella di un gioco: chiudendo il gioco si chiuderebbero tutti i programmi di quel disco. Un gioco che compare in due launcher con la stessa cartella si mostra una volta sola, con il launcher da cui viene. Di Epic si ignorano aggiunte, motori, plugin e installazioni a metà.
 
 ## 8. Moonlight e Apollo
 
@@ -289,9 +296,9 @@ Dopo l'installazione la stessa pagina mostra il codice per l'abbinamento, da con
 - Il gioco in primo piano usa lo sfondo; il titolo è scritto con il carattere di SuperExp, non con il logo del gioco (vedi sezione 22).
 - Se Metacritic manca, la riga non compare. Capita anche con giochi molto noti.
 - **Epic:** gli indirizzi di locandina e sfondo sono già sul PC, nel catalogo del launcher (`Data\Catalog\catcache.bin`, JSON in Base64) **[V]**. I testi no, perché lì le lettere accentate sono perse: arrivano dalla scheda del negozio, cercata con lo spazio dei nomi del gioco (`store-content-ipv4.ak.epicgames.com`) **[V]**. Metacritic e locandina di riserva da Steam, se il titolo è identico.
-- **App EA:** non ha un catalogo senza accesso. Scheda e immagini vengono da Steam, solo se il titolo è identico; altrimenti resta il riquadro con il titolo.
+- **Tutti gli altri launcher e i giochi aggiunti a mano:** scheda e immagini vengono da Steam, poi dal catalogo Microsoft, solo se il titolo è identico; altrimenti resta il riquadro con il titolo. Per quelli aggiunti a mano il titolo si corregge dalla finestra del trasmettitore.
 - IGDB e RAWG chiedono una chiave personale, che non deve mai entrare nel repository: non si usano.
-- Da prevedere: correzione a mano di titolo e locandina, per gli abbinamenti sbagliati.
+- Da prevedere: correzione a mano di titolo e locandina anche per i giochi dei launcher.
 
 ## 22. Aspetto: la luce **[D]**
 

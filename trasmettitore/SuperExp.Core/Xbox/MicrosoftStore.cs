@@ -10,7 +10,7 @@ namespace SuperExp.Core.Xbox;
 public sealed class MicrosoftStore(HttpClient web)
 {
     // Il negozio dà le categorie solo in inglese. Quelle sconosciute restano come sono.
-    private static readonly Dictionary<string, string> Genres = new()
+    private static readonly Dictionary<string, string> Genres = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Action & adventure"] = "Azione e avventura", ["Card & board"] = "Carte e tavolo", ["Classics"] = "Classici", ["Educational"] = "Educativo",
         ["Family & kids"] = "Famiglia", ["Fighting"] = "Combattimento", ["Multi-Player Online Battle Arena"] = "MOBA", ["Music"] = "Musica",
@@ -27,6 +27,35 @@ public sealed class MicrosoftStore(HttpClient web)
         }
         catch (HttpRequestException) { return null; }
         catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { return null; }
+    }
+
+    /// <summary>Un gioco con lo stesso titolo, per i launcher che non hanno un catalogo proprio.</summary>
+    public async Task<GameData?> FindAsync(string title, CancellationToken cancel = default)
+    {
+        try
+        {
+            var found = ParseSearch(await web.GetStringAsync("https://displaycatalog.mp.microsoft.com/v7.0/productFamilies/autosuggest?market=IT&languages=it-IT&productFamilyNames=Games"
+                + $"&query={Uri.EscapeDataString(title)}", cancel), title);
+            return found is null ? null : Parse(await web.GetStringAsync("https://displaycatalog.mp.microsoft.com/v7.0/products?market=IT&languages=it-IT&fieldsTemplate=Details"
+                + $"&bigIds={Uri.EscapeDataString(found)}", cancel));
+        }
+        catch (HttpRequestException) { return null; }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { return null; }
+    }
+
+    public static string? ParseSearch(string json, string title)
+    {
+        var wanted = GameTitle.Letters(title);
+        if (wanted.Length == 0) return null;
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            // Lo stesso gioco a volte ha una scheda a parte per il PC: "VALORANT per PC".
+            return ((JsonElement?)document.RootElement).Get("Results").Items().SelectMany(r => r.Get("Products").Items())
+                .FirstOrDefault(p => p.Get("Title").Text() is { } name && GameTitle.Letters(name) is var letters && (letters == wanted || letters == wanted + "PERPC"))
+                .Get("ProductId").Text();
+        }
+        catch (JsonException) { return null; }
     }
 
     public static GameData? Parse(string json)

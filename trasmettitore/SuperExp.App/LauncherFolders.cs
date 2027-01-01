@@ -1,8 +1,9 @@
 using Microsoft.Win32;
+using SuperExp.Core.Launchers;
 
 namespace SuperExp.App;
 
-/// <summary>Dove gli altri launcher scrivono che cosa hanno installato.</summary>
+/// <summary>Dove i launcher scrivono che cosa hanno installato.</summary>
 internal static class LauncherFolders
 {
     private const string Uninstall = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
@@ -13,21 +14,32 @@ internal static class LauncherFolders
     public static string EpicManifests { get; } = Path.Combine(EpicData, "Manifests");
     public static string EpicCatalog { get; } = Path.Combine(EpicData, "Catalog", "catcache.bin");
 
-    /// <summary>Cartelle dei giochi che l'app EA ha installato: il loro programma di disinstallazione è sempre quello di EA.</summary>
-    public static IReadOnlyList<string?> Ea()
+    public static IReadOnlyList<InstalledProgram> Programs() =>
+    [
+        .. Programs(RegistryHive.LocalMachine, RegistryView.Registry64, Uninstall),
+        .. Programs(RegistryHive.LocalMachine, RegistryView.Registry32, Uninstall),
+        .. Programs(RegistryHive.CurrentUser, RegistryView.Registry64, Uninstall),
+        .. Programs(RegistryHive.CurrentUser, RegistryView.Registry64, Uninstall + @"\AmazonGames"), // Amazon tiene i suoi un livello più sotto
+    ];
+
+    public static IReadOnlyList<(string Number, string? Folder)> Ubisoft() => Read(RegistryHive.LocalMachine, RegistryView.Registry32,
+        @"SOFTWARE\Ubisoft\Launcher\Installs", (name, key) => (name, key.GetValue("InstallDir") as string));
+
+    private static List<InstalledProgram> Programs(RegistryHive hive, RegistryView view, string path) => Read(hive, view, path, (name, key) => new InstalledProgram(
+        name, key.GetValue("DisplayName") as string, key.GetValue("Publisher") as string, key.GetValue("InstallLocation") as string, key.GetValue("UninstallString") as string));
+
+    private static List<T> Read<T>(RegistryHive hive, RegistryView view, string path, Func<string, RegistryKey, T> read)
     {
-        var folders = new List<string?>();
-        foreach (var view in (RegistryView[])[RegistryView.Registry64, RegistryView.Registry32])
-        {
-            using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
-            using var programs = machine.OpenSubKey(Uninstall);
-            foreach (var name in programs?.GetSubKeyNames() ?? [])
+        var found = new List<T>();
+        using var root = RegistryKey.OpenBaseKey(hive, view);
+        using var parent = root.OpenSubKey(path);
+        foreach (var name in parent?.GetSubKeyNames() ?? [])
+            try
             {
-                using var program = programs!.OpenSubKey(name);
-                if (program?.GetValue("UninstallString") is string command && command.Contains(@"\EAInstaller\", StringComparison.OrdinalIgnoreCase))
-                    folders.Add(program.GetValue("InstallLocation") as string);
+                using var key = parent!.OpenSubKey(name);
+                if (key is not null) found.Add(read(name, key));
             }
-        }
-        return folders;
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { } // una voce illeggibile non nasconde le altre
+        return found;
     }
 }

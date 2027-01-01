@@ -1,7 +1,10 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using Microsoft.Win32;
 using SuperExp.Core;
 using SuperExp.Core.Ea;
 using SuperExp.Core.Epic;
+using SuperExp.Core.Launchers;
 using SuperExp.Core.Sessions;
 using SuperExp.Core.Steam;
 using SuperExp.Core.Xbox;
@@ -17,11 +20,35 @@ internal sealed class GameSources(Catalog catalog)
     private readonly PlayHistory _history = new(Path.Combine(AppFolders.Data, "partite.json"));
     private readonly HttpClient _web = new() { Timeout = TimeSpan.FromSeconds(30) };
     private readonly SemaphoreSlim _one = new(1, 1);
+    private readonly ManualLibrary _manual = new(Path.Combine(AppFolders.Data, "manuali.json"));
+    private readonly ConcurrentQueue<string> _renamed = new();
     private GameDataCache? _data;
     private ImageStore? _images;
+    private volatile HashSet<string> _folders = [];
+    private volatile bool _wanted;
     private volatile IReadOnlyDictionary<string, BridgeTarget> _targets = new Dictionary<string, BridgeTarget>();
 
     public BridgeTarget? Find(string id) => _targets.GetValueOrDefault(id);
+
+    /// <summary>Aggiunge un programma scelto su questo PC. Il titolo è quello che il programma dichiara, e si può cambiare.</summary>
+    /// <returns>Il motivo, da mostrare, se non si può.</returns>
+    public string? AddManual(string program)
+    {
+        // Chiudere un gioco che sta nella cartella di Windows vorrebbe dire chiudere Windows.
+        if (PathRules.IsInside(program, Environment.GetFolderPath(Environment.SpecialFolder.Windows))) return "Questo programma fa parte di Windows: scegli quello del gioco.";
+        if (_folders.Any(f => PathRules.IsInside(program, f))) return "Questo gioco è già nell’elenco.";
+        var about = FileVersionInfo.GetVersionInfo(program);
+        var title = new[] { about.ProductName, about.FileDescription, Path.GetFileName(Path.GetDirectoryName(program)) }.FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));
+        return _manual.Add(program, title ?? "Gioco") is null ? "Scegli il programma del gioco, dentro la sua cartella." : null;
+    }
+
+    public void RenameManual(string id, string title)
+    {
+        // Scheda e locandina possono essere di un altro gioco: si cercano di nuovo.
+        if (_manual.Rename(id, title)) _renamed.Enqueue(id);
+    }
+
+    public void RemoveManual(string id) => _manual.Remove(id);
 
     public void Played(string id) => _history.Played(id, DateTimeOffset.UtcNow);
 
@@ -31,23 +58,35 @@ internal sealed class GameSources(Catalog catalog)
     /// </summary>
     public async Task RefreshAsync(CancellationToken cancel)
     {
+        _wanted = true;
         if (!await _one.WaitAsync(0, cancel)) return;
         try
         {
             _data ??= new GameDataCache(Path.Combine(AppFolders.Data, "giochi.json"));
             _images ??= new ImageStore(Path.Combine(AppFolders.Data, "immagini"), _web);
-            var sources = await Task.Run(Publish, cancel);
-            foreach (var (id, fetch) in sources)
+            while (_wanted)
             {
-                var asked = await _data.RefreshAsync(id, fetch, cancel);
-                var arrived = false;
-                foreach (var url in Images(id)) arrived |= await _images.DownloadAsync(url, cancel);
-                if (asked || arrived) await Task.Run(Publish, cancel);
-                if (asked) await Task.Delay(1500, cancel);
+                _wanted = false;
+                await RefreshOnceAsync(_data, _images, cancel);
             }
-            _images.KeepOnly(sources.Keys.SelectMany(Images));
         }
         finally { _one.Release(); }
+    }
+
+    private async Task RefreshOnceAsync(GameDataCache data, ImageStore images, CancellationToken cancel)
+    {
+        while (_renamed.TryDequeue(out var renamed)) data.Forget(renamed);
+        var sources = await Task.Run(Publish, cancel);
+        foreach (var (id, fetch) in sources)
+        {
+            if (_wanted) return; // l'elenco è cambiato: si riparte da quello nuovo
+            var asked = await data.RefreshAsync(id, fetch, cancel);
+            var arrived = false;
+            foreach (var url in Images(id)) arrived |= await images.DownloadAsync(url, cancel);
+            if (asked || arrived) await Task.Run(Publish, cancel);
+            if (asked) await Task.Delay(1500, cancel);
+        }
+        images.KeepOnly(sources.Keys.SelectMany(Images));
     }
 
     /// <returns>Per ogni gioco, come chiederne i dati al suo negozio.</returns>
@@ -56,7 +95,7 @@ internal sealed class GameSources(Catalog catalog)
         var entries = new List<CatalogEntry>();
         var targets = new Dictionary<string, BridgeTarget>();
         var sources = new Dictionary<string, Func<CancellationToken, Task<GameData?>>>();
-        // Alcuni giochi EA si installano da Steam o da Epic e compaiono anche nel registro: vale il launcher da cui vengono.
+        // Alcuni giochi si installano da un launcher e ne aprono un altro, e compaiono in tutti e due: vale quello da cui vengono.
         var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var root = SteamRoot();
         foreach (var game in root is null ? [] : SteamLibrary.Scan(root))
@@ -69,10 +108,13 @@ internal sealed class GameSources(Catalog catalog)
         foreach (var game in EpicLibrary.Scan(LauncherFolders.EpicManifests))
             if (folders.Add(game.InstallPath))
                 Add(game.Id, game.Title, null, NoArtwork, art => BridgeTarget.From(game, art), cancel => AskEpic(game, cancel));
-        foreach (var game in EaLibrary.Scan(LauncherFolders.Ea()))
+        var programs = LauncherFolders.Programs();
+        foreach (var game in (IEnumerable<LauncherGame>)[.. EaLibrary.Scan(programs), .. UbisoftLibrary.Scan(LauncherFolders.Ubisoft(), programs),
+                     .. GogLibrary.Scan(programs), .. ProgramLibrary.Scan(programs), .. _manual.Scan()])
             if (folders.Add(game.InstallPath))
-                Add(game.Id, game.Title, null, NoArtwork, art => BridgeTarget.From(game, art), cancel => AskSteam(game.Title, cancel));
+                Add(game.Id, game.Title, null, NoArtwork, art => BridgeTarget.From(game, art), cancel => AskByTitle(game.Title, cancel));
         _targets = targets;
+        _folders = folders;
         catalog.Replace(entries.OrderBy(e => e.Title, StringComparer.CurrentCultureIgnoreCase));
         return sources;
 
@@ -101,7 +143,11 @@ internal sealed class GameSources(Catalog catalog)
         return new GameData(info, cover, hero);
     }
 
-    /// <summary>Lo stesso gioco su Steam, se c'è: l'app EA non ha un catalogo da interrogare, e gli altri negozi non hanno il voto di Metacritic.</summary>
+    // Questi launcher non hanno un catalogo da interrogare senza accesso.
+    private async Task<GameData?> AskByTitle(string title, CancellationToken cancel) =>
+        await AskSteam(title, cancel) ?? await new MicrosoftStore(_web).FindAsync(title, cancel);
+
+    /// <summary>Lo stesso gioco su Steam, se c'è. Gli altri negozi non hanno il voto di Metacritic.</summary>
     private async Task<GameData?> AskSteam(string title, CancellationToken cancel) =>
         await new SteamStore(_web).FindAsync(title, cancel) is { } appId ? await AskSteam(appId, cancel) : null;
 

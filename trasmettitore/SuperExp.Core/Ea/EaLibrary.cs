@@ -1,21 +1,22 @@
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
+using SuperExp.Core.Launchers;
 using SuperExp.Core.Sessions;
 
 namespace SuperExp.Core.Ea;
 
 /// <summary>
-/// Giochi dell'app EA. L'elenco dell'app è cifrato: le cartelle arrivano dal registro di Windows,
-/// identificativo e titolo dal file che ogni gioco EA tiene nella propria cartella.
+/// Giochi dell'app EA. L'elenco dell'app è cifrato: le cartelle arrivano dai programmi installati,
+/// dove il comando per disinstallare è sempre quello di EA; identificativo e titolo dal file che ogni gioco EA tiene nella propria cartella.
 /// </summary>
 public static partial class EaLibrary
 {
-    public static IReadOnlyList<LauncherGame> Scan(IEnumerable<string?> installFolders)
+    public static IReadOnlyList<LauncherGame> Scan(IEnumerable<InstalledProgram> programs)
     {
         var games = new Dictionary<string, LauncherGame>();
-        foreach (var folder in installFolders)
-            if (PathRules.GameFolder(folder) is { } path && Read(path) is { } game)
+        foreach (var program in programs)
+            if (program.Uninstall?.Contains(@"\EAInstaller\", StringComparison.OrdinalIgnoreCase) == true && PathRules.GameFolder(program.Folder) is { } path && Read(path) is { } game)
                 games.TryAdd(game.Id, game);
         return [.. games.Values];
     }

@@ -29,7 +29,7 @@ public sealed class EpicLibraryTests : IDisposable
         Assert.Equal("epic:Isola", game.Id);
         Assert.Equal("Gioco Isola", game.Title);
         Assert.Equal(Path.Combine(_root, "giochi", "Isola"), game.InstallPath);
-        Assert.Equal("com.epicgames.launcher://apps/fn%3A4fe75bbc%3AIsola?action=launch&silent=true", game.LaunchUri);
+        Assert.Equal("com.epicgames.launcher://apps/fn%3A4fe75bbc%3AIsola?action=launch&silent=true", game.Open);
         Assert.Equal(("fn", "4fe75bbc"), (game.Namespace, game.ItemId));
     }
 
