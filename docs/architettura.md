@@ -1,6 +1,6 @@
 # SuperExp: architettura
 
-Versione 0.3, 31/12/2026.
+Versione 0.4, 1/1/2027.
 Legenda: **[V]** verificato nelle fonti, **[P]** da provare sull'hardware, **[D]** decisione proposta.
 
 ## 1. Sintesi
@@ -39,7 +39,7 @@ Lo schermo virtuale nasce quando parte lo streaming **[V]**, quindi il gioco si 
 | Ricevitore | Flutter | Un solo codice per Ubuntu, Windows e Android; disegna da sé, senza browser | Tauri: la libreria per controller su cui si appoggia non copre Android **[V]**. Electron: niente Android, più memoria |
 | Controller | Pacchetto Flutter con supporto ai tre sistemi | Ne esistono diversi **[V]**; la qualità su Linux va misurata **[P]** | Codice nativo per ogni sistema: solo come riserva |
 | Trasmettitore | C# / .NET LTS | Accesso diretto a sessioni, energia, processi e servizi di Windows | Node, Python: più fragili per servizi e sessioni |
-| Streaming | Moonlight e Apollo installati a parte, usati come processi esterni | Meno codice da mantenere, aggiornamenti indipendenti | Incorporare Moonlight: troppo per la prima versione |
+| Streaming | Moonlight e Apollo installati a parte, usati come processi esterni; su Android Moonlight è un'altra app | Meno codice da mantenere, aggiornamenti indipendenti | Incorporare Moonlight: troppo per la prima versione |
 
 ## 4. Struttura interna
 
@@ -121,7 +121,10 @@ Fonti da confermare una per una **[P]**.
 ## 8. Moonlight e Apollo
 
 - **PC e Ubuntu:** `moonlight stream <host> SuperExp` con risoluzione, fps, bitrate e HDR **[V]**. **Non** si usa `--quit-after`, perché chiuderebbe il gioco a ogni uscita.
-- **Android:** Moonlight espone un'attività richiamabile da altre app con identificativo del PC e dell'app **[V]**. Il ritorno automatico alla nostra app va provato **[P]**.
+- **Android [D]:** si apre `com.limelight.ShortcutTrampoline`, l'attività delle scorciatoie di Moonlight, con i testi `UUID`, `Name` e `AppName`. Funziona con Moonlight 12.2 e, nel codice, anche con Artemis, la versione dell'autore di Apollo **[V]**. `UUID` e nome del PC si leggono da `/serverinfo` di Apollo, porta 47989: così si scopre anche se Apollo è spento prima di lasciare SuperExp.
+  - Moonlight va abbinato al PC una volta, aprendolo e scegliendo il PC: l'avvio diretto usa l'elenco delle app che salva in quel momento. Se manca dice "Provided App is not valid" **[V]**. SuperExp ha una schermata con i tre passaggi, e la mostra anche quando si torna subito senza un gioco aperto.
+  - Moonlight si apre in un'attività separata e ripulita: alla chiusura torna davanti SuperExp e non l'elenco di Moonlight. Provato in un emulatore con Moonlight vero, chiudendo il suo messaggio di errore **[V]**; da provare a fine partita **[P]**.
+  - **Limite:** risoluzione, fps, banda e HDR non si possono passare dall'esterno **[V]**. Si scelgono una volta nelle impostazioni di Moonlight, e SuperExp su Android non mostra le proprie (sezione 19). L'alternativa è incorporare il motore di Moonlight, con licenza GPL: molto lavoro, da decidere a parte.
 - **Uscita:** Start + Select + L1 + R1 è già in Moonlight **[V]**; il gioco resta aperto e riaprendo la stessa app si riprende **[P]**.
 - **Fine sessione:** Apollo segue il processo avviato e ne ha le opzioni (`auto-detach`, `wait-all`, `exit-timeout`) **[V]**. Il ponte deve vivere più di 5 secondi, altrimenti Apollo lo considera staccato **[V]**. La voce "SuperExp" va registrata con `wait-all: false`: se Steam venisse aperto dal ponte, Apollo aspetterebbe anche la sua chiusura **[P]**.
 - **Scarto rispetto alle alternative:** una voce per ogni gioco obbliga a riscrivere `apps.json` a ogni sincronizzazione; avviare il gioco prima dello streaming lo fa nascere sullo schermo sbagliato.
@@ -154,7 +157,7 @@ Blocco: 15 secondi dall'inizio della sessione, regolabili da 10 a 120. Vale solo
 
 Ascolto solo sulla rete privata, regola firewall limitata alla sottorete. Nessun percorso o comando accettato dalla rete, solo ID presenti nel catalogo. Token conservati con DPAPI su Windows, Keystore su Android, Secret Service su Ubuntu. Log senza token, codici o password. Un interruttore spegne in un colpo il controllo remoto.
 
-Il ricevitore conserva il token in un file leggibile solo dal suo utente. Il portachiavi di sistema **[D]** non va bene su una console che entra da sola: chiederebbe la password a ogni avvio. Il token vale solo per questo PC, solo in rete locale, e si revoca dal trasmettitore.
+Il ricevitore conserva il token in un file leggibile solo dal suo utente. Il portachiavi di sistema **[D]** non va bene su una console che entra da sola: chiederebbe la password a ogni avvio. Il token vale solo per questo PC, solo in rete locale, e si revoca dal trasmettitore. Anche su Android è un file nella cartella privata dell'app, che le altre app non leggono, escluso dalle copie di sicurezza e dal passaggio a un telefono nuovo **[D]**: lì si abbina di nuovo.
 
 **Permesso di amministratore.** Serve una volta sola, con "Prepara questo PC": regole del firewall limitate alla rete locale (la rete di casa è spesso segnata come pubblica, quindi il limite non può essere il profilo), voce "SuperExp" in Apollo con copia del file precedente, avvio di Apollo.
 
@@ -166,13 +169,15 @@ Moonlight è un processo figlio sorvegliato: se si chiude, il ricevitore torna d
 
 ## 13. Aggiornamenti
 
-1. Dalla pagina Actions, "Rilascio", si scrive il numero di versione: GitHub compila gli installer Windows e il pacchetto Linux e li mette in una Release pubblica con `SHA256SUMS`. Le versioni con un trattino, come `0.1.0-prova.1`, sono prove: le app non le propongono.
+1. Dalla pagina Actions, "Rilascio", si scrive il numero di versione: GitHub compila gli installer Windows, il pacchetto Linux e quello Android e li mette in una Release pubblica con `SHA256SUMS`. Le versioni con un trattino, come `0.1.0-prova.1`, sono prove: le app non le propongono.
 2. Ogni app controlla le Release all'avvio e una volta al giorno, senza chiavi di accesso, e avvisa con un numero di versione e le novità.
 3. Prima di installare controlla l'impronta in `SHA256SUMS`, scaricata da GitHub in HTTPS. **Da aggiungere:** firma dei pacchetti con una chiave conservata solo nei segreti di GitHub Actions; fino ad allora chi controlla il repository controlla anche gli aggiornamenti.
 4. Trasmettitore e ricevitori propongono di aggiornarsi insieme. Mai con un gioco aperto.
 5. Si conserva la versione precedente per tornare indietro.
 
-Android chiede sempre conferma per installare fuori dal Play Store. Su Linux il ricevitore si installa nella cartella dell'utente **[D]**: non chiede password né all'installazione né agli aggiornamenti, e la versione precedente resta accanto. Senza certificato a pagamento, Windows può mostrare l'avviso SmartScreen alla prima installazione.
+**Android.** Un solo APK per telefoni, tablet e TV, a 32 e 64 bit. SuperExp lo scarica, controlla l'impronta e apre l'installazione di Android, che chiede sempre conferma. Android accetta un aggiornamento solo se è firmato con la stessa chiave e ha un numero più alto: il numero è quello dell'esecuzione di "Rilascio", la chiave sta nei segreti `ANDROID_CHIAVE` (il file PKCS12 in base64) e `ANDROID_CHIAVE_PASSWORD`. Senza, il rilascio salta Android e lo dice. Chi perde la chiave deve far disinstallare e reinstallare l'app a tutti: va conservata anche fuori da GitHub.
+
+Su Linux il ricevitore si installa nella cartella dell'utente **[D]**: non chiede password né all'installazione né agli aggiornamenti, e la versione precedente resta accanto. Senza certificato a pagamento, Windows può mostrare l'avviso SmartScreen alla prima installazione.
 
 Le due app dichiarano la versione del protocollo: con versioni diverse ma compatibili funzionano, altrimenti propongono l'aggiornamento.
 
@@ -192,6 +197,8 @@ Le due app dichiarano la versione del protocollo: con versioni diverse ma compat
 | Schermata di attesa | Il desktop non si vede mai, 10 avvii su 10 |
 | Uscita e ripresa | Stesso gioco nello stesso punto |
 | Blocco sessione | Senza console, la sessione si blocca entro il tempo scelto |
+| Android: streaming e ritorno | Il gioco parte da SuperExp e, uscendo, si torna a SuperExp, 5 volte su 5 |
+| Android: controller e TV | Ogni schermata si usa con un controller vero, anche su una TV Android |
 
 Con ricevitore e trasmettitore sullo stesso PC si provano abbinamento, libreria e comandi. Lo streaming vero richiede un secondo dispositivo.
 
@@ -218,6 +225,8 @@ Dopo l'installazione, il ricevitore si usa dall'inizio alla fine senza mouse e t
 - Se un launcher chiede qualcosa, "Mostra sulla TV" lascia muovere il puntatore con il controller: Moonlight offre già questa modalità **[V]**, la comodità va provata **[P]**.
 - **Restano fuori:** prima installazione, consensi di amministratore di Windows e blocco con PIN del PC. Windows li protegge apposta.
 
+**Con il dito.** Su telefoni e tablet tutto si usa anche toccando: il primo tocco su una locandina la sceglie, il secondo la apre, e i comandi scritti in basso sono pulsanti. Sugli schermi sotto i 500 dp di lato corto le schermate si disegnano su 960 punti di altezza invece di 1080: testi e pulsanti risultano più grandi **[D]**. Lo schermo resta sempre orizzontale.
+
 Verifica: un test automatico percorre ogni schermata usando solo eventi del controller e fallisce se un comando non è raggiungibile.
 
 ## 18. Sulla TV solo il gioco
@@ -232,7 +241,7 @@ Apollo trasmette uno schermo, non una singola finestra **[V]**. Il risultato si 
 
 ## 19. Qualità dello streaming
 
-Un menu con quattro profili e una pagina Avanzate. Si salva per dispositivo e vale dal gioco successivo.
+Un menu con quattro profili e una pagina Avanzate. Si salva per dispositivo e vale dal gioco successivo. Su Android al suo posto c'è la voce "Moonlight", che apre le sue impostazioni (sezione 8).
 
 | Profilo | Risoluzione | Fps | Banda | Quando |
 | --- | --- | --- | --- | --- |
@@ -256,7 +265,7 @@ Le impostazioni interne dell'encoder (preset NVENC) restano quelle consigliate e
 
 Il trasmettitore ha una pagina "Aggiungi un dispositivo" con tre schede.
 
-- **Android:** un codice QR porta all'APK dell'ultima Release. Il telefono chiede una volta il permesso di installare da fuori Play Store.
+- **Android:** un codice QR porta alla pagina dell'ultima Release, da cui si scarica `superexp-ricevitore-android.apk`. Il telefono chiede una volta il permesso di installare da fuori Play Store. Moonlight si installa dal Play Store, e SuperExp guida ad abbinarlo.
 - **Windows** e **Linux:** un comando da copiare, con i passaggi numerati. Gli script sono in `installa/`: scaricano l'ultima Release, ne controllano l'impronta con `SHA256SUMS` e installano Moonlight se manca.
 
 Dopo l'installazione la stessa pagina mostra il codice per l'abbinamento, da confrontare con quello sulla TV. L'impronta protegge da download rovinati; chi controlla il repository controlla anche gli script, quindi l'accesso a GitHub va protetto con la verifica in due passaggi.
