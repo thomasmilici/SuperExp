@@ -40,6 +40,20 @@ verifica "avvio automatico solo se chiesto" '[ ! -e "$tmp/casa/.config/autostart
 pubblica 2; installa --avvio-automatico
 verifica "aggiornamento" '[ $esito = 0 ] && [ "$(versione)" = 2 ] && [ "$("$dati/superexp/precedente/superexp")" = 1 ]'
 verifica "avvio automatico" '[ -s "$tmp/casa/.config/autostart/io.github.thomasmilici.superexp.desktop" ]'
+# Un GitHub finto, che ha solo una versione di prova: "latest" non esiste.
+mkdir "$tmp/github"; curl_vero="$(command -v curl)"
+cat >"$tmp/github/curl" <<FINE
+#!/bin/sh
+for ultimo; do :; done
+case "\$ultimo" in
+  https://api.github.com/*) printf '[\n  {\n    "tag_name": "v0.1.0-prova.2",\n    "name": "x"\n  }\n]\n' ;;
+  */releases/download/v0.1.0-prova.2/*) exec "$curl_vero" -fsSL -o "\$5" "file://$tmp/web/\${ultimo##*/}" ;;
+  *) exit 22 ;;
+esac
+FINE
+chmod +x "$tmp/github/curl"
+uscita="$(env -u SUPEREXP_BASE -u XDG_DATA_HOME -u XDG_CONFIG_HOME HOME="$tmp/casa" PATH="$tmp/github:$tmp/bin:$PATH" bash <"$qui/../linux.sh" 2>&1)"; esito=$?
+verifica "solo versioni di prova pubblicate" '[ $esito = 0 ] && [ "$(versione)" = 2 ]'
 echo alterato >"$tmp/web/$pacchetto"; installa
 verifica "pacchetto alterato" '[ $esito != 0 ] && [ "$(versione)" = 2 ] && grep -q "non corrisponde" <<<"$uscita"'
 echo "" >"$tmp/web/SHA256SUMS"; installa
