@@ -155,6 +155,35 @@ public sealed class ApiTests : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData(PinOutcome.Accepted, HttpStatusCode.NoContent)]
+    [InlineData(PinOutcome.NotAskedYet, HttpStatusCode.Accepted)]
+    [InlineData(PinOutcome.NeedsPassword, HttpStatusCode.Conflict)]
+    [InlineData(PinOutcome.Unavailable, HttpStatusCode.Conflict)]
+    public async Task Il_codice_di_Moonlight_arriva_ad_Apollo_con_il_nome_del_dispositivo(PinOutcome outcome, HttpStatusCode expected)
+    {
+        (string, string)? seen = null;
+        _host.PinRequested = (pin, device, _) => { seen = (pin, device); return Task.FromResult(outcome); };
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _web.PostAsJsonAsync("/v1/stream/pair", new { pin = "0482" })).StatusCode);
+        Assert.Null(seen);
+        SignIn();
+        Assert.Equal(expected, (await _web.PostAsJsonAsync("/v1/stream/pair", new { pin = "0482" })).StatusCode);
+        Assert.Equal(("0482", "TV"), seen);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("48")]
+    [InlineData("12345")]
+    [InlineData("12a4")]
+    [InlineData("١٢٣٤")]
+    public async Task Ad_Apollo_arrivano_solo_codici_di_quattro_cifre(string pin)
+    {
+        _host.PinRequested = (_, _, _) => throw new InvalidOperationException("non doveva arrivare");
+        SignIn();
+        Assert.Equal(HttpStatusCode.BadRequest, (await _web.PostAsJsonAsync("/v1/stream/pair", new { pin })).StatusCode);
+    }
+
+    [Theory]
     [InlineData("0000000000000000000000000000000000000000000000000000000000000000")]
     [InlineData("..%2f..%2fdispositivi.json")]
     public async Task Si_scaricano_solo_le_immagini_del_catalogo(string hash)

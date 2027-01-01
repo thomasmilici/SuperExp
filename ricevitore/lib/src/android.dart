@@ -51,8 +51,13 @@ class MoonlightAndroid extends Moonlight {
   @override
   bool get onComputer => false;
 
+  Future<void>? _checking;
+
+  // Come sui computer: il controllo dopo l'abbinamento e quello del primo gioco sono lo stesso.
   @override
-  Future<void> check(PairedPc pc) async {
+  Future<void> check(PairedPc pc) => _checking ??= _check(pc).whenComplete(() => _checking = null);
+
+  Future<void> _check(PairedPc pc) async {
     if (await _ask<bool>('linked', pc) != true) await _link(pc);
   }
 

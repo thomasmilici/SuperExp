@@ -4,7 +4,8 @@
     $ProgressPreference = 'SilentlyContinue'
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-    $base = 'https://github.com/thomasmilici/SuperExp/releases/latest/download'
+    # L'app che si aggiorna chiede una versione precisa.
+    $base = if ($env:SUPEREXP_BASE) { $env:SUPEREXP_BASE } else { 'https://github.com/thomasmilici/SuperExp/releases/latest/download' }
     $file = 'superexp-ricevitore-windows-x64.exe'
     $cartella = Join-Path ([IO.Path]::GetTempPath()) ('superexp-' + [guid]::NewGuid())
 
@@ -28,19 +29,11 @@
             throw "Il pacchetto scaricato non corrisponde all'originale. Non installo nulla."
         }
 
-        Write-Host 'Installo SuperExp...'
+        Write-Host 'Installo SuperExp e, se manca, Moonlight. Windows può chiedere il permesso...'
         $esito = Start-Process $installer -ArgumentList '/SILENT', '/NORESTART' -Wait -PassThru
         if ($esito.ExitCode -ne 0) { throw "Installazione interrotta (codice $($esito.ExitCode))." }
 
-        if (Test-Path "$env:ProgramFiles\Moonlight Game Streaming\Moonlight.exe") {
-            Write-Host 'Moonlight è già installato.'
-        } elseif (Get-Command winget -ErrorAction SilentlyContinue) {
-            Write-Host 'Installo Moonlight...'
-            winget install --exact --id MoonlightGameStreamingProject.Moonlight --source winget
-            if ($LASTEXITCODE -ne 0) { Write-Warning 'Moonlight non è stato installato. Scaricalo da https://moonlight-stream.org' }
-        } else {
-            Write-Warning 'Installa anche Moonlight da https://moonlight-stream.org'
-        }
+        # Moonlight lo installa il pacchetto stesso, la prima volta. Se non riesce, lo propone SuperExp quando si apre.
         Write-Host 'Fatto. Apri SuperExp e controlla che il codice sia uguale a quello sul PC da gioco.'
     } catch {
         Write-Host "Errore: $($_.Exception.Message)" -ForegroundColor Red

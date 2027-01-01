@@ -41,7 +41,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final covers = height < 1000 ? 172.0 : min((220 + (height - 1080) * .3).clamp(196.0, 360.0), (width - 2 * Tema.margine) / 3.2);
 
     return PadScreen(
-      menuLabel: state.update == null ? 'Menu' : Tema.stretto(context) ? 'Aggiorna' : 'Menu: aggiornamento disponibile',
       on: {
         Pad.menu: () => openPanel(context, const MenuScreen()),
         Pad.quick: () => openPanel(context, const QuickPanel()),
@@ -139,6 +138,7 @@ class _Stage extends StatelessWidget {
         Pulsante(state.running == featured.id ? 'Riprendi' : 'Gioca', gioca: true, autofocus: true, onPressed: () => play(context, featured)),
         const SizedBox(width: 26),
         Pulsante('Scheda', onPressed: () => open(context, GameScreen(featured.id))),
+        if (state.update != null) ...[const SizedBox(width: 26), const _Update()],
       ]),
     ]);
   }
@@ -152,6 +152,19 @@ class _Empty extends StatelessWidget {
         const SizedBox(height: 22),
         Text('I giochi installati sul PC compaiono qui da soli.', style: Tema.base.copyWith(fontSize: 29)),
         const SizedBox(height: 30),
-        Pulsante('Aggiorna', autofocus: true, onPressed: StateScope.of(context).refresh),
+        Row(children: [
+          Pulsante('Cerca di nuovo', autofocus: true, onPressed: StateScope.of(context).refresh),
+          if (StateScope.of(context).update != null) ...[const SizedBox(width: 26), const _Update()],
+        ]),
       ]);
+}
+
+/// Compare solo quando c'è una versione nuova: si aggiorna da qui, senza passare dal menu.
+class _Update extends StatelessWidget {
+  const _Update();
+  @override
+  Widget build(BuildContext context) {
+    final state = StateScope.of(context);
+    return Pulsante(state.updating ? 'Aggiorno, un momento' : 'Aggiorna SuperExp', onPressed: state.installNow);
+  }
 }

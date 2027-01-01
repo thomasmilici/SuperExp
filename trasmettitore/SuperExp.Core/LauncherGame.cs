@@ -1,0 +1,6 @@
+namespace SuperExp.Core;
+
+/// <summary>Gioco di un launcher. Cartella e comandi restano sul PC e non vanno mai inviati al ricevitore.</summary>
+/// <param name="Open">Indirizzo del launcher, oppure programma da aprire.</param>
+/// <param name="Client">Programma del launcher che deve essere già aperto, altrimenti il comando va perso.</param>
+public record LauncherGame(string Id, string Title, string InstallPath, string Open, string Arguments = "", string? Client = null);

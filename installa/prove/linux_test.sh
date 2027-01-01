@@ -5,7 +5,12 @@ qui="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin" "$tmp/web" "$tmp/casa"
 printf '#!/bin/sh\necho "sudo $*" >>"%s/chiamate"\nexit 1\n' "$tmp" >"$tmp/bin/sudo"
-printf '#!/bin/sh\necho "flatpak $*" >>"%s/chiamate"\n[ "$1" != info ]\n' "$tmp" >"$tmp/bin/flatpak"
+# Un flatpak finto: niente è installato, e con il file "flatpak-guasto" non riesce a installare nulla.
+printf '#!/bin/sh\necho "flatpak $*" >>"%s/chiamate"\n[ "$1" != info ] && ! [ -e "%s/flatpak-guasto" ]\n' "$tmp" "$tmp" >"$tmp/bin/flatpak"
+# Un Moonlight finto, che si apre come un AppImage.
+printf '#!/bin/sh\nmkdir squashfs-root && printf "#!/bin/sh\\necho moonlight\\n" >squashfs-root/AppRun && chmod +x squashfs-root/AppRun\n' >"$tmp/web/Moonlight-9.9.9-x86_64.AppImage"
+moonlight_ok="$(sha256sum "$tmp/web/Moonlight-9.9.9-x86_64.AppImage" | cut -d' ' -f1)"
+impronta="$moonlight_ok"
 chmod +x "$tmp"/bin/*
 pacchetto=superexp-ricevitore-linux-x64.tar.gz
 dati="$tmp/casa/.local/share"
@@ -18,7 +23,7 @@ pubblica() { # versione
   tar -czf "$tmp/web/$pacchetto" -C "$tmp" superexp
   (cd "$tmp/web" && sha256sum "$pacchetto" >SHA256SUMS)
 }
-installa() { : >"$tmp/chiamate"; uscita="$(env -u XDG_DATA_HOME -u XDG_CONFIG_HOME HOME="$tmp/casa" PATH="$tmp/bin:$PATH" SUPEREXP_BASE="file://$tmp/web" bash -s -- "$@" <"$qui/../linux.sh" 2>&1)"; esito=$?; }
+installa() { : >"$tmp/chiamate"; uscita="$(env -u XDG_DATA_HOME -u XDG_CONFIG_HOME HOME="$tmp/casa" PATH="$tmp/bin:$PATH" SUPEREXP_BASE="file://$tmp/web" MOONLIGHT_BASE="file://$tmp/web" MOONLIGHT_VERSIONE=9.9.9 MOONLIGHT_IMPRONTA="$impronta" bash -s -- "$@" <"$qui/../linux.sh" 2>&1)"; esito=$?; }
 versione() { "$dati/superexp/app/superexp" 2>/dev/null || echo nessuna; }
 verifica() { # nome, condizione
   if eval "$2"; then echo "ok   $1"; else echo "NO   $1 (esito $esito, versione $(versione)): $uscita"; falliti=1; fi
@@ -39,4 +44,17 @@ echo alterato >"$tmp/web/$pacchetto"; installa
 verifica "pacchetto alterato" '[ $esito != 0 ] && [ "$(versione)" = 2 ] && grep -q "non corrisponde" <<<"$uscita"'
 echo "" >"$tmp/web/SHA256SUMS"; installa
 verifica "impronta assente" '[ $esito != 0 ] && [ "$(versione)" = 2 ] && grep -q "manca l.impronta" <<<"$uscita"'
+moonlight() { "$dati/superexp/moonlight/AppRun" 2>/dev/null || echo nessuno; }
+touch "$tmp/flatpak-guasto"
+impronta="$(printf '0%.0s' {1..64})"; installa --solo-moonlight
+verifica "Moonlight alterato" '[ $esito != 0 ] && [ "$(moonlight)" = nessuno ] && grep -q "non corrisponde" <<<"$uscita"'
+pubblica 3; installa
+verifica "SuperExp si installa anche se Moonlight non riesce" '[ $esito = 0 ] && [ "$(versione)" = 3 ] && grep -q "te lo propone SuperExp" <<<"$uscita"'
+impronta="$moonlight_ok"; installa --solo-moonlight
+verifica "Moonlight senza Flatpak" '[ $esito = 0 ] && [ "$(moonlight)" = moonlight ] && [ "$(versione)" = 3 ]'
+verifica "nessun file lasciato in giro" '! ls -d "$dati"/superexp/scarico.* >/dev/null 2>&1'
+installa --solo-moonlight
+verifica "Moonlight non si riscarica" '[ $esito = 0 ] && grep -q "già installato" <<<"$uscita"'
+installa --inventato
+verifica "opzione sconosciuta" '[ $esito != 0 ] && [ "$(versione)" = 3 ]'
 exit $falliti

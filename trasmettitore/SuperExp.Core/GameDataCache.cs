@@ -20,6 +20,12 @@ public sealed class GameDataCache(string file, Func<DateTimeOffset>? clock = nul
 
     public GameData? Get(string id) => _entries.GetValueOrDefault(id)?.Data;
 
+    /// <summary>Alla prossima occasione si chiede di nuovo: il gioco ha cambiato titolo e quello che c'è può essere di un altro.</summary>
+    public void Forget(string id)
+    {
+        if (_entries.Remove(id)) JsonFile.Write(file, _entries);
+    }
+
     /// <returns>Vero se ha interrogato la fonte: chi chiama può fare una pausa prima della prossima.</returns>
     public async Task<bool> RefreshAsync(string id, Func<CancellationToken, Task<GameData?>> fetch, CancellationToken cancel = default)
     {

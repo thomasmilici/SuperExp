@@ -30,6 +30,13 @@ host.CloseRequested += id => _ = Task.Run(async () =>
     await Task.Delay(1500);
     host.Launches.Running = null;
 });
+// Apollo finto: la prima volta Moonlight non ha ancora bussato, poi il codice va bene.
+var knocks = 0;
+host.PinRequested = (pin, device, _) =>
+{
+    Console.WriteLine($"Codice di Moonlight da {device}: {pin}");
+    return Task.FromResult(++knocks % 2 == 0 ? PinOutcome.Accepted : PinOutcome.NotAskedYet);
+};
 host.SleepRequested += () => Console.WriteLine("Sospensione richiesta");
 
 host.Pairing.Open();

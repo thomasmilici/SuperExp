@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'android.dart';
+import 'moonlight.dart';
 import 'pc.dart';
 import 'rete.dart';
 
@@ -234,8 +235,11 @@ int _kbps(int width, int height, int fps) {
 
 /// Perché lo streaming non parte, con le parole da mostrare a chi gioca.
 class StreamProblem implements Exception {
-  const StreamProblem(this.message);
+  const StreamProblem(this.message, {this.setup = false});
   final String message;
+
+  /// Manca qualcosa che si sistema da questo dispositivo, nella schermata di preparazione.
+  final bool setup;
   @override
   String toString() => message;
 }
@@ -257,15 +261,37 @@ abstract class Moonlight {
 
 /// Linux e Windows: Moonlight è un programma avviato da SuperExp.
 class MoonlightDesktop extends Moonlight {
-  (String, List<String>)? _found;
+  Command? _found;
+
+  /// Ultimo PC a cui Moonlight risulta abbinato: si controlla una volta sola, finché tutto va bene.
+  String? _linked;
+
+  Future<MoonlightInstall> install() => installMoonlight();
+
+  Future<void>? _checking;
 
   @override
   bool get onComputer => true;
 
+  // Dopo l'abbinamento si controlla da soli, e intanto può partire un gioco: il controllo è lo stesso per tutti e due.
   @override
-  Future<void> check(PairedPc pc) async {
-    _found = await findMoonlight();
-    if (_found == null) throw const StreamProblem('Moonlight non è installato su questo dispositivo.');
+  Future<void> check(PairedPc pc) => _checking ??= _check(pc).whenComplete(() => _checking = null);
+
+  Future<void> _check(PairedPc pc) async {
+    final found = _found = await findMoonlight();
+    if (found == null) throw const StreamProblem('Per vedere i giochi qui serve Moonlight, un programma gratuito. Lo scarico e lo installo io.', setup: true);
+    if (_linked == pc.fingerprint) return;
+    if (!await isLinked(found, pc.address)) {
+      final client = PcClient.of(pc);
+      try {
+        if (!await linkMoonlight(found, pc.address, client.deliverPin)) {
+          throw const StreamProblem('Moonlight non riesce a collegarsi ad Apollo sul PC. Riprova tra poco.');
+        }
+      } finally {
+        client.close();
+      }
+    }
+    _linked = pc.fingerprint;
   }
 
   @override
@@ -280,7 +306,8 @@ class MoonlightDesktop extends Moonlight {
     final code = await process.exitCode;
     await reading.timeout(const Duration(seconds: 1), onTimeout: () => const []);
     if (code != 0 || DateTime.now().difference(startedAt) < const Duration(seconds: 5)) {
-      throw const StreamProblem('Lo streaming si è chiuso subito. Controlla che Apollo sia attivo sul PC e che Moonlight sia abbinato.');
+      _linked = null; // forse l'abbinamento è stato tolto sul PC: la prossima volta si ricontrolla
+      throw const StreamProblem('Lo streaming si è chiuso subito. Controlla che Apollo sia attivo sul PC e riprova.');
     }
     return stats.result;
   }
@@ -295,16 +322,7 @@ Future<(String, List<String>)?> findMoonlight() async {
     }
     return null;
   }
-  const flatpak = 'com.moonlight_stream.Moonlight';
-  if (await _works('flatpak', ['info', flatpak])) return ('flatpak', const ['run', flatpak]);
-  if (await _works('which', ['moonlight'])) return ('moonlight', const <String>[]);
-  return null;
-}
-
-Future<bool> _works(String program, List<String> arguments) async {
-  try {
-    return (await Process.run(program, arguments)).exitCode == 0;
-  } on ProcessException {
-    return false;
-  }
+  if (await runQuietly('flatpak', ['info', flatpakMoonlight]) == 0) return ('flatpak', const ['run', flatpakMoonlight]);
+  if (await runQuietly('which', ['moonlight']) == 0) return ('moonlight', const <String>[]);
+  return File(ownMoonlight).existsSync() ? (ownMoonlight, const <String>[]) : null;
 }

@@ -1,5 +1,10 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using Microsoft.Win32;
 using SuperExp.Core;
+using SuperExp.Core.Ea;
+using SuperExp.Core.Epic;
+using SuperExp.Core.Launchers;
 using SuperExp.Core.Sessions;
 using SuperExp.Core.Steam;
 using SuperExp.Core.Xbox;
@@ -10,14 +15,40 @@ namespace SuperExp.App;
 /// <summary>Giochi installati su questo PC. Dalla rete arriva solo un identificativo, che si cerca qui.</summary>
 internal sealed class GameSources(Catalog catalog)
 {
+    private static readonly GameArtwork NoArtwork = new(null, null, null);
+
     private readonly PlayHistory _history = new(Path.Combine(AppFolders.Data, "partite.json"));
     private readonly HttpClient _web = new() { Timeout = TimeSpan.FromSeconds(30) };
     private readonly SemaphoreSlim _one = new(1, 1);
+    private readonly ManualLibrary _manual = new(Path.Combine(AppFolders.Data, "manuali.json"));
+    private readonly ConcurrentQueue<string> _renamed = new();
     private GameDataCache? _data;
     private ImageStore? _images;
+    private volatile HashSet<string> _folders = [];
+    private volatile bool _wanted;
     private volatile IReadOnlyDictionary<string, BridgeTarget> _targets = new Dictionary<string, BridgeTarget>();
 
     public BridgeTarget? Find(string id) => _targets.GetValueOrDefault(id);
+
+    /// <summary>Aggiunge un programma scelto su questo PC. Il titolo è quello che il programma dichiara, e si può cambiare.</summary>
+    /// <returns>Il motivo, da mostrare, se non si può.</returns>
+    public string? AddManual(string program)
+    {
+        // Chiudere un gioco che sta nella cartella di Windows vorrebbe dire chiudere Windows.
+        if (PathRules.IsInside(program, Environment.GetFolderPath(Environment.SpecialFolder.Windows))) return "Questo programma fa parte di Windows: scegli quello del gioco.";
+        if (_folders.Any(f => PathRules.IsInside(program, f))) return "Questo gioco è già nell’elenco.";
+        var about = FileVersionInfo.GetVersionInfo(program);
+        var title = new[] { about.ProductName, about.FileDescription, Path.GetFileName(Path.GetDirectoryName(program)) }.FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));
+        return _manual.Add(program, title ?? "Gioco") is null ? "Scegli il programma del gioco, dentro la sua cartella." : null;
+    }
+
+    public void RenameManual(string id, string title)
+    {
+        // Scheda e locandina possono essere di un altro gioco: si cercano di nuovo.
+        if (_manual.Rename(id, title)) _renamed.Enqueue(id);
+    }
+
+    public void RemoveManual(string id) => _manual.Remove(id);
 
     public void Played(string id) => _history.Played(id, DateTimeOffset.UtcNow);
 
@@ -27,23 +58,35 @@ internal sealed class GameSources(Catalog catalog)
     /// </summary>
     public async Task RefreshAsync(CancellationToken cancel)
     {
+        _wanted = true;
         if (!await _one.WaitAsync(0, cancel)) return;
         try
         {
             _data ??= new GameDataCache(Path.Combine(AppFolders.Data, "giochi.json"));
             _images ??= new ImageStore(Path.Combine(AppFolders.Data, "immagini"), _web);
-            var sources = await Task.Run(Publish, cancel);
-            foreach (var (id, fetch) in sources)
+            while (_wanted)
             {
-                var asked = await _data.RefreshAsync(id, fetch, cancel);
-                var arrived = false;
-                foreach (var url in Images(id)) arrived |= await _images.DownloadAsync(url, cancel);
-                if (asked || arrived) await Task.Run(Publish, cancel);
-                if (asked) await Task.Delay(1500, cancel);
+                _wanted = false;
+                await RefreshOnceAsync(_data, _images, cancel);
             }
-            _images.KeepOnly(sources.Keys.SelectMany(Images));
         }
         finally { _one.Release(); }
+    }
+
+    private async Task RefreshOnceAsync(GameDataCache data, ImageStore images, CancellationToken cancel)
+    {
+        while (_renamed.TryDequeue(out var renamed)) data.Forget(renamed);
+        var sources = await Task.Run(Publish, cancel);
+        foreach (var (id, fetch) in sources)
+        {
+            if (_wanted) return; // l'elenco è cambiato: si riparte da quello nuovo
+            var asked = await data.RefreshAsync(id, fetch, cancel);
+            var arrived = false;
+            foreach (var url in Images(id)) arrived |= await images.DownloadAsync(url, cancel);
+            if (asked || arrived) await Task.Run(Publish, cancel);
+            if (asked) await Task.Delay(1500, cancel);
+        }
+        images.KeepOnly(sources.Keys.SelectMany(Images));
     }
 
     /// <returns>Per ogni gioco, come chiederne i dati al suo negozio.</returns>
@@ -52,24 +95,36 @@ internal sealed class GameSources(Catalog catalog)
         var entries = new List<CatalogEntry>();
         var targets = new Dictionary<string, BridgeTarget>();
         var sources = new Dictionary<string, Func<CancellationToken, Task<GameData?>>>();
+        // Alcuni giochi si installano da un launcher e ne aprono un altro, e compaiono in tutti e due: vale quello da cui vengono.
+        var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var root = SteamRoot();
         foreach (var game in root is null ? [] : SteamLibrary.Scan(root))
         {
-            var art = Best(game.Id, SteamArtwork.Find(root!, game.AppId));
-            targets[game.Id] = BridgeTarget.From(game, art);
-            entries.Add(new CatalogEntry(game.Id, game.Title, _history.LastPlayed(game.Id, game.LastPlayedAt), art, _data!.Get(game.Id)?.Info));
-            sources[game.Id] = cancel => AskSteam(game.AppId, cancel);
+            folders.Add(game.InstallPath);
+            Add(game.Id, game.Title, game.LastPlayedAt, SteamArtwork.Find(root!, game.AppId), art => BridgeTarget.From(game, art), cancel => AskSteam(game.AppId, cancel));
         }
         foreach (var game in XboxLibrary.Scan())
-        {
-            var art = Best(game.Id, new GameArtwork(null, null, null));
-            targets[game.Id] = BridgeTarget.From(game, art);
-            entries.Add(new CatalogEntry(game.Id, game.Title, _history.LastPlayed(game.Id, null), art, _data!.Get(game.Id)?.Info));
-            sources[game.Id] = cancel => AskMicrosoft(game.PackageFamily, cancel);
-        }
+            Add(game.Id, game.Title, null, NoArtwork, art => BridgeTarget.From(game, art), cancel => AskMicrosoft(game.PackageFamily, cancel));
+        foreach (var game in EpicLibrary.Scan(LauncherFolders.EpicManifests))
+            if (folders.Add(game.InstallPath))
+                Add(game.Id, game.Title, null, NoArtwork, art => BridgeTarget.From(game, art), cancel => AskEpic(game, cancel));
+        var programs = LauncherFolders.Programs();
+        foreach (var game in (IEnumerable<LauncherGame>)[.. EaLibrary.Scan(programs), .. UbisoftLibrary.Scan(LauncherFolders.Ubisoft(), programs),
+                     .. GogLibrary.Scan(programs), .. ProgramLibrary.Scan(programs), .. _manual.Scan()])
+            if (folders.Add(game.InstallPath))
+                Add(game.Id, game.Title, null, NoArtwork, art => BridgeTarget.From(game, art), cancel => AskByTitle(game.Title, cancel));
         _targets = targets;
+        _folders = folders;
         catalog.Replace(entries.OrderBy(e => e.Title, StringComparer.CurrentCultureIgnoreCase));
         return sources;
+
+        void Add(string id, string title, DateTimeOffset? played, GameArtwork local, Func<GameArtwork, BridgeTarget> target, Func<CancellationToken, Task<GameData?>> ask)
+        {
+            var art = Best(id, local);
+            targets[id] = target(art);
+            entries.Add(new CatalogEntry(id, title, _history.LastPlayed(id, played), art, _data!.Get(id)?.Info));
+            sources[id] = ask;
+        }
     }
 
     private IEnumerable<string?> Images(string id) => _data!.Get(id) is { } d ? [d.CoverUrl, d.SpareCoverUrl, d.HeroUrl] : [];
@@ -88,14 +143,27 @@ internal sealed class GameSources(Catalog catalog)
         return new GameData(info, cover, hero);
     }
 
-    // Il catalogo Microsoft non ha il voto di Metacritic, e qualche locandina è solo un logo: se lo stesso gioco è anche su Steam si completa da lì.
+    // Questi launcher non hanno un catalogo da interrogare senza accesso.
+    private async Task<GameData?> AskByTitle(string title, CancellationToken cancel) =>
+        await AskSteam(title, cancel) ?? await new MicrosoftStore(_web).FindAsync(title, cancel);
+
+    /// <summary>Lo stesso gioco su Steam, se c'è. Gli altri negozi non hanno il voto di Metacritic.</summary>
+    private async Task<GameData?> AskSteam(string title, CancellationToken cancel) =>
+        await new SteamStore(_web).FindAsync(title, cancel) is { } appId ? await AskSteam(appId, cancel) : null;
+
     private async Task<GameData?> AskMicrosoft(string family, CancellationToken cancel)
     {
         var data = await new MicrosoftStore(_web).GetAsync(family, cancel);
-        if (data?.StoreTitle is not { } title || await new SteamStore(_web).FindAsync(title, cancel) is not { } appId) return data;
-        var steam = await AskSteam(appId, cancel);
-        return data with { SpareCoverUrl = steam?.CoverUrl, Info = data.Info is { } info ? info with { Metacritic = steam?.Info?.Metacritic } : steam?.Info };
+        return data?.StoreTitle is { } title ? Complete(data, await AskSteam(title, cancel)) : data;
     }
+
+    private async Task<GameData?> AskEpic(EpicGame game, CancellationToken cancel) =>
+        Complete(await new EpicStore(_web, LauncherFolders.EpicCatalog).GetAsync(game.Namespace, game.ItemId, cancel), await AskSteam(game.Title, cancel));
+
+    // Qualche locandina è solo un logo: se lo stesso gioco è anche su Steam, quella di Steam fa da riserva.
+    private static GameData? Complete(GameData? data, GameData? steam) =>
+        data is null || steam is null ? data ?? steam
+            : data with { SpareCoverUrl = steam.CoverUrl, Info = data.Info is { } info ? info with { Metacritic = steam.Info?.Metacritic } : steam.Info };
 
     private static string? SteamRoot() =>
         Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) is string path && Directory.Exists(path) ? Path.GetFullPath(path) : null;

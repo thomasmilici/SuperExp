@@ -15,10 +15,12 @@ import 'package:superexp/src/aspetto/scelte.dart';
 import 'package:superexp/src/aspetto/tema.dart';
 import 'package:superexp/src/comandi.dart';
 import 'package:superexp/src/modello.dart';
+import 'package:superexp/src/moonlight.dart';
 import 'package:superexp/src/pc.dart';
 import 'package:superexp/src/rete.dart';
 import 'package:superexp/src/schermate/avanzate.dart';
 import 'package:superexp/src/schermate/comuni.dart' show route, screen;
+import 'package:superexp/src/schermate/menu.dart';
 import 'package:superexp/src/stato.dart';
 import 'package:superexp/src/streaming.dart';
 
@@ -93,6 +95,30 @@ class _FakePc extends AppState {
   void stopMeasuring() => stopped = true;
 }
 
+/// Un dispositivo senza Moonlight, finché qualcuno non lo installa.
+class _NoMoonlight extends MoonlightDesktop {
+  int installs = 0;
+  bool _there = false;
+  Completer<MoonlightInstall>? _running;
+
+  @override
+  Future<MoonlightInstall> install() {
+    installs++;
+    return (_running = Completer()).future;
+  }
+
+  Future<void> finish(WidgetTester tester, MoonlightInstall result) async {
+    _there = result == MoonlightInstall.done;
+    _running!.complete(result);
+    await tester.pumpAndSettle();
+  }
+
+  @override
+  Future<void> check(PairedPc pc) async {
+    if (!_there) throw const StreamProblem('Serve Moonlight.', setup: true);
+  }
+}
+
 /// Usa le schermate solo con il controller, come dal divano.
 void main() {
   late Directory folder;
@@ -139,7 +165,7 @@ void main() {
       ],
     });
     started.clear();
-    state = pc == null ? AppState(archive, moonlight: moonlight ?? _NoMoonlight()) : pc(archive);
+    state = pc == null ? AppState(archive, moonlight: moonlight ?? _StreamRefused()) : pc(archive);
     state.addListener(() => state.launching != null && state.launching!.id != started.lastOrNull ? started.add(state.launching!.id) : null);
     controller = Controller(events: pad.stream);
     tester.view.physicalSize = screen;
@@ -327,7 +353,19 @@ void main() {
   const tablets = {'11 pollici': Size(1280, 800), '4:3': Size(1024, 768), '8 pollici': Size(960, 600), 'in verticale': Size(800, 1280), '4:3 in verticale': Size(768, 1024), '8 pollici in verticale': Size(600, 960)};
   for (final MapEntry(key: name, value: size) in tablets.entries) {
     for (final title in ['Gioco', 'Il lunghissimo e straordinario viaggio del cavaliere senza nome: edizione definitiva']) {
-      testWidgets('su un tablet $name tutto ci sta e si tocca bene, con titoli di ${title.length} lettere', (tester) async {
+      testWidgets('il tasto Aggiorna sta intero anche su telefoni e tablet', (tester) async {
+    for (final size in [const Size(2340, 1080) / phoneDensity, ...tablets.values]) {
+      await start(tester, screen: size * 2, density: 2);
+      state.update = '0.1.0-prova.10';
+      state.clearProblem(); // avvisa le schermate
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: '$size');
+      final button = tester.getRect(find.widgetWithText(Pulsante, 'Aggiorna SuperExp'));
+      expect(Rect.fromLTRB(0, 0, tester.getSize(find.byType(SuperExpApp)).width, double.infinity).contains(button.topRight), isTrue, reason: '$size $button');
+    }
+  });
+
+  testWidgets('su un tablet $name tutto ci sta e si tocca bene, con titoli di ${title.length} lettere', (tester) async {
         tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('superexp/android'), (_) async => null);
         void touchable() {
           for (final item in find.byWidgetPredicate((w) => w is Selezionabile || w is GestureDetector && w.onTap != null).evaluate()) {
@@ -447,6 +485,31 @@ void main() {
     expect(state.later, isNotEmpty);
   });
 
+  testWidgets('Moonlight si installa dal controller, e se non riesce si può riprovare', (tester) async {
+    final moonlight = _NoMoonlight();
+    await start(tester, pc: (a) => AppState(a, moonlight: moonlight));
+    await press(tester, GamepadButton.a);
+    expect(find.text('Manca Moonlight'), findsOneWidget);
+    await press(tester, GamepadButton.b);
+    expect(find.text('Manca Moonlight'), findsNothing);
+    expect(moonlight.installs, 0);
+
+    await press(tester, GamepadButton.a);
+    await press(tester, GamepadButton.a);
+    expect(find.text('Installo Moonlight'), findsOneWidget);
+    await press(tester, GamepadButton.b); // a metà non si esce
+    expect(find.text('Installo Moonlight'), findsOneWidget);
+    await moonlight.finish(tester, MoonlightInstall.failed);
+    expect(find.textContaining('Controlla la connessione'), findsOneWidget);
+
+    await press(tester, GamepadButton.a);
+    await moonlight.finish(tester, MoonlightInstall.done);
+    expect(moonlight.installs, 2);
+    expect(find.textContaining('Moonlight'), findsNothing);
+    await press(tester, GamepadButton.y); // la selezione è tornata sulla Home
+    expect(state.later, isNotEmpty);
+  });
+
   testWidgets('senza giochi la Home lo spiega', (tester) async {
     await start(tester, games: 0);
     expect(find.text('Nessun gioco, per ora'), findsOneWidget);
@@ -465,15 +528,18 @@ void main() {
     expect(FocusManager.instance.primaryFocus!.context!.findAncestorWidgetOfExactType<FocusableActionDetector>(), isNotNull);
   });
 
-  testWidgets('un aggiornamento si vede dalla Home e si installa dal menu', (tester) async {
+  testWidgets('un aggiornamento si installa dalla Home o dal menu', (tester) async {
     await start(tester);
     expect(find.text('Aggiorna SuperExp'), findsNothing);
     state.update = '0.2.0';
     state.clearProblem(); // avvisa le schermate
     await tester.pumpAndSettle();
-    expect(find.text('Menu: aggiornamento disponibile'), findsOneWidget);
+    await press(tester, GamepadButton.dpadRight);
+    await press(tester, GamepadButton.dpadRight);
+    final focused = FocusManager.instance.primaryFocus!.context!.findAncestorWidgetOfExactType<Pulsante>();
+    expect(focused?.label, 'Aggiorna SuperExp');
     await press(tester, GamepadButton.start);
-    expect(find.text('Aggiorna SuperExp'), findsOneWidget);
+    expect(find.descendant(of: find.byType(MenuScreen), matching: find.text('Aggiorna SuperExp')), findsOneWidget);
     expect(find.text('Versione 0.2.0'), findsOneWidget);
   });
 
@@ -870,7 +936,7 @@ void main() {
   });
 }
 
-class _NoMoonlight extends Moonlight {
+class _StreamRefused extends Moonlight {
   @override
   Future<void> check(PairedPc pc) async => throw const StreamProblem('Moonlight non è installato.');
   @override

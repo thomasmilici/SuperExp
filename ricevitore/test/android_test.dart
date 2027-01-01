@@ -53,6 +53,14 @@ void main() {
       expect(pins, [sent, sent, sent]);
     });
 
+    test('due richieste insieme, dopo il collegamento al PC e dal primo gioco, abbinano una volta sola', () async {
+      replies['linked'] = (_) async => false;
+      replies['link'] = (_) async => true;
+      final moonlight = MoonlightAndroid(deliver: (_, _) async => true);
+      await Future.wait([moonlight.check(pc), moonlight.check(pc)]);
+      expect(names(), ['linked', 'link']);
+    });
+
     test('se Apollo rifiuta lo dice', () async {
       replies['linked'] = (_) async => false;
       replies['link'] = (_) async => false;

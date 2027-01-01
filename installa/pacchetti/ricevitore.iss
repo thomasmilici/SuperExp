@@ -25,5 +25,23 @@ Name: it; MessagesFile: "compiler:Languages\Italian.isl"
 [Files]
 Source: "..\..\ricevitore\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 Source: "..\windows.ps1"; DestDir: "{app}"; DestName: "installa.ps1"; Flags: ignoreversion
+Source: "..\moonlight.ps1"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{autoprograms}\SuperExp Console"; Filename: "{app}\superexp-ricevitore.exe"
+[Run]
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\moonlight.ps1"""; StatusMsg: "Scarico e installo Moonlight, che serve per lo streaming..."; Flags: runhidden; Check: MancaMoonlight
+[Code]
+var
+  PrimaVolta: Boolean;
+
+function InitializeSetup: Boolean;
+begin
+  PrimaVolta := not FileExists(ExpandConstant('{localappdata}\Programs\SuperExp Console\superexp-ricevitore.exe'));
+  Result := True;
+end;
+
+{ Solo alla prima installazione: un aggiornamento fatto dalla TV non deve fermarsi sulla richiesta di permesso di Windows. }
+function MancaMoonlight: Boolean;
+begin
+  Result := PrimaVolta and not FileExists(ExpandConstant('{commonpf64}\Moonlight Game Streaming\Moonlight.exe'));
+end;

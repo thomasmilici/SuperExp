@@ -5,26 +5,29 @@ using SuperExp.Servizio;
 
 namespace SuperExp.App;
 
+/// <summary>Com'è andata la preparazione. I numeri passano tra i due processi: non si riusano.</summary>
+internal enum SetupOutcome { Ready = 0, Failed = 1, DownloadFailed = 3, InstallFailed = 4, Denied = 5 }
+
 /// <summary>Le uniche operazioni che chiedono il permesso di amministratore, tutte insieme e una volta sola.</summary>
 internal static class Setup
 {
     public const int ServicePort = 47811;
     private const string RuleName = "SuperExp";
 
-    /// <summary>Chiede il permesso e prepara il PC. Falso se l'utente rifiuta o qualcosa non riesce.</summary>
-    public static async Task<bool> RequestAsync()
+    /// <summary>Chiede il permesso e prepara il PC.</summary>
+    public static async Task<SetupOutcome> RequestAsync()
     {
         try
         {
             using var process = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "prepara") { UseShellExecute = true, Verb = "runas" })!;
             await process.WaitForExitAsync();
-            return process.ExitCode == 0;
+            return Enum.IsDefined((SetupOutcome)process.ExitCode) ? (SetupOutcome)process.ExitCode : SetupOutcome.Failed;
         }
-        catch (Win32Exception) { return false; } // permesso negato
+        catch (Win32Exception) { return SetupOutcome.Denied; } // permesso negato
     }
 
     /// <summary>Lato amministratore.</summary>
-    public static int Run()
+    public static async Task<SetupOutcome> RunAsync()
     {
         var program = Environment.ProcessPath!;
         // Una vecchia regola di blocco, creata da un "Annulla" nell'avviso di Windows, vincerebbe sulle nostre.
@@ -34,13 +37,18 @@ internal static class Setup
         var ok = Firewall("add", "rule", $"name={RuleName}", "dir=in", "action=allow", $"program={program}", "protocol=TCP", $"localport={ServicePort}", "remoteip=localsubnet", "profile=any")
             & Firewall("add", "rule", $"name={RuleName}", "dir=in", "action=allow", $"program={program}", "protocol=UDP", $"localport={Discovery.DefaultPort}", "remoteip=localsubnet", "profile=any");
         Log.Write(ok ? "Regole del firewall aggiunte." : "Regole del firewall non riuscite.");
+        if (Apollo.Folder is null)
+        {
+            if (await ApolloSetup.InstallAsync() is var installed and not SetupOutcome.Ready) return installed;
+            await Apollo.WaitUntilReadyAsync(TimeSpan.FromMinutes(1));
+        }
         Apollo.AddSuperExp();
         Log.Write("Voce di Apollo pronta.");
         // Senza aiutante si gioca lo stesso: mancano solo le regolazioni che valgono sul PC.
         try { ApolloTuner.Install(); Log.Write("Regolazioni di Apollo attive."); }
         catch (Exception e) { Log.Write($"Regolazioni di Apollo non attive: {e.Message}"); }
         Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\SuperExp", "Preparato", program);
-        return ok ? 0 : 1;
+        return ok ? SetupOutcome.Ready : SetupOutcome.Failed;
     }
 
     public static bool IsDone =>

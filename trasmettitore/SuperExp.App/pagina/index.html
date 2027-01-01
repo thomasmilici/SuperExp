@@ -23,7 +23,21 @@
     <p class="sotto" id="sotto-pc"></p>
     <button class="primario" id="prepara" hidden>Prepara questo PC</button>
 
+    <p class="errore" id="esito" role="alert" hidden></p>
+
     <ul class="controlli" id="controlli"></ul>
+
+    <form class="apollo" id="apollo-password" hidden>
+      <p><strong>Apollo ha già una password.</strong> Scrivila una volta: così i nuovi dispositivi si collegano allo streaming da soli. Resta cifrata su questo PC.</p>
+      <div class="azioni">
+        <input id="apollo-nome" placeholder="Nome" aria-label="Nome in Apollo" autocomplete="off" spellcheck="false" required>
+        <input id="apollo-segreta" type="password" placeholder="Password" aria-label="Password di Apollo" autocomplete="off" required>
+        <button>Collega</button>
+      </div>
+      <p class="errore" id="apollo-sbagliata" role="alert" hidden>Apollo non accetta questo nome e questa password.</p>
+    </form>
+    <p class="nota" id="apollo-nostra" hidden>La password di Apollo l’ha creata SuperExp. Per aprire le sue impostazioni usa il nome <code>superexp</code>.
+      <button class="testuale" id="apollo-copia">Copia la password</button> · <button class="testuale" id="apollo-apri">Apri Apollo</button></p>
 
     <h2>Dispositivi abbinati</h2>
     <ul class="righe" id="dispositivi"></ul>
@@ -33,9 +47,16 @@
   </section>
 
   <section id="giochi" hidden>
-    <div class="testa"><h1>Giochi su questo PC</h1><button id="cerca">Cerca di nuovo</button></div>
+    <div class="testa"><h1>Giochi su questo PC</h1><div class="azioni"><button id="scegli">Aggiungi un gioco</button><button id="cerca">Cerca di nuovo</button></div></div>
+    <p class="sotto" id="problema-gioco" role="alert" hidden></p>
+    <form class="rinomina" id="rinomina" hidden>
+      <label for="nome-gioco">Titolo del gioco</label>
+      <input id="nome-gioco" maxlength="200" required autocomplete="off">
+      <div class="azioni"><button class="primario">Salva</button><button type="button" id="annulla">Annulla</button></div>
+      <p class="nota">Con il titolo esatto SuperExp trova da solo locandina e scheda.</p>
+    </form>
     <ul class="griglia" id="elenco"></ul>
-    <p class="vuoto" id="nessun-gioco">Non ho trovato giochi. Per ora riconosco quelli installati con Steam e con l’app Xbox.</p>
+    <p class="vuoto" id="nessun-gioco">Non ho trovato giochi. Riconosco quelli installati con Steam, Xbox, Epic, EA, Ubisoft, GOG, Battle.net, Rockstar, Riot e Amazon. Gli altri si aggiungono a mano.</p>
   </section>
 
   <section id="aggiungi" hidden>

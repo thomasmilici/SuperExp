@@ -149,6 +149,9 @@ class PcClient {
 
   Future<void> sleep() => _command('/v1/sleep', const {});
 
+  /// Consegna al PC il codice con cui Moonlight si sta abbinando ad Apollo. Falso se Apollo non lo sta ancora aspettando.
+  Future<bool> deliverPin(String pin) async => (await _newer(() => _exchange('POST', '/v1/stream/pair', {'pin': pin}))).$1 == 204;
+
   Future<void> health() => _send('GET', '/v1/health');
 
   /// Permesso per far partire una prova della rete a [mbps].
@@ -159,9 +162,6 @@ class PcClient {
 
   /// Applica le regolazioni che valgono sul PC. Se qualcosa cambia Apollo riparte, e serve qualche secondo.
   Future<void> tune(PcTuning tuning) => _command('/v1/stream/tuning', tuning.toJson(), wait: const Duration(seconds: 45));
-
-  /// Consegna al PC il codice con cui Moonlight si sta abbinando ad Apollo. Falso se Apollo non lo sta ancora aspettando.
-  Future<bool> deliverPin(String pin) async => (await _newer(() => _exchange('POST', '/v1/stream/pair', {'pin': pin}))).$1 == 204;
 
   // Un trasmettitore di prima non conosce questi comandi e risponde senza spiegazioni.
   Future<Map<String, dynamic>?> _command(String path, Object body, {Duration? wait}) => _newer(() => _send('POST', path, body, wait));

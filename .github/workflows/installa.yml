@@ -23,6 +23,8 @@ jobs:
       - name: Controllo sintassi
         shell: pwsh
         run: |
-          $errori = $null
-          [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/installa/windows.ps1", [ref]$null, [ref]$errori)
-          if ($errori) { $errori; exit 1 }
+          foreach ($script in 'windows.ps1', 'moonlight.ps1') {
+            $errori = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/installa/$script", [ref]$null, [ref]$errori)
+            if ($errori) { $errori; exit 1 }
+          }

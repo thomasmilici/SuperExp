@@ -2,7 +2,15 @@
 const pc = window.chrome.webview;
 const $ = id => document.getElementById(id);
 const chiedi = (comando, altro = {}) => pc.postMessage({ comando, ...altro });
-let stato = null, pagina = 'pc', noti = null;
+const esiti = {
+  Denied: 'Windows non ha avuto il permesso, quindi non è cambiato nulla. Riprova e scegli Sì.',
+  DownloadFailed: 'Non riesco a scaricare Apollo. Controlla la connessione a Internet e riprova.',
+  InstallFailed: 'Apollo non si è installato. Riavvia il PC e riprova.',
+  Failed: 'La preparazione non è finita. Riprova; se succede ancora, riavvia il PC.',
+};
+const fonti = { steam: 'Steam', xbox: 'Xbox', epic: 'Epic', ea: 'EA', ubisoft: 'Ubisoft', gog: 'GOG',
+  battlenet: 'Battle.net', rockstar: 'Rockstar', riot: 'Riot', amazon: 'Amazon', manuale: 'Aggiunto da te' };
+let stato = null, pagina = 'pc', noti = null, inModifica = null;
 
 // Nomi di giochi e dispositivi arrivano da fuori: entrano solo come testo.
 function crea(tag, testo, classe) {
@@ -34,6 +42,22 @@ function controllo(nome, va, testo) {
   return li;
 }
 
+// Solo per i giochi aggiunti a mano: gli altri seguono il loro launcher.
+function comandi(g) {
+  const riga = crea('div', '', 'comandi'), rinomina = crea('button', 'Rinomina', 'testuale'), togli = crea('button', 'Togli', 'testuale');
+  rinomina.setAttribute('aria-label', `Rinomina ${g.titolo}`);
+  togli.setAttribute('aria-label', `Togli ${g.titolo} dall’elenco`);
+  rinomina.onclick = () => {
+    inModifica = g.id;
+    $('nome-gioco').value = g.titolo;
+    $('rinomina').hidden = false;
+    $('nome-gioco').select();
+  };
+  togli.onclick = () => chiedi('dimentica', { id: g.id });
+  riga.append(rinomina, togli);
+  return riga;
+}
+
 function disegna() {
   const s = stato, giochi = s.giochi.length;
   $('nome-pc').textContent = s.pc;
@@ -49,18 +73,26 @@ function disegna() {
   const pronto = s.attivo && s.preparato && s.apollo.attivo;
   $('titolo-pc').textContent = s.inCorso ? `In gioco: ${s.inCorso}` : pronto ? 'Questo PC è pronto' : s.problema ? 'Qualcosa non va' : 'Manca un passaggio';
   $('sotto-pc').textContent = s.problema
-    ?? (!s.apollo.installato ? 'Lo streaming usa Apollo, che su questo PC non c’è. Installalo e riapri SuperExp.'
+    ?? (s.preparazione && !s.apollo.installato ? 'Scarico e installo Apollo. Ci vuole qualche minuto e lo schermo può lampeggiare un momento.'
+      : !s.apollo.installato ? 'Lo streaming usa Apollo, un programma gratuito che qui manca. Lo scarico dalla sua pagina ufficiale e lo installo io, con lo schermo e il controller virtuali che gli servono. Windows ti chiederà il permesso.'
       : pronto && !s.regolabile ? 'Si gioca già. Manca solo il permesso di Windows per cambiare dalla TV le regolazioni di Apollo.'
       : pronto ? 'Puoi chiudere questa finestra: SuperExp resta attivo accanto all’orologio.'
       : 'Aggiungo SuperExp ad Apollo, lo avvio e apro il firewall solo per la rete di casa. Windows ti chiederà il permesso.');
-  $('prepara').hidden = pronto && s.regolabile || !!s.problema || !s.apollo.installato;
+  $('prepara').hidden = pronto && s.regolabile || !!s.problema;
   $('prepara').disabled = s.preparazione;
-  $('prepara').textContent = s.preparazione ? 'Preparazione in corso' : pronto ? 'Attiva le regolazioni' : 'Prepara questo PC';
+  $('prepara').textContent = s.preparazione ? 'Preparazione in corso' : !s.apollo.installato ? 'Installa Apollo e prepara' : pronto ? 'Attiva le regolazioni' : 'Prepara questo PC';
+  const esito = s.preparazione || pronto && s.regolabile ? null : esiti[s.esito];
+  $('esito').hidden = !esito;
+  $('esito').textContent = esito ?? '';
   $('controlli').replaceChildren(
     controllo('Streaming', s.apollo.attivo && s.preparato, !s.apollo.installato ? 'Apollo non trovato' : !s.apollo.attivo ? 'Apollo è fermo' : s.preparato ? 'Apollo collegato' : 'Apollo da collegare'),
     controllo('Rete di casa', s.attivo && s.preparato, !s.attivo ? 'Non attiva' : s.preparato ? 'Raggiungibile' : 'Firewall da aprire'),
     controllo('Regolazioni', s.regolabile, s.regolabile ? 'Si cambiano dalla TV' : 'Da attivare'),
     controllo('Giochi', giochi > 0, giochi === 1 ? '1 trovato' : giochi ? `${giochi} trovati` : 'Nessuno trovato'));
+
+  $('apollo-password').hidden = !s.apollo.attivo || s.apollo.accesso !== 'password';
+  $('apollo-sbagliata').hidden = !s.apollo.sbagliata;
+  $('apollo-nostra').hidden = !s.apollo.attivo || !s.apollo.nostra;
 
   $('dispositivi').replaceChildren(...s.dispositivi.map(d => {
     const li = crea('li', d.nome), togli = crea('button', 'Togli');
@@ -82,11 +114,14 @@ function disegna() {
     } else figura.append(crea('p', g.titolo));
     // Senza locandina il titolo è già nel riquadro.
     const nome = crea('p', g.locandina ? g.titolo : '');
-    nome.append(crea('small', g.fonte === 'xbox' ? 'Xbox' : 'Steam'));
+    nome.append(crea('small', fonti[g.fonte]));
     li.append(figura, nome);
+    if (g.fonte === 'manuale') li.append(comandi(g));
     return li;
   }));
   $('nessun-gioco').hidden = giochi > 0;
+  $('problema-gioco').textContent = s.problemaGioco ?? '';
+  $('problema-gioco').hidden = !s.problemaGioco;
 
   const r = s.richiesta;
   $('richiesta').hidden = !r;
@@ -116,8 +151,26 @@ document.addEventListener('click', e => {
   }
 });
 $('prepara').onclick = () => chiedi('prepara');
+$('apollo-password').onsubmit = e => {
+  e.preventDefault();
+  chiedi('apollo-entra', { nome: $('apollo-nome').value, password: $('apollo-segreta').value });
+  $('apollo-segreta').value = '';
+};
+$('apollo-copia').onclick = e => {
+  chiedi('apollo-copia');
+  e.target.textContent = 'Copiata';
+  setTimeout(() => e.target.textContent = 'Copia la password', 2000);
+};
+$('apollo-apri').onclick = () => chiedi('apollo-apri');
 $('aggiorna').onclick = () => chiedi('aggiorna');
 $('cerca').onclick = () => chiedi('cerca');
+$('scegli').onclick = () => chiedi('scegli');
+$('annulla').onclick = () => $('rinomina').hidden = true;
+$('rinomina').onsubmit = e => {
+  e.preventDefault();
+  chiedi('rinomina', { id: inModifica, nome: $('nome-gioco').value });
+  $('rinomina').hidden = true;
+};
 $('conferma').onclick = () => { chiedi('conferma', { id: stato.richiesta.id }); $('richiesta').hidden = true; };
 $('rifiuta').onclick = () => chiedi('rifiuta', { id: stato.richiesta.id });
 $('avvio').onchange = e => chiedi('avvio', { attivo: e.target.checked });
