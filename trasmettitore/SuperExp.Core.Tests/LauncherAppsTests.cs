@@ -55,6 +55,14 @@ public sealed class LauncherAppsTests : IDisposable
     }
 
     [Fact]
+    public void Americas_si_trova_tra_i_programmi_e_si_apre_dal_suo_eseguibile()
+    {
+        var launcher = Exe("GTA VI", "AmericasLauncher.exe");
+        var app = Assert.Single(Find(null, Program("Grand Theft Auto VI", Path.GetDirectoryName(launcher))));
+        Assert.Equal(("launcher:americas", "Americas Launcher", launcher), (app.Id, app.Name, app.Open));
+    }
+
+    [Fact]
     public void Un_indirizzo_rimasto_dopo_la_disinstallazione_non_conta() =>
         Assert.Empty(Find(new() { ["goggalaxy"] = $"\"{Path.Combine(_root, "GOG", "GalaxyClient.exe")}\"", ["steam"] = "", ["uplay"] = "rundll32 x" }));
 
@@ -63,6 +71,7 @@ public sealed class LauncherAppsTests : IDisposable
     [InlineData(@"C:\Steam\bin\cef\steamwebhelper.exe", true)]
     [InlineData(@"C:\Steam\steamapps\common\Gioco\gioco.exe", false)]
     [InlineData(@"C:\Steam\Games\Gioco\gioco.exe", false)]
+    [InlineData(@"C:\Steam\game\gioco.exe", false)]
     [InlineData(@"C:\Steam 2\steam.exe", false)]
     [InlineData(null, false)]
     public void I_giochi_dentro_la_cartella_del_launcher_non_sono_il_launcher(string? program, bool owned) =>

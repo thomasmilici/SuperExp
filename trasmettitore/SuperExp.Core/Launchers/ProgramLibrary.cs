@@ -1,11 +1,12 @@
 using System.Text.RegularExpressions;
 using SuperExp.Core.Sessions;
+using SuperExp.Core.Steam;
 
 namespace SuperExp.Core.Launchers;
 
 /// <summary>
-/// Giochi di Battle.net, Rockstar, Riot e Amazon. Tutti e quattro li registrano tra i programmi di Windows
-/// e il comando per disinstallarli contiene l'identificativo con cui il launcher li avvia.
+/// Giochi di Battle.net, Rockstar, Riot, Amazon e Americas Launcher. I primi quattro li registrano tra i programmi
+/// di Windows e il comando per disinstallarli contiene l'identificativo con cui il launcher li avvia.
 /// </summary>
 public static partial class ProgramLibrary
 {
@@ -27,7 +28,7 @@ public static partial class ProgramLibrary
         foreach (var program in programs)
             if (program is { Name.Length: > 0, Uninstall: { } command } && PathRules.GameFolder(program.Folder) is { } folder
                 && (BattleNet(command, program.Name, folder, battleNet) ?? Rockstar(command, program.Name, folder, rockstar)
-                    ?? Riot(command, program.Name, folder) ?? Amazon(command, program.Name, folder)) is { } game)
+                    ?? Riot(command, program.Name, folder) ?? Amazon(command, program.Name, folder) ?? Americas(program.Name, folder)) is { } game)
                 games.TryAdd(game.Id, game);
         return [.. games.Values];
     }
@@ -53,6 +54,17 @@ public static partial class ProgramLibrary
     private static LauncherGame? Amazon(string command, string title, string folder) =>
         AmazonCommand().Match(command) is { Success: true } match
             ? new LauncherGame($"amazon:{match.Groups["id"].Value}", title, folder, $"amazon-games://play/{match.Groups["id"].Value}") : null;
+
+    // GTA VI deve passare dal suo launcher. Solo la sottocartella game identifica il processo del gioco:
+    // la cartella principale contiene anche il launcher e non deve farlo sembrare già avviato.
+    private static LauncherGame? Americas(string title, string folder)
+    {
+        var launcher = Path.Combine(folder, "AmericasLauncher.exe");
+        var gameFolder = Path.Combine(folder, "game");
+        var artwork = new GameArtwork(Path.Combine(gameFolder, "xbs_logo_480.png"), Path.Combine(gameFolder, "xbs_splash.png"), Path.Combine(gameFolder, "xbs_logo_store.png"));
+        return File.Exists(launcher) && File.Exists(Path.Combine(gameFolder, "game_scarlett_master.exe"))
+            ? new LauncherGame("americas:gta6", title, gameFolder, launcher, Artwork: artwork) : null;
+    }
 
     /// <summary>Il programma di un launcher, cercato tra quelli installati.</summary>
     internal static string? Client(IEnumerable<InstalledProgram> programs, string name, string file) =>

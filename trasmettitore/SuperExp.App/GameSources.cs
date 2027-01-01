@@ -146,7 +146,7 @@ internal sealed class GameSources(Catalog catalog)
         foreach (var game in (IEnumerable<LauncherGame>)[.. EaLibrary.Scan(programs), .. UbisoftLibrary.Scan(LauncherFolders.Ubisoft(), programs),
                      .. GogLibrary.Scan(programs), .. ProgramLibrary.Scan(programs), .. _manual.Scan()])
             if (folders.Add(game.InstallPath))
-                Add(game.Id, game.Title, null, NoArtwork, art => BridgeTarget.From(game, art), cancel => AskByTitle(game.Title, cancel));
+                Add(game.Id, game.Title, null, game.Artwork ?? NoArtwork, art => BridgeTarget.From(game, art), cancel => AskByTitle(game.Title, cancel));
         _targets = targets;
         _launchers = launchers;
         catalog.Launchers = [.. launchers.OrderBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase).Select(l => new LauncherCard(l.Id, l.Name, l.UsesPad))];
