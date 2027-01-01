@@ -139,7 +139,8 @@ internal sealed class GameSources(Catalog catalog)
         }
         foreach (var game in XboxLibrary.Scan())
             Add(game.Id, game.Title, null, NoArtwork, art => BridgeTarget.From(game, art), cancel => AskMicrosoft(game.PackageFamily, cancel));
-        foreach (var game in EpicLibrary.Scan(LauncherFolders.EpicManifests))
+        // Con il launcher nuovo il vecchio elenco sparisce, a volte mentre si gioca: si leggono sempre tutti e due.
+        foreach (var game in EpicInstallations.Scan(LauncherFolders.EpicInstallations).Concat(EpicLibrary.Scan(LauncherFolders.EpicManifests)).DistinctBy(g => g.Id))
             if (folders.Add(game.InstallPath))
                 Add(game.Id, game.Title, null, NoArtwork, art => BridgeTarget.From(game, art), cancel => AskEpic(game, cancel));
         foreach (var game in (IEnumerable<LauncherGame>)[.. EaLibrary.Scan(programs), .. UbisoftLibrary.Scan(LauncherFolders.Ubisoft(), programs),
@@ -194,7 +195,7 @@ internal sealed class GameSources(Catalog catalog)
     }
 
     private async Task<GameData?> AskEpic(EpicGame game, CancellationToken cancel) =>
-        Complete(await new EpicStore(_web, LauncherFolders.EpicCatalog).GetAsync(game.Namespace, game.ItemId, cancel), await AskSteam(game.Title, cancel));
+        Complete(await new EpicStore(_web, LauncherFolders.EpicCatalogs).GetAsync(game.Namespace, game.ItemId, cancel), await AskSteam(game.Title, cancel));
 
     // Qualche locandina è solo un logo: se lo stesso gioco è anche su Steam, quella di Steam fa da riserva.
     private static GameData? Complete(GameData? data, GameData? steam) =>

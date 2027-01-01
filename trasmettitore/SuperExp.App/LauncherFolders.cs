@@ -12,7 +12,13 @@ internal static class LauncherFolders
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Epic", "EpicGamesLauncher", "Data");
 
     public static string EpicManifests { get; } = Path.Combine(EpicData, "Manifests");
-    public static string EpicCatalog { get; } = Path.Combine(EpicData, "Catalog", "catcache.bin");
+
+    /// <summary>I dati del launcher di Epic riscritto nel 2026, che sostituisce l'altro.</summary>
+    public static string EpicInstallations { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "com.epicgames.eglv2");
+
+    /// <summary>Dal più nuovo.</summary>
+    public static string[] EpicCatalogs { get; } =
+        [Path.Combine(EpicInstallations, "cache", "prod", "catalog-cache.json"), Path.Combine(EpicData, "Catalog", "catcache.bin")];
 
     public static IReadOnlyList<InstalledProgram> Programs() =>
     [

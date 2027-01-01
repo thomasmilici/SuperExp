@@ -44,6 +44,17 @@ public sealed class EpicStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Legge_le_immagini_anche_dal_catalogo_del_nuovo_launcher()
+    {
+        var file = Path.Combine(Path.GetDirectoryName(_file)!, "catalog-cache.json");
+        File.WriteAllText(file, """{"items":{"4fe7":{"item":{"id":"4fe7","keyImages":[{"type":"DieselGameBoxTall","url":"https://cdn1.epicgames.com/item/fn/nuova"}]}}}}""");
+        Assert.Equal("https://cdn1.epicgames.com/item/fn/nuova", (await new EpicStore(Web(Online), file, _file).GetAsync("fn", "4fe7"))!.CoverUrl);
+        Write(Catalog);
+        File.WriteAllText(file, """{"items":{}}""");
+        Assert.Equal("https://cdn1.epicgames.com/item/fn/alta", (await new EpicStore(Web(Online), file, _file).GetAsync("fn", "4fe7"))!.CoverUrl);
+    }
+
+    [Fact]
     public async Task Senza_catalogo_sul_PC_usa_la_locandina_della_scheda() =>
         Assert.Equal("https://cdn2.unrealengine.com/casa.jpg", (await new EpicStore(Web(Online), _file).GetAsync("fn", "4fe7"))!.CoverUrl);
 

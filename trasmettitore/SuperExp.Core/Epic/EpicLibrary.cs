@@ -8,7 +8,7 @@ namespace SuperExp.Core.Epic;
 public sealed record EpicGame(string App, string Title, string InstallPath, string Namespace, string ItemId)
     : LauncherGame($"epic:{App}", Title, InstallPath, $"com.epicgames.launcher://apps/{Namespace}%3A{ItemId}%3A{App}?action=launch&silent=true");
 
-/// <summary>Giochi installati dal launcher di Epic, uno per file .item.</summary>
+/// <summary>Giochi installati dal launcher di Epic usato fino al 2026, uno per file .item. Per quello nuovo c'è <see cref="EpicInstallations"/>.</summary>
 public static partial class EpicLibrary
 {
     public static IReadOnlyList<EpicGame> Scan(string manifests)
@@ -27,18 +27,22 @@ public static partial class EpicLibrary
         {
             using var document = JsonDocument.Parse(File.ReadAllText(file));
             JsonElement? item = document.RootElement;
-            var kinds = item.Get("AppCategories").Items().Select(c => c.Text()).ToHashSet();
-            // Un'aggiunta si tiene solo se si gioca da sola; motori e plugin di Unreal non sono giochi.
-            if (!kinds.Contains("games") && !kinds.Contains("addons/launchable") || kinds.Contains("addons") && !kinds.Contains("addons/launchable")) return null;
+            if (!IsGame(item.Get("AppCategories").Items().Select(c => c.Text()).ToHashSet())) return null;
             if (item.Get("bIsIncompleteInstall") is { ValueKind: JsonValueKind.True }) return null;
-            if (Name(item, "AppName") is not { } app || Name(item, "CatalogNamespace") is not { } space || Name(item, "CatalogItemId") is not { } id) return null;
-            return item.Get("DisplayName").Text() is { } title && PathRules.GameFolder(item.Get("InstallLocation").Text()) is { } folder
-                ? new EpicGame(app, title, folder, space, id) : null;
+            return Game(Name(item, "AppName"), item.Get("DisplayName").Text(), item.Get("InstallLocation").Text(), Name(item, "CatalogNamespace"), Name(item, "CatalogItemId"));
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return null; }
     }
 
-    private static string? Name(JsonElement? item, string field) => item.Get(field).Text() is { } text && Plain().IsMatch(text) ? text : null;
+    // Un'aggiunta si tiene solo se si gioca da sola; motori e plugin di Unreal non sono giochi.
+    internal static bool IsGame(HashSet<string?> kinds) => kinds.Contains("addons/launchable") || kinds.Contains("games") && !kinds.Contains("addons");
+
+    /// <returns>Null se manca qualcosa, o se la cartella non c'è.</returns>
+    internal static EpicGame? Game(string? app, string? title, string? folder, string? space, string? id) =>
+        app is not null && title is not null && space is not null && id is not null && PathRules.GameFolder(folder) is { } path ? new EpicGame(app, title, path, space, id) : null;
+
+    /// <returns>Null se contiene caratteri che cambierebbero il comando di avvio.</returns>
+    internal static string? Name(JsonElement? item, string field) => item.Get(field).Text() is { } text && Plain().IsMatch(text) ? text : null;
 
     [GeneratedRegex(@"\A[A-Za-z0-9._-]+\z")]
     private static partial Regex Plain();

@@ -6,10 +6,10 @@ namespace SuperExp.Core.Epic;
 
 /// <summary>
 /// Schede e immagini dei giochi Epic, cercate con il loro identificativo. Gli indirizzi delle immagini sono già sul PC, nel catalogo del launcher;
-/// i testi no, perché lì le lettere accentate sono perse. Nessuna chiave, ma niente di questo è documentato: ogni problema vale "dato mancante".
+/// i testi no, perché in quello vecchio le lettere accentate sono perse. Nessuna chiave, ma niente di questo è documentato: ogni problema vale "dato mancante".
 /// </summary>
-/// <param name="catalogFile">Il catalogo che il launcher tiene sul PC: un elenco JSON scritto in Base64.</param>
-public sealed partial class EpicStore(HttpClient web, string catalogFile)
+/// <param name="catalogs">I cataloghi che i launcher di Epic tengono sul PC: vale il primo che conosce il gioco.</param>
+public sealed partial class EpicStore(HttpClient web, params string[] catalogs)
 {
     private const string Root = "https://store-content-ipv4.ak.epicgames.com/api/";
 
@@ -32,14 +32,10 @@ public sealed partial class EpicStore(HttpClient web, string catalogFile)
 
     private (string? Cover, string? Hero) LocalImages(string itemId)
     {
-        try
-        {
-            using var document = JsonDocument.Parse(Convert.FromBase64String(File.ReadAllText(catalogFile)));
-            var images = ((JsonElement?)document.RootElement).Items().FirstOrDefault(i => i.Get("id").Text() == itemId).Get("keyImages").Items().ToList();
-            string? Url(string type) => images.FirstOrDefault(i => i.Get("type").Text() == type).Get("url").Text();
-            return (Url("DieselGameBoxTall"), Url("DieselGameBox"));
-        }
-        catch (Exception e) when (e is JsonException or FormatException or IOException or UnauthorizedAccessException) { return default; }
+        var images = catalogs.Select(c => new EpicCatalog(c).Find(itemId)).FirstOrDefault(i => i is not null).Get("keyImages").Items().ToList();
+        return (Url("DieselGameBoxTall"), Url("DieselGameBox"));
+
+        string? Url(string type) => images.FirstOrDefault(i => i.Get("type").Text() == type).Get("url").Text();
     }
 
     private async Task<(GameInfo? Info, string? Image)> PageAsync(string space, CancellationToken cancel)
