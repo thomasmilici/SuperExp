@@ -26,6 +26,7 @@ class Choices(private val values: Map<String, Any?>) {
             .putBoolean("checkbox_flip_face_buttons", on("swapButtons"))
             .putBoolean("checkbox_enable_perf_overlay", on("stats"))
             .putBoolean("checkbox_show_onscreen_controls", onScreen)
+            .putBoolean("checkbox_show_guide_button", false) // aprirebbe sopra al gioco la barra di Windows o di Steam
             .commit()
     }
 }
