@@ -58,7 +58,8 @@ internal sealed class ApolloTuner(Func<bool> playing) : IStreamTuner
             if (!IsInstalled) return TuningResult.NotPrepared;
             Log.Write($"Regolazioni di Apollo: {string.Join(", ", changes.Select(c => $"{c.Key} {c.Value ?? "tolto"}"))}.");
 
-            using (var key = Registry.LocalMachine.OpenSubKey(RequestKey, RegistryRights.SetValue | RegistryRights.QueryValues)!)
+            // Senza ReadWriteSubTree .NET considera la chiave di sola lettura, qualunque diritto si chieda.
+            using (var key = Registry.LocalMachine.OpenSubKey(RequestKey, RegistryKeyPermissionCheck.ReadWriteSubTree, RegistryRights.SetValue | RegistryRights.QueryValues)!)
                 foreach (var name in ApolloConfig.Keys)
                 {
                     if (changes.TryGetValue(name, out var value)) key.SetValue(name, value ?? "");

@@ -39,9 +39,9 @@ public sealed class HelperOnWindowsTests
         int AsUser(string program, string arguments) => Run(program, arguments, password);
 
         // Apre la chiave come fa SuperExp: reg.exe chiederebbe anche di creare sottochiavi, che non serve concedere.
-        var write = $"$k = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('{Key}', [System.Security.AccessControl.RegistryRights]'SetValue, QueryValues'); "
+        var write = $"$k = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('{Key}', 'ReadWriteSubTree', [System.Security.AccessControl.RegistryRights]'SetValue, QueryValues'); "
             + "$k.SetValue('fec_percentage', '35'); $k.SetValue('nvenc_preset', ''); $k.SetValue('amd_quality', 'speed; calc'); $k.SetValue('global_prep_cmd', 'calc')";
-        Assert.Equal(0, AsUser("powershell.exe", $"-NoProfile -Command \"$ErrorActionPreference = 'Stop'; {write}\""));
+        Assert.Equal(0, AsUser("powershell.exe", $"-NoProfile -NonInteractive -Command \"$ErrorActionPreference = 'Stop'; {write}\""));
         Assert.NotEqual(0, AsUser("schtasks.exe", $"/change /tn {Task} /disable"));
         Assert.NotEqual(0, AsUser("schtasks.exe", $"/delete /f /tn {Task}"));
         Assert.Equal(0, AsUser("schtasks.exe", $"/run /tn {Task}"));
@@ -57,11 +57,15 @@ public sealed class HelperOnWindowsTests
     private static int Run(string program, string arguments, string? password = null)
     {
         var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, program == "powershell.exe" ? @"WindowsPowerShell\v1.0\powershell.exe" : program), arguments)
-        { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory };
+        { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = Environment.SystemDirectory };
 #pragma warning disable CA1416 // chi chiama ha già controllato che sia Windows
         if (password is not null) (start.UserName, start.PasswordInClearText, start.Domain) = (User, password, Environment.MachineName);
 #pragma warning restore CA1416
         using var process = Process.Start(start)!;
+        process.OutputDataReceived += (_, e) => Console.WriteLine(e.Data);
+        process.ErrorDataReceived += (_, e) => Console.WriteLine(e.Data);
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
         if (!process.WaitForExit(TimeSpan.FromSeconds(60)))
         {
             process.Kill(true);
