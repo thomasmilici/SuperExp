@@ -19,7 +19,7 @@ internal sealed class MainWindow : Form
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(15, 20, 27) };
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 500 };
     private string? _sent;
-    private bool _ready, _preparing, _updating, _updateFailed, _apolloRunning, _prepared;
+    private bool _ready, _preparing, _updating, _updateFailed, _apolloRunning, _prepared, _tunable;
 
     public MainWindow(Agent agent)
     {
@@ -144,7 +144,7 @@ internal sealed class MainWindow : Form
     {
         if (!_ready || IsDisposed) return;
         // Registro, file e servizio si leggono fuori dal thread della finestra.
-        (_apolloRunning, _prepared, var installed) = await Task.Run(() => (Apollo.IsRunning, Setup.IsDone, Apollo.Folder is not null));
+        (_apolloRunning, _prepared, _tunable, var installed) = await Task.Run(() => (Apollo.IsRunning, Setup.IsDone, ApolloTuner.IsInstalled, Apollo.Folder is not null));
         if (IsDisposed) return;
         var host = _agent.Host;
         var state = JsonSerializer.Serialize(new
@@ -155,6 +155,7 @@ internal sealed class MainWindow : Form
             problema = _agent.Trouble,
             apollo = new { installato = installed, attivo = _apolloRunning },
             preparato = _prepared,
+            regolabile = _tunable,
             preparazione = _preparing,
             aggiornamento = _agent.Update,
             inAggiornamento = _updating,

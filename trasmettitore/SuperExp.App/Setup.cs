@@ -36,6 +36,9 @@ internal static class Setup
         Log.Write(ok ? "Regole del firewall aggiunte." : "Regole del firewall non riuscite.");
         Apollo.AddSuperExp();
         Log.Write("Voce di Apollo pronta.");
+        // Senza aiutante si gioca lo stesso: mancano solo le regolazioni che valgono sul PC.
+        try { ApolloTuner.Install(); Log.Write("Regolazioni di Apollo attive."); }
+        catch (Exception e) { Log.Write($"Regolazioni di Apollo non attive: {e.Message}"); }
         Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\SuperExp", "Preparato", program);
         return ok ? 0 : 1;
     }

@@ -50,14 +50,16 @@ function disegna() {
   $('titolo-pc').textContent = s.inCorso ? `In gioco: ${s.inCorso}` : pronto ? 'Questo PC è pronto' : s.problema ? 'Qualcosa non va' : 'Manca un passaggio';
   $('sotto-pc').textContent = s.problema
     ?? (!s.apollo.installato ? 'Lo streaming usa Apollo, che su questo PC non c’è. Installalo e riapri SuperExp.'
+      : pronto && !s.regolabile ? 'Si gioca già. Manca solo il permesso di Windows per cambiare dalla TV le regolazioni di Apollo.'
       : pronto ? 'Puoi chiudere questa finestra: SuperExp resta attivo accanto all’orologio.'
       : 'Aggiungo SuperExp ad Apollo, lo avvio e apro il firewall solo per la rete di casa. Windows ti chiederà il permesso.');
-  $('prepara').hidden = pronto || !!s.problema || !s.apollo.installato;
+  $('prepara').hidden = pronto && s.regolabile || !!s.problema || !s.apollo.installato;
   $('prepara').disabled = s.preparazione;
-  $('prepara').textContent = s.preparazione ? 'Preparazione in corso' : 'Prepara questo PC';
+  $('prepara').textContent = s.preparazione ? 'Preparazione in corso' : pronto ? 'Attiva le regolazioni' : 'Prepara questo PC';
   $('controlli').replaceChildren(
     controllo('Streaming', s.apollo.attivo && s.preparato, !s.apollo.installato ? 'Apollo non trovato' : !s.apollo.attivo ? 'Apollo è fermo' : s.preparato ? 'Apollo collegato' : 'Apollo da collegare'),
     controllo('Rete di casa', s.attivo && s.preparato, !s.attivo ? 'Non attiva' : s.preparato ? 'Raggiungibile' : 'Firewall da aprire'),
+    controllo('Regolazioni', s.regolabile, s.regolabile ? 'Si cambiano dalla TV' : 'Da attivare'),
     controllo('Giochi', giochi > 0, giochi === 1 ? '1 trovato' : giochi ? `${giochi} trovati` : 'Nessuno trovato'));
 
   $('dispositivi').replaceChildren(...s.dispositivi.map(d => {

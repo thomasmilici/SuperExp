@@ -9,7 +9,7 @@ namespace SuperExp.App;
 /// <summary>Tutto quello che SuperExp sa di Apollo. Con un altro programma di streaming cambia solo questo file.</summary>
 internal static class Apollo
 {
-    private const string ServiceName = "ApolloService";
+    public const string ServiceName = "ApolloService";
     private const int DefaultPort = 47989;
 
     /// <summary>Cartella di Apollo, letta dal suo servizio.</summary>
@@ -26,6 +26,7 @@ internal static class Apollo
     }
 
     public static string? AppsFile => Folder is { } folder ? Path.Combine(folder, "config", "apps.json") : null;
+    public static string? ConfigFile => Folder is { } folder ? Path.Combine(folder, "config", "sunshine.conf") : null;
 
     public static bool IsRunning
     {
@@ -62,11 +63,14 @@ internal static class Apollo
         }
     }
 
+    /// <summary>Apollo ha finito di avviarsi e accetta i dispositivi.</summary>
+    public static bool IsListening => IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(l => l.Port == Port.Value);
+
     private static readonly Lazy<int> Port = new(() =>
     {
         try
         {
-            return File.ReadLines(Path.Combine(Folder!, "config", "sunshine.conf"))
+            return File.ReadLines(ConfigFile!)
                 .Select(l => l.Split('=', 2, StringSplitOptions.TrimEntries))
                 .Where(p => p is ["port", _]).Select(p => int.TryParse(p[1], out var port) ? port : DefaultPort)
                 .FirstOrDefault(DefaultPort);
