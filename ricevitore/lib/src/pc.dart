@@ -137,15 +137,32 @@ class PcClient {
   /// Con un launcher, [page] è il gioco di cui aprire la pagina.
   Future<void> launch(String id, {String? page}) => _post('/v1/launch', {'id': id, 'game': ?page});
 
-  /// Un trasmettitore di prima non ne ha.
-  Future<List<Launcher>> launchers() async {
+  Future<List<Launcher>> launchers() => _ifKnown(const [], () async {
+        final list = (await _send('GET', '/v1/launchers'))!['launchers'] as List;
+        return [for (final l in list) Launcher.fromJson(l as Map<String, dynamic>)];
+      });
+
+  /// I giochi che si possono installare, oppure null se non sono cambiati dalla [revision].
+  Future<(String, List<StoreGame>)?> store(String? revision) => _ifKnown(null, () async {
+        final j = (await _post('/v1/store/sync', {'revision': revision}))!;
+        final games = j['games'] as List?;
+        return games == null ? null : (j['revision'] as String, [for (final g in games) StoreGame.fromJson(g as Map<String, dynamic>)]);
+      });
+
+  // Un trasmettitore di prima non conosce queste domande e risponde senza spiegazioni.
+  Future<T> _ifKnown<T>(T otherwise, Future<T> Function() ask) async {
     try {
-      final list = (await _send('GET', '/v1/launchers'))!['launchers'] as List;
-      return [for (final l in list) Launcher.fromJson(l as Map<String, dynamic>)];
+      return await ask();
     } on PcProblem catch (e) {
       if (e.code != 'host_error') rethrow;
-      return const [];
+      return otherwise;
     }
+  }
+
+  Future<List<int>?> storeCover(String name) async {
+    final reply = await _open('GET', '/v1/store/artwork/$name', null);
+    final bytes = [for (final part in await reply.toList()) ...part];
+    return reply.statusCode == 200 ? bytes : null;
   }
 
   /// Comincia a disinstallare. Quando è finito il gioco sparisce dalla libreria.

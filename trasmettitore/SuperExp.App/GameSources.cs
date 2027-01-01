@@ -201,6 +201,6 @@ internal sealed class GameSources(Catalog catalog)
         data is null || steam is null ? data ?? steam
             : data with { SpareCoverUrl = steam.CoverUrl, Info = data.Info is { } info ? info with { Metacritic = steam.Info?.Metacritic } : steam.Info };
 
-    private static string? SteamRoot() =>
+    internal static string? SteamRoot() =>
         Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) is string path && Directory.Exists(path) ? Path.GetFullPath(path) : null;
 }

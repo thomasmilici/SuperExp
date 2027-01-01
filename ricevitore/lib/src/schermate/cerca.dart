@@ -8,12 +8,16 @@ import '../comandi.dart';
 import '../modello.dart';
 import '../stato.dart';
 import 'comuni.dart';
+import 'negozio.dart';
 import 'rapido.dart';
 import 'scheda.dart';
 
 /// Tastiera su schermo a sinistra, giochi trovati a destra. Si può scrivere anche con una tastiera vera.
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key});
+  const SearchScreen({super.key, this.store});
+
+  /// Il launcher nel cui catalogo si cerca. Senza, si cerca nella libreria.
+  final String? store;
   @override
   State<SearchScreen> createState() => _SearchScreenState();
 }
@@ -73,7 +77,8 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final state = StateScope.of(context);
-    final found = searchGames(state.games, _text);
+    final store = {if (widget.store != null) for (final g in state.storeOf(widget.store!)) g.id: g};
+    final found = searchGames(widget.store == null ? state.games : [for (final g in store.values) Game(id: g.id, title: g.title)], _text);
     const key = (_width - 9 * _gap) / 10;
     Widget row(List<Widget> keys) => Padding(
           padding: const EdgeInsets.only(bottom: _gap),
@@ -148,8 +153,8 @@ class _SearchScreenState extends State<SearchScreen> {
                             itemCount: found.length,
                             itemBuilder: (context, i) => Locandina(
                               key: ValueKey(found[i].id),
-                              title: found[i].title, image: state.image(found[i].cover), spenta: state.link == Link.offline,
-                              onPressed: () => open(context, GameScreen(found[i].id)),
+                              title: found[i].title, image: store[found[i].id] == null ? state.image(found[i].cover) : state.storeCover(store[found[i].id]!), spenta: state.link == Link.offline,
+                              onPressed: () => open(context, store[found[i].id] == null ? GameScreen(found[i].id) : StoreGameScreen(store[found[i].id]!)),
                             ),
                           ),
                         ),

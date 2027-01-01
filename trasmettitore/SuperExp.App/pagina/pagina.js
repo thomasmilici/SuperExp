@@ -110,6 +110,14 @@ function disegna() {
     return li;
   }));
   $('nessun-launcher').hidden = s.launcher.length > 0;
+  $('steam').hidden = !s.steam.presente;
+  $('steam-modulo').hidden = s.steam.collegato;
+  $('steam-scollega').hidden = !s.steam.collegato;
+  $('steam-collega').disabled = s.steam.attesa;
+  const detto = s.steam.attesa ? 'Un momento, chiedo a Steam.' : s.steam.problema ?? (!s.steam.collegato ? '' : s.steam.giochi === 1 ? 'Collegato: 1 gioco.' : `Collegato: ${s.steam.giochi} giochi.`);
+  $('steam-stato').textContent = detto;
+  $('steam-stato').hidden = !detto;
+  if (s.steam.collegato) $('steam-chiave').value = '';
   $('problema-gioco').textContent = s.problemaGioco ?? '';
   $('problema-gioco').hidden = !s.problemaGioco;
 
@@ -145,6 +153,9 @@ $('aggiorna').onclick = () => chiedi('aggiorna');
 $('cerca').onclick = () => chiedi('cerca');
 $('scegli').onclick = () => chiedi('scegli');
 $('scegli-launcher').onclick = () => chiedi('scegli-launcher');
+$('steam-pagina').onclick = () => chiedi('steam-pagina');
+$('steam-scollega').onclick = () => chiedi('steam-scollega');
+$('steam-modulo').onsubmit = e => { e.preventDefault(); chiedi('steam-collega', { chiave: $('steam-chiave').value }); };
 $('annulla').onclick = () => $('rinomina').hidden = true;
 $('rinomina').onsubmit = e => {
   e.preventDefault();

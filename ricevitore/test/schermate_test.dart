@@ -73,6 +73,12 @@ class _FakePc extends AppState {
   }
 
   @override
+  Future<void> install(StoreGame game, Screen screen) => openLauncher(launchers.firstWhere((l) => l.id == game.launcher), screen, page: Game(id: game.id, title: game.title));
+
+  @override
+  File? storeCover(StoreGame game) => null;
+
+  @override
   Future<void> uninstall(Game game) async {
     removing = game;
     notifyListeners();
@@ -638,6 +644,67 @@ void main() {
       expect(focused('Indietro'), isTrue);
       await press(tester, GamepadButton.a);
       expect(focused('Installa giochi'), isTrue);
+    });
+
+    Future<_FakePc> openStore(WidgetTester tester, {int count = 60}) async {
+      await start(tester, pc: (archive) => _FakePc(archive)
+        ..launchers = const [epic, steam]
+        ..store = [for (var i = 0; i < count; i++) StoreGame(id: 'negozio:steam:$i', title: 'Avventura $i', launcher: 'launcher:steam', cover: '$i', game: 'steam:$i', size: 7503421440, description: 'Una frase.')]);
+      await press(tester, GamepadButton.start);
+      for (var i = 0; i < 3; i++) {
+        await press(tester, GamepadButton.dpadDown);
+      }
+      await press(tester, GamepadButton.a);
+      expect(focused('I tuoi giochi Steam'), isTrue);
+      await everythingReachable(tester);
+      for (var i = 0; i < 3; i++) {
+        await press(tester, GamepadButton.dpadUp);
+      }
+      await press(tester, GamepadButton.a);
+      return state as _FakePc;
+    }
+
+    testWidgets('dal catalogo si arriva alla pagina del launcher che installa', (tester) async {
+      final pc = await openStore(tester);
+      expect(find.textContaining('già sul PC'), findsOneWidget, reason: 'il primo è nella libreria');
+      for (var i = 0; i < 3; i++) {
+        await press(tester, GamepadButton.dpadRight);
+      }
+      await press(tester, GamepadButton.a);
+      expect(find.text('Una frase.'), findsOneWidget);
+      expect(find.textContaining('7,5 GB'), findsOneWidget);
+      expect(focused('Installa'), isTrue);
+      await everythingReachable(tester);
+      await press(tester, GamepadButton.a);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(pc.opened, [('launcher:steam', 'negozio:steam:3')]);
+      expect(find.text('Una frase.'), findsOneWidget, reason: 'si torna da dove si era partiti');
+    });
+
+    testWidgets('un gioco del catalogo già sul PC porta alla sua scheda', (tester) async {
+      final pc = await openStore(tester);
+      await press(tester, GamepadButton.a);
+      expect(focused('Apri la scheda'), isTrue);
+      await press(tester, GamepadButton.a);
+      expect(find.text('Descrizione'), findsOneWidget);
+      expect(pc.opened, isEmpty);
+    });
+
+    testWidgets('nel catalogo si scende fino in fondo e si cerca per nome', (tester) async {
+      await openStore(tester);
+      for (var i = 0; i < 12; i++) {
+        await press(tester, GamepadButton.dpadDown);
+      }
+      expect(find.text('59'), findsOneWidget, reason: 'senza locandina il titolo sta su più righe');
+      await press(tester, GamepadButton.y);
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit4, character: '4');
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit2, character: '2');
+      await tester.pumpAndSettle();
+      expect(find.text('1 gioco trovato.'), findsOneWidget);
+      await press(tester, GamepadButton.rightBumper);
+      await press(tester, GamepadButton.a);
+      expect(focused('Installa'), isTrue);
     });
 
     Future<_FakePc> openSheet(WidgetTester tester, {String? launcher = 'launcher:steam', bool removable = false}) async {

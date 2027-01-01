@@ -53,6 +53,12 @@ class AppState extends ChangeNotifier {
   /// Launcher che il PC sa aprire sulla TV.
   List<Launcher> launchers = const [];
 
+  /// Giochi che si possono installare dai launcher.
+  List<StoreGame> store = const [];
+  String? _storeRevision;
+  final _covers = <String>{}, _noCover = <String>{};
+  bool _loadingCovers = false;
+
   /// Gioco che il PC sta disinstallando, su richiesta fatta da qui.
   Game? removing;
 
@@ -178,6 +184,13 @@ class AppState extends ChangeNotifier {
     final library = await client.sync(_revision);
     running = await client.runningGame();
     launchers = await client.launchers();
+    final offered = await client.store(_storeRevision);
+    if (offered != null) {
+      _storeRevision = offered.$1;
+      store = offered.$2;
+      if (store.isNotEmpty) archive.keepCovers({for (final g in store) g.cover});
+    }
+    _noCover.clear();
     link = Link.connected;
     if (library != null) {
       _revision = library.$1;
@@ -201,6 +214,47 @@ class AppState extends ChangeNotifier {
       notifyListeners();
     }
     if (complete && wanted.isNotEmpty) archive.keepImages(wanted);
+  }
+
+  List<StoreGame> storeOf(String launcher) => [...store.where((g) => g.launcher == launcher)];
+
+  /// La locandina di un gioco da installare. Se manca la chiede al PC, e quando arriva le schermate si aggiornano.
+  File? storeCover(StoreGame game) {
+    final file = archive.cover(game.cover);
+    if (file.existsSync()) return file;
+    if (paired && link == Link.connected && !_noCover.contains(game.cover)) {
+      _covers
+        ..remove(game.cover)
+        ..add(game.cover);
+      unawaited(_loadCovers());
+    }
+    return null;
+  }
+
+  Future<void> _loadCovers() async {
+    if (_loadingCovers) return;
+    _loadingCovers = true;
+    final client = PcClient.of(_pc!);
+    // Prima le ultime chieste: chi scorre in fretta ha già superato le altre.
+    Future<void> work() async {
+      while (_covers.isNotEmpty) {
+        final name = _covers.last;
+        _covers.remove(name);
+        List<int>? bytes;
+        try {
+          bytes = await client.storeCover(name);
+        } on Exception {
+          // Si riprova al prossimo aggiornamento, come per quelle che il negozio non ha.
+        }
+        bytes == null ? _noCover.add(name) : archive.saveCover(name, bytes);
+        if (bytes != null) notifyListeners();
+      }
+    }
+
+    await Future<void>.delayed(Duration.zero); // mentre si disegna non si può avvisare chi disegna
+    await Future.wait([for (var i = 0; i < 4; i++) work()]);
+    client.close();
+    _loadingCovers = false;
   }
 
   void toggleLater(Game game) => _shelf(shelf.toggleLater(game.id));
@@ -240,9 +294,15 @@ class AppState extends ChangeNotifier {
   Future<bool> play(Game game, Screen screen) => _stream(game, screen);
 
   /// Apre un launcher sulla TV e torna quando lo si lascia. Con [page] si apre sulla pagina di un gioco, se il launcher lo permette.
-  Future<void> openLauncher(Launcher launcher, Screen screen, {Game? page}) => _stream(launcher.game, screen, page: page);
+  Future<void> openLauncher(Launcher launcher, Screen screen, {Game? page}) => _stream(launcher.game, screen, page: page?.id);
 
-  Future<bool> _stream(Game game, Screen screen, {Game? page}) async {
+  /// Apre il launcher sulla pagina da cui si installa un gioco del catalogo.
+  Future<void> install(StoreGame game, Screen screen) async {
+    final launcher = launchers.where((l) => l.id == game.launcher).firstOrNull;
+    if (launcher != null) await _stream(launcher.game, screen, page: game.id);
+  }
+
+  Future<bool> _stream(Game game, Screen screen, {String? page}) async {
     if (launching != null || !paired) return false;
     launching = game;
     problem = null;
@@ -255,7 +315,7 @@ class AppState extends ChangeNotifier {
         problem = 'Moonlight non è installato su questo dispositivo.';
         return false;
       }
-      await client.launch(game.id, page: page?.id);
+      await client.launch(game.id, page: page);
       final (program, prefix) = moonlight;
       final startedAt = DateTime.now();
       final process = await Process.start(program, [...prefix, ...moonlightArguments(_pc!.address, streaming, screen)]);

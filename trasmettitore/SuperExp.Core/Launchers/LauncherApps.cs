@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using SuperExp.Core.Sessions;
+using SuperExp.Core.Stores;
 
 namespace SuperExp.Core.Launchers;
 
@@ -63,9 +64,18 @@ public static partial class LauncherApps
     /// <summary>Il launcher da cui viene un gioco, che può anche non esserci.</summary>
     public static string Of(string gameId) => $"{Prefix}:{gameId.Split(':')[0]}";
 
-    /// <summary>Indirizzo che porta alla disinstallazione di un gioco, per i launcher che ne hanno uno. Chiede sempre conferma il launcher.</summary>
+    /// <summary>
+    /// Indirizzo che porta all'installazione di un gioco del negozio, o alla disinstallazione di uno già sul PC,
+    /// per i launcher che ne hanno uno. Chiede sempre conferma il launcher.
+    /// </summary>
     public static string? Page(string gameId) => gameId.Split(':', 2) switch
     {
+        [StoreGame.Prefix, var game] => game.Split(':', 2) switch
+        {
+            ["steam", var id] => $"steam://install/{id}",
+            ["xbox", var id] => $"msxbox://game/?productId={id}",
+            _ => null,
+        },
         ["steam", var id] => $"steam://uninstall/{id}",
         ["gog", var id] => $"goggalaxy://openGameView/{id}",
         _ => null,

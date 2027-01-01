@@ -67,9 +67,8 @@ public sealed class MicrosoftStore(HttpClient web)
             JsonElement? product = first;
             var texts = product.Get("LocalizedProperties").Items().FirstOrDefault();
             var images = texts.Get("Images").Items().ToList();
-            var description = texts.Get("ShortDescription").Text() ?? texts.Get("ProductDescription").Text()?.Split('\n')[0].Trim();
             var info = new GameInfo(
-                description,
+                Description(texts),
                 One(texts.Get("DeveloperName").Text()),
                 One(texts.Get("PublisherName").Text()),
                 [.. product.Get("Properties").Get("Categories").Items().Select(c => c.Text()).OfType<string>().Select(c => Genres.GetValueOrDefault(c, c))],
@@ -81,7 +80,9 @@ public sealed class MicrosoftStore(HttpClient web)
         catch (JsonException) { return null; }
     }
 
-    private static string? Pick(List<JsonElement?> images, int widest, params string[] purposes)
+    internal static string? Description(JsonElement? texts) => texts.Get("ShortDescription").Text() ?? texts.Get("ProductDescription").Text()?.Split('\n')[0].Trim();
+
+    internal static string? Pick(List<JsonElement?> images, int widest, params string[] purposes)
     {
         var best = purposes.Select(p => images.Where(i => i.Get("ImagePurpose").Text() == p).MaxBy(i => i.Get("Width").Number() ?? 0)).FirstOrDefault(i => i is not null);
         if (best.Get("Uri").Text() is not { } uri || best.Get("Width").Number() is not { } width || width <= 0) return null;

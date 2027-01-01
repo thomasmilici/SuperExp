@@ -4,7 +4,7 @@ public enum LaunchResult { Reserved, UnknownGame, OtherGameRunning }
 
 /// <summary>Che cosa aprire.</summary>
 /// <param name="Id">Un gioco, oppure un launcher.</param>
-/// <param name="Game">Con un launcher, il gioco di cui aprire la pagina.</param>
+/// <param name="Game">Con un launcher, il gioco di cui aprire la pagina: della libreria per toglierlo, del catalogo per installarlo.</param>
 public sealed record Reservation(string Id, string? Game);
 
 /// <summary>
@@ -31,7 +31,7 @@ public sealed class LaunchDesk(Catalog catalog, Func<DateTimeOffset>? clock = nu
     {
         lock (_lock)
         {
-            if (!(IsGame(id) && game is null) && !(catalog.Launchers.Any(l => l.Id == id) && (game is null || IsGame(game)))) return LaunchResult.UnknownGame;
+            if (!(IsGame(id) && game is null) && !(catalog.Launchers.Any(l => l.Id == id) && (game is null || IsGame(game) || catalog.Store.Games.Any(g => g.Id == game && g.Launcher == id)))) return LaunchResult.UnknownGame;
             if (_running is not null && _running != id) return LaunchResult.OtherGameRunning;
             _reserved = (new Reservation(id, game), _clock());
             return LaunchResult.Reserved;

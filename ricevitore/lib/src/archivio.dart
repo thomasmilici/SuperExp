@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 class Archive {
   Archive(this.folder) {
     Directory(p.join(folder, 'immagini')).createSync(recursive: true);
+    Directory(p.join(folder, 'catalogo')).createSync();
   }
 
   final String folder;
@@ -38,17 +39,25 @@ class Archive {
 
   File image(String hash) => File(p.join(folder, 'immagini', p.basename(hash)));
 
-  void saveImage(String hash, List<int> bytes) {
-    final file = image(hash);
+  /// Le locandine dei giochi da installare stanno a parte: sono tante e si prendono solo se qualcuno le guarda.
+  File cover(String name) => File(p.join(folder, 'catalogo', p.basename(name)));
+
+  void saveImage(String hash, List<int> bytes) => _save(image(hash), bytes);
+  void saveCover(String name, List<int> bytes) => _save(cover(name), bytes);
+
+  static void _save(File file, List<int> bytes) {
     File('${file.path}.nuovo')
       ..writeAsBytesSync(bytes, flush: true)
       ..renameSync(file.path);
   }
 
   /// Toglie le immagini di giochi disinstallati o sostituite da altre più grandi.
-  void keepImages(Set<String> hashes) {
-    for (final file in Directory(p.join(folder, 'immagini')).listSync().whereType<File>()) {
-      if (!hashes.contains(p.basename(file.path))) file.deleteSync();
+  void keepImages(Set<String> hashes) => _keep('immagini', hashes);
+  void keepCovers(Set<String> names) => _keep('catalogo', names);
+
+  void _keep(String inside, Set<String> names) {
+    for (final file in Directory(p.join(folder, inside)).listSync().whereType<File>()) {
+      if (!names.contains(p.basename(file.path))) file.deleteSync();
     }
   }
 }

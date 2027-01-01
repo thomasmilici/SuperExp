@@ -1,5 +1,6 @@
 using System.Net;
 using SuperExp.Core.Steam;
+using SuperExp.Core.Stores;
 using SuperExp.Servizio;
 
 // Uso: dotnet run --project SuperExp.Simulatore [-- --conferma]
@@ -24,6 +25,15 @@ List<CatalogEntry> games =
 host.Catalog.Replace(games);
 
 host.Catalog.Launchers = [new("launcher:epic", "Epic Games", false), new("launcher:steam", "Steam", true), new("launcher:xbox", "Xbox e Game Pass", true)];
+
+// Il catalogo: qualche gioco con la locandina, uno già sul PC e molti senza, come quando il negozio non risponde.
+string[] covers = ["orbita", "valle", "curva", "abissi", "torre", "lupo", "ferro"];
+string[] first = ["Terra", "Notte", "Vento", "Cenere", "Sale", "Ruggine", "Bruma", "Quarzo", "Brace", "Marea"], second = ["Alta", "Perduta", "di Vetro", "del Nord", "Silente", "Nera"];
+host.Catalog.ReplaceStore([
+    .. covers.Select((c, i) => new StoreGame($"negozio:xbox:{i}", games[i].Title + (i == 0 ? "" : " II"), "launcher:xbox", i == 0 ? "steam:1" : null, c, 7_503_421_440L * (i + 1), "Un gioco inventato, per provare il catalogo senza il negozio vero.")),
+    .. first.SelectMany(a => second.Select(b => $"{a} {b}")).Select((t, i) => new StoreGame($"negozio:{(i % 3 == 0 ? "steam" : "xbox")}:{i + 100}", t, $"launcher:{(i % 3 == 0 ? "steam" : "xbox")}", null, null, 668_512_256L * (i + 1))),
+]);
+host.StoreArtwork = (game, _) => Task.FromResult(game.CoverUrl is { } art ? Path.Combine(AppContext.BaseDirectory, "giochi", art + ".png") : null);
 
 // Il gioco finto resta aperto finché il ricevitore non chiede di chiuderlo.
 host.CloseRequested += id => _ = Task.Run(async () =>

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
@@ -18,8 +19,8 @@ internal sealed class MainWindow : Form
     private readonly Agent _agent;
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(15, 20, 27) };
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 500 };
-    private string? _sent, _gameTrouble;
-    private bool _ready, _preparing, _updating, _updateFailed, _apolloRunning, _prepared;
+    private string? _sent, _gameTrouble, _steamTrouble;
+    private bool _steamWait, _ready, _preparing, _updating, _updateFailed, _apolloRunning, _prepared;
 
     public MainWindow(Agent agent)
     {
@@ -117,6 +118,9 @@ internal sealed class MainWindow : Form
             case "scegli-launcher": BeginInvoke(() => Choose("Scegli il programma del launcher", games => games.AddLauncher)); break;
             case "rinomina": _agent.Games?.RenameManual(Text("id"), Text("nome")); _agent.Rescan(); break;
             case "dimentica": _agent.Games?.RemoveManual(Text("id")); _agent.Rescan(); break;
+            case "steam-pagina": Process.Start(new ProcessStartInfo("https://steamcommunity.com/dev/apikey") { UseShellExecute = true })?.Dispose(); break;
+            case "steam-collega": ConnectSteam(Text("chiave")); break;
+            case "steam-scollega": ConnectSteam(null); break;
             case "prepara": Prepare(); break;
             case "aggiorna": InstallUpdate(); break;
         }
@@ -129,6 +133,16 @@ internal sealed class MainWindow : Form
         if (choice.ShowDialog(this) != DialogResult.OK || _agent.Games is not { } games) return;
         _gameTrouble = add(games)(choice.FileName);
         if (_gameTrouble is null) _agent.Rescan(); else Push();
+    }
+
+    private async void ConnectSteam(string? key)
+    {
+        if (_steamWait) return;
+        (_steamWait, _steamTrouble) = (true, null);
+        Push();
+        _steamTrouble = await _agent.ConnectSteamAsync(key);
+        _steamWait = false;
+        if (!IsDisposed) Push();
     }
 
     private async void InstallUpdate()
@@ -177,6 +191,14 @@ internal sealed class MainWindow : Form
             giochi = host?.Catalog.Library.Games.Select(g => new { id = g.Id, titolo = g.Title, locandina = g.Cover, fonte = g.Id.Split(':')[0] }) ?? [],
             launcher = host?.Catalog.Launchers.Select(l => new { id = l.Id, titolo = l.Name, mio = _agent.Games?.IsManual(l.Id) ?? false }) ?? [],
             problemaGioco = _gameTrouble,
+            steam = new
+            {
+                presente = host?.Catalog.Launchers.Any(l => l.Id == "launcher:steam") ?? false,
+                collegato = _agent.Stores?.SteamConnected ?? false,
+                giochi = _agent.Stores?.SteamGames ?? 0,
+                attesa = _steamWait,
+                problema = _steamTrouble,
+            },
             dispositivi = host?.Devices.All.Select(d => new { id = d.Id, nome = d.Name }) ?? [],
             richiesta = host?.Pairing.Pending is { } p ? new { id = p.Id, nome = p.Name, codice = p.Code } : null,
         }, Json);

@@ -75,6 +75,48 @@ class Launcher {
   Game get game => Game(id: id, title: name);
 }
 
+/// Un gioco che si può installare, come lo descrive il suo negozio.
+class StoreGame {
+  const StoreGame({required this.id, required this.title, required this.launcher, required this.cover, this.game, this.size, this.description});
+
+  final String id, title, launcher;
+
+  /// Nome della locandina, da chiedere al PC quando serve. Può anche non esserci.
+  final String cover;
+
+  /// Identificativo che avrà nella libreria una volta installato, se si conosce.
+  final String? game;
+
+  /// Byte da scaricare.
+  final int? size;
+  final String? description;
+
+  factory StoreGame.fromJson(Map<String, dynamic> j) => StoreGame(
+        id: j['id'] as String,
+        title: j['title'] as String,
+        launcher: j['launcher'] as String,
+        cover: j['cover'] as String,
+        game: j['game'] as String?,
+        size: j['size'] as int?,
+        description: j['description'] as String?,
+      );
+
+  /// Lo stesso gioco, se è già sul PC. Con il titolo si trova anche quello installato da un altro negozio.
+  Game? on(List<Game> games) {
+    final title = _letters(this.title);
+    return games.where((g) => g.id == game).firstOrNull ?? (title.isEmpty ? null : games.where((g) => _letters(g.title) == title).firstOrNull);
+  }
+
+  String? get sizeLabel {
+    final size = this.size;
+    if (size == null) return null;
+    final gb = size / 1e9;
+    return gb < 1 ? '${(size / 1e6).round()} MB' : '${gb < 10 ? gb.toStringAsFixed(1).replaceAll('.', ',') : gb.round()} GB';
+  }
+
+  static String _letters(String title) => _plain(title).replaceAll(RegExp('[^a-z0-9]'), '');
+}
+
 bool isLauncher(String? id) => id?.startsWith('launcher:') ?? false;
 
 /// Il gioco da mettere in primo piano.

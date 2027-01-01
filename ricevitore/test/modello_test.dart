@@ -25,6 +25,26 @@ void main() {
     expect((old.launcher, old.removable), (null, false));
   });
 
+  group('catalogo', () {
+    StoreGame store(String title, {String? game, int? size}) =>
+        StoreGame.fromJson({'id': 'negozio:xbox:1', 'title': title, 'launcher': 'launcher:xbox', 'game': game, 'cover': 'c', 'size': size, 'description': null});
+
+    test('si riconosce un gioco già sul PC, anche se viene da un altro negozio', () {
+      final games = [const Game(id: 'xbox:forza', title: 'Forza'), const Game(id: 'ea:1', title: 'Battlefield 6')];
+      expect(store('Forza Edizione standard', game: 'xbox:forza').on(games)?.id, 'xbox:forza');
+      expect(store('Battlefield™ 6', game: 'xbox:bf').on(games)?.id, 'ea:1');
+      expect(store('Battlefield', game: 'xbox:altro').on(games), isNull);
+      expect(store('™').on([const Game(id: 'a', title: '®')]), isNull, reason: 'senza lettere non si confronta');
+    });
+
+    test('la misura si legge a colpo d’occhio', () {
+      expect(store('a', size: 103534780416).sizeLabel, '104 GB');
+      expect(store('a', size: 7503421440).sizeLabel, '7,5 GB');
+      expect(store('a', size: 668512256).sizeLabel, '669 MB');
+      expect(store('a').sizeLabel, isNull);
+    });
+  });
+
   group('Gioca dopo', () {
     test("mantiene l'ordine di scelta", () {
       final shelf = const Shelf().toggleLater('b').toggleLater('a');

@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using SuperExp.Core.Stores;
 
 namespace SuperExp.Servizio;
 
@@ -36,6 +37,9 @@ public sealed class Host : IAsyncDisposable
     public event Action<string>? UninstallRequested;
     /// <summary>Un ricevitore chiede di sospendere il PC. Chi ascolta deve lasciare il tempo di rispondere.</summary>
     public event Action? SleepRequested;
+
+    /// <summary>Procura la locandina di un gioco del catalogo, e ne dà il percorso.</summary>
+    public Func<StoreGame, CancellationToken, Task<string?>>? StoreArtwork { get; set; }
 
     private Host(HostOptions options)
     {
@@ -107,6 +111,13 @@ public sealed class Host : IAsyncDisposable
         });
         app.MapGet("/v1/status", () => new { running = Launches.Running });
         app.MapGet("/v1/launchers", () => new { launchers = Catalog.Launchers });
+        app.MapPost("/v1/store/sync", (SyncRequest body) =>
+        {
+            var store = Catalog.Store;
+            return new { revision = store.Revision, games = body.Revision == store.Revision ? null : store.Games };
+        });
+        app.MapGet("/v1/store/artwork/{name}", async Task<Results<PhysicalFileHttpResult, NotFound>> (string name, CancellationToken cancel) =>
+            Catalog.StoreGameOf(name) is { } game && StoreArtwork is { } find && await find(game, cancel) is { } file ? Picture(file) : TypedResults.NotFound());
         app.MapPost("/v1/launch", Results<NoContent, JsonHttpResult<Problem>> (LaunchRequest body) => Launches.Reserve(body.Id, body.Game) switch
         {
             LaunchResult.Reserved => TypedResults.NoContent(),
@@ -135,9 +146,12 @@ public sealed class Host : IAsyncDisposable
         });
         app.MapGet("/v1/artwork/{hash}", Results<PhysicalFileHttpResult, NotFound> (string hash) =>
             Catalog.FileOf(hash) is { } file && File.Exists(file)
-                ? TypedResults.PhysicalFile(file, file.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg")
+                ? Picture(file)
                 : TypedResults.NotFound());
     }
+
+    private static PhysicalFileHttpResult Picture(string file) =>
+        TypedResults.PhysicalFile(file, file.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg");
 
     private JsonHttpResult<Problem> Busy() => TypedResults.Json(new Problem("already_running",
         Catalog.Launchers.Any(l => l.Id == Launches.Running) ? "Sul PC è aperto un launcher." : "Sul PC è aperto un altro gioco."), statusCode: 409);

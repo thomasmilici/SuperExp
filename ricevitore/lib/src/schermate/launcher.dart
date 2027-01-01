@@ -8,6 +8,7 @@ import '../modello.dart';
 import '../stato.dart';
 import 'avvio.dart';
 import 'comuni.dart';
+import 'negozio.dart';
 
 /// I negozi installati sul PC. Si aprono sulla TV, e lì si sfoglia, si installa e si disinstalla.
 class LaunchersScreen extends StatelessWidget {
@@ -18,6 +19,7 @@ class LaunchersScreen extends StatelessWidget {
     final state = StateScope.of(context);
     final launchers = state.launchers;
     final some = launchers.isNotEmpty;
+    final stores = [...launchers.where((l) => state.storeOf(l.id).isNotEmpty)];
     return PadScreen(
       on: {Pad.b: () => back(context)},
       hints: [('A', some ? 'Apri' : 'Indietro'), const ('B', 'Indietro')],
@@ -53,13 +55,24 @@ class LaunchersScreen extends StatelessWidget {
                         child: SingleChildScrollView(
                           padding: const EdgeInsets.fromLTRB(0, 4, 24, 40),
                           child: Column(children: [
+                            for (final l in stores)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 14),
+                                child: Opzione(
+                                  storeName(l),
+                                  key: ValueKey('catalogo ${l.id}'),
+                                  note: '${state.storeOf(l.id).length} giochi da sfogliare qui',
+                                  autofocus: l == stores.first,
+                                  onPressed: () => open(context, StoreScreen(l)),
+                                ),
+                              ),
                             for (final (i, l) in launchers.indexed) ...[
                               if (i > 0) const SizedBox(height: 14),
                               Opzione(
                                 l.name,
                                 key: ValueKey(l.id),
                                 note: l.usesPad ? 'Si usa già con il controller' : 'Il controller muove il puntatore',
-                                autofocus: i == 0,
+                                autofocus: i == 0 && stores.isEmpty,
                                 onPressed: () => state.openLauncher(l, screen()),
                               ),
                             ],

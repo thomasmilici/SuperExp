@@ -78,6 +78,8 @@ La connessione è cifrata, con certificato fissato e token, quindi non servono a
 | GET | `/v1/status` | nessuna | `{running}`: gioco aperto sul PC, se c'è | 10 s |
 | POST | `/v1/library/sync` | `{revision}` | `{revision, games[]}`; `games` è `null` se nulla è cambiato | 10 s |
 | GET | `/v1/launchers` | nessuna | `{launchers[] {id, name, usesPad}}` | 10 s |
+| POST | `/v1/store/sync` | `{revision}` | `{revision, games[] {id, title, launcher, game, cover, size, description}}`, con `games` vuoto se nulla è cambiato | 10 s |
+| GET | `/v1/store/artwork/{cover}` | nessuna | la locandina, che il PC scarica la prima volta che qualcuno la guarda | 10 s |
 | GET | `/v1/artwork/{hash}` | nessuna | immagine | 10 s |
 | POST | `/v1/launch` | `{id, game?}`: un gioco, oppure un launcher ed eventualmente il gioco di cui aprire la pagina | nessuna: è prenotato per 60 s | 10 s |
 | POST | `/v1/close` | `{id}` | nessuna: il PC comincia a chiudere il gioco; 409 se ne è aperto un altro | 10 s |
@@ -152,6 +154,18 @@ Le fonti dei launcher che non abbiamo potuto provare vengono dal codice pubblico
 - dopo un passaggio in un launcher i giochi si cercano ogni minuto per tre ore, invece che ogni dieci minuti.
 
 **Disinstallare.** I giochi Xbox li toglie Windows, per il solo utente del PC, dopo la conferma sulla TV **[P]**. Per Steam si apre `steam://uninstall/ID`, lo stesso comando che Steam registra in Windows **[V]**, e per GOG la pagina del gioco **[P]**. Per gli altri si apre il launcher.
+
+**Il catalogo dentro SuperExp.** Dove una via pubblica esiste, i giochi da installare si sfogliano sulla TV senza aprire il negozio. L'installazione passa comunque dal launcher, che si apre sulla pagina giusta.
+
+| Catalogo | Da dove viene | Per installare |
+| --- | --- | --- |
+| Game Pass per PC, con EA Play | elenco pubblico `catalog.gamepass.com/sigls/v2`, schede da `displaycatalog.mp.microsoft.com`; nessuna chiave. 602 giochi il 1 gennaio 2027 **[V]** | `msxbox://game/?productId=ID` **[P]** |
+| Giochi posseduti su Steam | `IPlayerService/GetOwnedGames`, con la chiave personale che chi gioca crea sul sito di Steam **[P]** | `steam://install/ID` **[P]** |
+
+- Gli identificativi del catalogo cominciano con `negozio:`. Il PC accetta solo quelli che ha pubblicato, e solo con il loro launcher.
+- Gli elenchi valgono un giorno e non si chiedono durante una partita. Se un negozio non risponde resta quello di prima e si riprova dopo un'ora. Gli indirizzi di Game Pass non sono documentati e possono cambiare.
+- Molte edizioni sono raccolte senza un pacchetto proprio: si guarda il gioco che contengono. Così un gioco già installato si riconosce dal pacchetto, e in mancanza dal titolo **[V]** sui dati, **[P]** su un PC.
+- La chiave di Steam si inserisce solo nella finestra del PC e si prova prima di salvarla. Sta in `steam.chiave`, cifrata da Windows per quell'utente. Non passa dalla rete di casa e non finisce nei registri.
 
 **Limiti noti.** Le richieste di amministratore di Windows si confermano dal PC. Il primo accesso conviene farlo dal PC: qualche negozio lo apre nel browser, che sulla TV non si vede.
 
@@ -233,6 +247,7 @@ Le due app dichiarano la versione del protocollo: con versioni diverse ma compat
 | Blocco sessione | Senza console, la sessione si blocca entro il tempo scelto |
 | Launcher sulla TV | Ognuno si apre a tutto schermo, si sfoglia e si scrive con il controller, e all'uscita il desktop non si vede |
 | Download e ritorno | Lasciato il launcher il download continua, e il gioco compare nella libreria entro un minuto dalla fine |
+| Installare dal catalogo | Da Game Pass e da Steam il launcher si apre sulla pagina del gioco scelto, e il gioco installato risulta già sul PC |
 | Disinstallare | Un gioco Xbox sparisce dalla libreria; per Steam compare la richiesta di conferma |
 
 Con ricevitore e trasmettitore sullo stesso PC si provano abbinamento, libreria e comandi. Lo streaming vero richiede un secondo dispositivo.

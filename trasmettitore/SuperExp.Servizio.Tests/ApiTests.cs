@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using SuperExp.Core.Steam;
+using SuperExp.Core.Stores;
 using SuperExp.Servizio;
 
 namespace SuperExp.Servizio.Tests;
@@ -175,6 +176,39 @@ public sealed class ApiTests : IAsyncLifetime
         _host.Launches.Running = null;
         Assert.Equal(HttpStatusCode.NoContent, await Ask("xbox:gioco"));
         Assert.Equal(["xbox:gioco"], removed);
+    }
+
+    [Fact]
+    public async Task Il_catalogo_si_manda_solo_se_e_cambiato_e_senza_indirizzi()
+    {
+        async Task<JsonElement> Ask(string? revision) =>
+            await (await _web.PostAsJsonAsync("/v1/store/sync", new { revision })).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _web.PostAsJsonAsync("/v1/store/sync", new { })).StatusCode);
+        SignIn();
+        StoreGame game = new("negozio:xbox:9A", "Lupo Bianco", "launcher:xbox", "xbox:lupo", "https://esempio.example/lupo", 7_000_000_000, "Una frase.");
+        _host.Catalog.ReplaceStore([game]);
+        var reply = await Ask(null);
+        Assert.DoesNotContain("esempio.example", reply.GetRawText());
+        var card = Assert.Single(reply.GetProperty("games").EnumerateArray());
+        Assert.Equal(("negozio:xbox:9A", "launcher:xbox", "xbox:lupo", 7_000_000_000), (card.GetProperty("id").GetString(),
+            card.GetProperty("launcher").GetString(), card.GetProperty("game").GetString(), card.GetProperty("size").GetInt64()));
+        _host.Catalog.ReplaceStore([game]);
+        Assert.Equal(JsonValueKind.Null, (await Ask(reply.GetProperty("revision").GetString())).GetProperty("games").ValueKind);
+    }
+
+    [Fact]
+    public async Task Le_locandine_del_catalogo_si_cercano_solo_quando_servono()
+    {
+        var asked = new List<string>();
+        _host.StoreArtwork = (game, _) => { asked.Add(game.Id); return Task.FromResult(game.Id == "negozio:xbox:9A" ? Image("lupo") : null); };
+        _host.Catalog.ReplaceStore([new("negozio:xbox:9A", "Lupo Bianco", "launcher:xbox", null), new("negozio:xbox:9B", "Senza", "launcher:xbox", null)]);
+        var covers = _host.Catalog.Store.Games.Select(g => g.Cover).ToList();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _web.GetAsync("/v1/store/artwork/" + covers[0])).StatusCode);
+        SignIn();
+        Assert.Equal("lupo", await _web.GetStringAsync("/v1/store/artwork/" + covers[0]));
+        Assert.Equal(HttpStatusCode.NotFound, (await _web.GetAsync("/v1/store/artwork/" + covers[1])).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _web.GetAsync("/v1/store/artwork/altro")).StatusCode);
+        Assert.Equal(["negozio:xbox:9A", "negozio:xbox:9B"], asked);
     }
 
     [Fact]

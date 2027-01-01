@@ -23,6 +23,7 @@ internal sealed class Agent : ApplicationContext
     private Host? _host;
     private Discovery? _discovery;
     private GameSources? _games;
+    private StoreSources? _stores;
     private BridgeServer? _bridge;
     private Cover? _cover;
     private CancellationTokenSource? _watching;
@@ -67,6 +68,7 @@ internal sealed class Agent : ApplicationContext
     public string? PlayingTitle => _host?.Launches.Running is { } id ? _games?.Find(id)?.Title : null;
 
     public GameSources? Games => _games;
+    public StoreSources? Stores => _stores;
 
     private async void Start()
     {
@@ -74,6 +76,8 @@ internal sealed class Agent : ApplicationContext
         {
             var host = await Host.StartAsync(new HostOptions(AppFolders.Data, Setup.ServicePort, IPAddress.Any));
             _games = new GameSources(host.Catalog);
+            _stores = new StoreSources(host.Catalog);
+            host.StoreArtwork = _stores.ArtworkAsync;
             _discovery = new Discovery(Setup.ServicePort, Environment.MachineName);
             _bridge = new BridgeServer(Program.BridgePipe, stop => _ui.InvokeAsync(async _ => await PlayAsync(stop)));
             host.CloseRequested += CloseGame;
@@ -99,6 +103,30 @@ internal sealed class Agent : ApplicationContext
         catch (OperationCanceledException) { }
         catch (Exception e) { Log.Write($"Ricerca dei giochi non riuscita: {e}"); }
         _window?.Push();
+        // Il catalogo sono decine di richieste: mai mentre si gioca.
+        if (_host?.Launches.Running is not null) return;
+        try { await _stores!.RefreshAsync(_stop.Token); }
+        catch (OperationCanceledException) { }
+        catch (Exception e) { Log.Write($"Catalogo non aggiornato: {e.Message}"); }
+        _window?.Push();
+    }
+
+    /// <returns>Il motivo, da mostrare, se non si può.</returns>
+    public async Task<string?> ConnectSteamAsync(string? key)
+    {
+        try
+        {
+            if (_stores is null) return "SuperExp non è ancora pronto. Riprova tra poco.";
+            if (key is not null) return await _stores.ConnectSteamAsync(key, _stop.Token);
+            await _stores.DisconnectSteamAsync(_stop.Token);
+            return null;
+        }
+        catch (OperationCanceledException) { return null; }
+        catch (Exception e)
+        {
+            Log.Write($"Collegamento a Steam non riuscito: {e.Message}");
+            return "Non sono riuscito a salvare la chiave su questo PC.";
+        }
     }
 
     private async void CheckUpdate()
