@@ -57,6 +57,10 @@ Screen screen() {
   return Screen(display.size.width.round(), display.size.height.round(), display.refreshRate);
 }
 
+/// Un numero con al più una cifra dopo la virgola.
+String shortNumber(double v) => (v < 10 ? v.toStringAsFixed(1) : '${v.round()}').replaceAll('.0', '').replaceAll('.', ',');
+String percent(double v) => '${shortNumber(v)}%';
+
 /// Che cosa si chiede al PC su questo schermo, in una riga.
 String planLine(AppState state) {
   final settings = state.streaming;

@@ -17,7 +17,7 @@ Console da salotto: ricevitore (Ubuntu, Windows, Android) e trasmettitore (PC da
 - `trasmettitore/`: .NET 10. `SuperExp.Core` (giochi e sessioni) e `SuperExp.Servizio` (rete e abbinamento) sono senza Windows e hanno i test. `SuperExp.App` è il programma Windows: agente accanto all'orologio, finestra (pagina web interna in `pagina/`), copertura, ponte per Apollo.
 - Test: `cd trasmettitore && dotnet test`
 - Compilazione per Windows, anche da Linux: `dotnet publish SuperExp.App -c Release -o pubblicato`
-- Le operazioni da amministratore stanno solo in `Setup.cs`.
+- Le operazioni da amministratore stanno solo in `Setup.cs`, che installa anche l'aiutante per le impostazioni di Apollo (`ApolloTuner.cs` e `aiutante/regola-apollo.ps1`: solo ASCII, solo valori di un elenco chiuso). La sua prova vera, `HelperOnWindowsTests`, gira solo su GitHub.
 - PC finto con giochi inventati: `dotnet run --project SuperExp.Simulatore -- --conferma`
 
 ## Ricevitore

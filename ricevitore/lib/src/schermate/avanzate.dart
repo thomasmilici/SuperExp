@@ -4,6 +4,7 @@ import '../aspetto/componenti.dart';
 import '../aspetto/scelte.dart';
 import '../aspetto/tema.dart';
 import '../comandi.dart';
+import '../rete.dart';
 import '../stato.dart';
 import '../streaming.dart';
 import 'comuni.dart';
@@ -82,6 +83,12 @@ class _AdvancedScreenState extends State<AdvancedScreen> {
     };
   }
 
+  /// Che cosa si sa già della rete.
+  static String _known(Network network) => [
+        if (network.measured) '${network.verdict.title}, fino a ${network.mbps} Mbps.',
+        if (network.last case final last?) 'Nell’ultima partita ${last.loss < .1 ? 'non si è perso nulla' : 'si è perso il ${percent(last.loss)}'}.',
+      ].join(' ');
+
   @override
   Widget build(BuildContext context) {
     final state = StateScope.of(context), tabs = _tabs(state), labels = tabs.keys.toList(), rows = tabs[labels[_tab]]!;
@@ -130,7 +137,11 @@ class _AdvancedScreenState extends State<AdvancedScreen> {
                       ],
                       if (network) ...[
                         const SizedBox(height: 10),
-                        Pulsante('Prova la rete', onSelected: () => setState(() => _row = rows.length), onPressed: () => open(context, const NetworkScreen())),
+                        Row(children: [
+                          Pulsante('Prova la rete', onSelected: () => setState(() => _row = rows.length), onPressed: () => open(context, const NetworkScreen())),
+                          const SizedBox(width: 28),
+                          Expanded(child: Text(_known(state.network), maxLines: 2, overflow: TextOverflow.ellipsis, style: Tema.tenue.copyWith(height: 1.3))),
+                        ]),
                       ],
                     ],
                   ),

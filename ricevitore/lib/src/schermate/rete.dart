@@ -30,8 +30,6 @@ class _NetworkScreenState extends State<NetworkScreen> {
     super.dispose();
   }
 
-  static String _number(double v) => (v < 10 ? v.toStringAsFixed(1) : '${v.round()}').replaceAll('.0', '').replaceAll('.', ',');
-
   /// Che cosa cambia nelle prossime partite.
   static String _effect(AppState state) {
     final network = state.network;
@@ -47,10 +45,10 @@ class _NetworkScreenState extends State<NetworkScreen> {
     final state = StateScope.of(context), network = state.network, measuring = state.measuring, problem = state.measureProblem;
     final done = measuring == null && problem == null && network.measured;
     final celle = [
-      Cella('Velocità', value: network.mbps >= 200 ? '200 Mbps o più' : '${network.mbps} Mbps', note: 'Senza perdere dati'),
-      Cella('Dati persi', value: '${_number(network.loss)}%', note: network.loss < .1 ? 'Nessun problema' : 'A questa velocità'),
-      Cella('Ritardo', value: '${_number(network.delay)} ms', note: 'Andata e ritorno'),
-      Cella('Oscillazione', value: '${_number(network.jitter)} ms', note: 'Meno è, meglio è'),
+      Cella('Velocità', value: network.mbps >= 200 ? '200 Mbps o più' : '${network.mbps} Mbps', note: 'La più alta che regge'),
+      Cella('Dati persi', value: percent(network.loss), note: network.loss < .1 ? 'Nessun problema' : 'A questa velocità'),
+      Cella('Ritardo', value: '${shortNumber(network.delay)} ms', note: 'Andata e ritorno'),
+      Cella('Oscillazione', value: '${shortNumber(network.jitter)} ms', note: 'Meno è, meglio è'),
     ];
     final perRiga = Tema.stretto(context) ? 2 : 4;
     return PadScreen(
