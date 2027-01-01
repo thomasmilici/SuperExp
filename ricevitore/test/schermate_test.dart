@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -291,18 +292,21 @@ void main() {
     expect(find.text('Libreria'), findsNothing);
   });
 
-  testWidgets('con il dito il primo tocco sceglie il gioco, il secondo lo avvia', (tester) async {
-    await start(tester);
-    final cover = find.byWidgetPredicate((w) => w is Locandina && w.title == 'Gioco 2');
-    await tester.tap(cover);
-    await tester.pumpAndSettle();
-    expect(started, isEmpty);
-    await press(tester, GamepadButton.y);
-    expect(state.later.single.title, 'Gioco 2');
-    await tester.tap(cover);
-    await tester.pumpAndSettle();
-    expect(started, ['steam:2']);
-  });
+  // Alcuni dispositivi non dicono con che cosa si tocca.
+  for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.unknown]) {
+    testWidgets('con il dito il primo tocco sceglie il gioco, il secondo lo avvia (${kind.name})', (tester) async {
+      await start(tester);
+      final cover = find.byWidgetPredicate((w) => w is Locandina && w.title == 'Gioco 2');
+      await tester.tap(cover, kind: kind);
+      await tester.pumpAndSettle();
+      expect(started, isEmpty);
+      await press(tester, GamepadButton.y);
+      expect(state.later.single.title, 'Gioco 2');
+      await tester.tap(cover);
+      await tester.pumpAndSettle();
+      expect(started, ['steam:2']);
+    });
+  }
 
   testWidgets('su Android senza Moonlight si spiega come prepararlo, e si torna al gioco', (tester) async {
     final asked = <String>[];

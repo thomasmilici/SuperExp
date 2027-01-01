@@ -73,7 +73,7 @@ class _SelezionabileState extends State<Selezionabile> {
         actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onPressed())},
         child: Builder(
           builder: (context) => GestureDetector(
-            onTapUp: (tocco) => widget.dueTocchi && !_scelto && tocco.kind == PointerDeviceKind.touch ? Focus.of(context).requestFocus() : widget.onPressed(),
+            onTapUp: (tocco) => widget.dueTocchi && !_scelto && tocco.kind != PointerDeviceKind.mouse ? Focus.of(context).requestFocus() : widget.onPressed(),
             child: _figura,
           ),
         ),
