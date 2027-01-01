@@ -56,7 +56,7 @@ Lo schermo virtuale nasce quando parte lo streaming **[V]**, quindi il gioco si 
 
 HTTPS sulla rete locale, porta 47811, certificato del trasmettitore fissato al momento dell'abbinamento. Versione nel percorso (`/v1`). Si accettano solo indirizzi di rete privata.
 
-**Scoperta:** il ricevitore manda in broadcast UDP `superexp?1` alla porta 47810 e il PC risponde `{app, port, name}`. Rispetto a mDNS **[D]**: niente librerie e niente conflitti con i servizi già attivi sulle due macchine. La risposta non prova l'identità del PC: quella la dà il certificato. Riserva da aggiungere: indirizzo scritto a mano.
+**Scoperta:** il ricevitore manda in broadcast UDP `superexp?1` alla porta 47810 e il PC risponde `{app, port, name}`. Rispetto a mDNS **[D]**: niente librerie e niente conflitti con i servizi già attivi sulle due macchine. La risposta non prova l'identità del PC: quella la dà il certificato. Se nessuno risponde, il ricevitore fa la stessa domanda a ogni indirizzo della rete, uno per uno: alcuni router non passano dal Wi-Fi al cavo i messaggi per tutti. Ogni strada usa un collegamento suo, perché su certi telefoni l'invio a 255.255.255.255 è rifiutato e Dart chiude il collegamento che ha fallito: fino alla prova 6 questo fermava tutta la ricerca **[V, su Android simulato]**. Riserva da aggiungere: indirizzo scritto a mano.
 
 **Abbinamento:** ricevitore e PC mostrano lo stesso codice di 6 cifre; l'utente controlla che sia uguale e conferma sul PC. Non c'è nulla da scrivere, quindi basta il controller. È il confronto numerico già usato dal Bluetooth:
 

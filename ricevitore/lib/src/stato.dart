@@ -220,6 +220,9 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Quante volte di fila il PC non ha risposto.
+  int _lost = 0;
+
   /// Aggiorna libreria e stato del PC. A PC spento resta quello che c'è.
   Future<void> refresh() async {
     if (!paired || launching != null) return;
@@ -232,7 +235,8 @@ class AppState extends ChangeNotifier {
           rethrow;
         } on Exception {
           // Il PC può aver cambiato indirizzo. Il certificato fissato garantisce che sia ancora lui.
-          final again = (await findPcs()).where((f) => f.name == _pc!.name).firstOrNull;
+          // Con il PC spento la ricerca un indirizzo alla volta si fa solo ogni tanto, circa ogni cinque minuti.
+          final again = (await findPcs(everywhere: _lost++ % 20 == 0)).where((f) => f.name == _pc!.name).firstOrNull;
           if (again == null || again.address == _pc!.address) rethrow;
           client.close();
           final moved = _pc!.at(again.address, again.port);
@@ -241,6 +245,7 @@ class AppState extends ChangeNotifier {
           _pc = moved;
           archive.write('pc', moved.toJson());
         }
+        _lost = 0;
         await _loadImages(client);
         // La prima volta la rete si prova da sola: così l'adattamento funziona anche se nessuno apre le impostazioni.
         if (!_measuredAlone && !network.measured && streaming.adapt && running == null) {
