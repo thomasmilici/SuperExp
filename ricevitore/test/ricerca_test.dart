@@ -43,7 +43,83 @@ void main() {
   test('gli indirizzi da provare sono quelli della rete di casa, senza il proprio', () {
     final paths = searchPaths(['192.168.1.20', '127.0.0.1', '100.70.1.2', '172.20.3.4']);
     expect(paths.all, {'255.255.255.255', '127.0.0.1', '192.168.1.255', '172.20.3.255'});
-    expect(paths.each.map((n) => n.length), [253, 253]);
+    expect(paths.each.map((n) => n.length), [253, 253, 254], reason: 'le due reti di questo dispositivo, poi 192.168.0');
     expect(paths.each.first, allOf(contains('192.168.1.1'), contains('192.168.1.254'), isNot(contains('192.168.1.20')), isNot(contains('192.168.1.255'))));
+  });
+
+  // Con due router in fila il telefono sta in una rete e il PC nell'altra, raggiungibile ma invisibile ai messaggi per tutti.
+  test('si cerca anche nelle reti di casa più comuni', () {
+    final paths = searchPaths(['192.168.4.20']);
+    expect(paths.all, {'255.255.255.255', '127.0.0.1', '192.168.4.255'});
+    expect(paths.each.map((n) => n.first), ['192.168.4.1', '192.168.1.1', '192.168.0.1']);
+    expect(searchPaths(['8.8.8.8']).each, isEmpty, reason: 'fuori casa non si bussa a nessuno');
+  });
+
+  group('via TCP', () {
+    late HttpServer service;
+    var body = '{"app":"superexp","protocol":1,"name":"PC di prova"}';
+    late Directory folder;
+    // Il certificato si crea al momento: nel repository non stanno chiavi, nemmeno di prova.
+    setUpAll(() async {
+      folder = Directory.systemTemp.createTempSync();
+      final made = await Process.run('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=SuperExp', '-keyout', '${folder.path}/chiave', '-out', '${folder.path}/certificato']);
+      expect(made.exitCode, 0, reason: '${made.stderr}');
+    });
+    tearDownAll(() => folder.deleteSync(recursive: true));
+    setUp(() async {
+      final keys = SecurityContext()
+        ..useCertificateChain('${folder.path}/certificato')
+        ..usePrivateKey('${folder.path}/chiave');
+      service = await HttpServer.bindSecure(InternetAddress.loopbackIPv4, 0, keys);
+      service.listen((r) => r.response
+        ..write(r.uri.path == '/v1/health' ? body : '')
+        ..close());
+      pc.close(); // nessuna risposta ai messaggi della ricerca
+    });
+    tearDown(() => service.close(force: true));
+
+    Future<List<FoundPc>> search(List<String> hosts, [SearchReport? report]) => findPcs(
+        wait: const Duration(milliseconds: 400), port: 9, servicePort: service.port, paths: (all: const {}, each: [hosts]), report: report);
+
+    test('se i messaggi della ricerca non passano, il PC si trova dalla porta del servizio', () async {
+      final found = (await search(['127.0.0.2', '127.0.0.1'])).single;
+      expect((found.address, found.port, found.name), ('127.0.0.1', service.port, 'PC di prova'));
+    });
+
+    test('un altro programma sulla stessa porta non è il PC', () async {
+      body = '{"app":"altro"}';
+      expect(await search(['127.0.0.1']), isEmpty);
+      body = '<html>';
+      expect(await search(['127.0.0.1']), isEmpty);
+    });
+
+    test('un trasmettitore di prima non dice il nome e si trova lo stesso', () async {
+      body = '{"app":"superexp","protocol":1}';
+      expect((await search(['127.0.0.1'])).single.name, 'PC');
+    });
+  });
+
+  test('il resoconto dice dove si è cercato e con quali errori', () async {
+    final report = SearchReport();
+    pc.close();
+    await findPcs(wait: const Duration(milliseconds: 200), port: 9, servicePort: 9, paths: (all: {'::1'}, each: [['127.0.0.1', '127.0.0.2']]), report: report);
+    expect(report.asked, 2);
+    expect(report.errors, isNotEmpty);
+    expect(report.details, allOf(contains('2 indirizzi'), contains('rifiutato')));
+  });
+
+  test('senza rete di casa il resoconto lo dice', () {
+    expect((SearchReport()..own = const []).advice, contains('Wi-Fi'));
+    expect((SearchReport()..own = const ['192.168.1.20']).advice, isNull);
+    expect((SearchReport()..own = const ['192.168.1.20']..blocked = true).advice, contains('Dispositivi nelle vicinanze'));
+  });
+
+  test('si accetta solo un indirizzo della rete di casa', () {
+    for (final good in ['192.168.1.62', '10.0.0.5', '172.16.4.4']) {
+      expect(isHomeAddress(good), isTrue, reason: good);
+    }
+    for (final bad in ['', '192.168.1', '192.168.1.', '192.168.1.300', '8.8.8.8', 'pc.esempio.it', '192.168.1.1/x']) {
+      expect(isHomeAddress(bad), isFalse, reason: bad);
+    }
   });
 }

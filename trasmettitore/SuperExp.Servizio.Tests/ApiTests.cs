@@ -61,6 +61,7 @@ public sealed class ApiTests : IAsyncLifetime
         var health = await _web.GetFromJsonAsync<JsonElement>("/v1/health");
         Assert.Equal("superexp", health.GetProperty("app").GetString());
         Assert.Equal(1, health.GetProperty("protocol").GetInt32());
+        Assert.Equal(Environment.MachineName, health.GetProperty("name").GetString());
         Assert.Equal(HttpStatusCode.Unauthorized, (await _web.PostAsJsonAsync("/v1/library/sync", new { })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await _web.GetAsync("/v1/artwork/" + new string('0', 64))).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await _web.GetAsync("/v1/inesistente")).StatusCode);

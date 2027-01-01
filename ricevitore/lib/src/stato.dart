@@ -147,16 +147,39 @@ class AppState extends ChangeNotifier {
     super.dispose();
   }
 
-  /// Cerca un PC e avvia l'abbinamento.
-  Future<void> search() => _exclusive(() async {
+  /// Com'è andata l'ultima ricerca, finché non si trova un PC.
+  SearchReport? report;
+
+  /// Il PC ha risposto, ma l'abbinamento non è partito o si è interrotto.
+  bool answered = false;
+
+  /// Cerca un PC e avvia l'abbinamento. Con [at] va dritto a quell'indirizzo.
+  Future<void> search({String? at}) => _exclusive(() async {
         link = Link.searching;
         code = problem = null;
+        answered = false;
+        report = null;
         notifyListeners();
-        final pcs = await findPcs();
+        final log = SearchReport(), pcs = <FoundPc>[];
+        if (at == null) {
+          pcs.addAll(await findPcs(report: log));
+          problem = pcs.isEmpty ? log.advice : null;
+        } else {
+          log.asked = 1;
+          try {
+            final pc = await greet(at);
+            if (pc != null) pcs.add(pc);
+          } on Exception catch (e) {
+            log.failed(at, e);
+          }
+          if (pcs.isEmpty) problem = 'All’indirizzo $at non risponde SuperExp. Controlla che sia quello scritto sul PC in "Aggiungi un dispositivo".';
+        }
         if (pcs.isEmpty) {
+          report = log;
           link = Link.notFound;
           return;
         }
+        answered = true;
         final client = PcClient(pcs.first.address, pcs.first.port);
         try {
           final pc = await client.pair(Platform.isAndroid ? await androidDeviceName() : Platform.localHostname, pcs.first.name, (c) {
@@ -236,14 +259,23 @@ class AppState extends ChangeNotifier {
         } on Exception {
           // Il PC può aver cambiato indirizzo. Il certificato fissato garantisce che sia ancora lui.
           // Con il PC spento la ricerca un indirizzo alla volta si fa solo ogni tanto, circa ogni cinque minuti.
-          final again = (await findPcs(everywhere: _lost++ % 20 == 0)).where((f) => f.name == _pc!.name).firstOrNull;
-          if (again == null || again.address == _pc!.address) rethrow;
-          client.close();
-          final moved = _pc!.at(again.address, again.port);
-          client = PcClient.of(moved);
-          await _sync(client);
-          _pc = moved;
-          archive.write('pc', moved.toJson());
+          final others = (await findPcs(everywhere: _lost++ % 20 == 0)).where((f) => f.address != _pc!.address);
+          // Il nome può mancare, quindi non si guarda: decide il certificato.
+          final moved = [for (final f in others) _pc!.at(f.address, f.port)];
+          if (moved.isEmpty) rethrow;
+          for (final (i, pc) in moved.indexed) {
+            client.close();
+            client = PcClient.of(pc);
+            try {
+              await _sync(client);
+            } on HandshakeException {
+              if (i == moved.length - 1) rethrow;
+              continue; // un altro PC con SuperExp
+            }
+            _pc = pc;
+            archive.write('pc', pc.toJson());
+            break;
+          }
         }
         _lost = 0;
         await _loadImages(client);

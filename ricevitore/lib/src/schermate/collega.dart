@@ -1,11 +1,13 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../aggiornamenti.dart';
 import '../aspetto/componenti.dart';
 import '../aspetto/tema.dart';
 import '../comandi.dart';
 import '../stato.dart';
 import 'comuni.dart';
+import 'indirizzo.dart';
 
 /// Primo avvio: trova il PC e mostra il codice da confrontare.
 class ConnectScreen extends StatelessWidget {
@@ -58,7 +60,7 @@ class _Search extends StatelessWidget {
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
           if (narrow) ...[sign, const SizedBox(height: 48)],
-          Titolo(found ? 'Cerco il PC' : 'Non trovo il PC', larghezza: 860),
+          Titolo(found ? 'Cerco il PC' : state.answered ? 'PC trovato' : 'Non trovo il PC', larghezza: 860),
           const SizedBox(height: 32),
           SizedBox(
             width: 860,
@@ -68,17 +70,27 @@ class _Search extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 56),
-          SizedBox(
-            height: 84,
-            child: found
-                ? null
-                : Row(children: [
-                    Pulsante('Riprova', autofocus: true, onPressed: state.search),
-                    if (state.update != null) ...[const SizedBox(width: 26), const AggiornaSuperExp()],
-                    const SizedBox(width: 26),
-                    const Pulsante('Esci', onPressed: SystemNavigator.pop),
-                  ]),
-          ),
+          if (found)
+            const SizedBox(height: 84)
+          else
+            Wrap(spacing: 26, runSpacing: 20, children: [
+              Pulsante('Riprova', autofocus: true, onPressed: state.search),
+              Pulsante('Scrivi l’indirizzo', onPressed: () => open(context, const AddressScreen())),
+              if (state.update != null) const AggiornaSuperExp(),
+              const Pulsante('Esci', onPressed: SystemNavigator.pop),
+            ]),
+          // Per chi aiuta: una foto di questa schermata basta a capire che cosa è successo.
+          if (!found && state.report != null) ...[
+            const SizedBox(height: 40),
+            SizedBox(
+              width: 860,
+              child: Text(
+                'SuperExp${appVersion.isEmpty ? '' : ' $appVersion'}: ${state.report!.details}.',
+                maxLines: 4, overflow: TextOverflow.ellipsis,
+                style: Tema.base.copyWith(fontSize: 24, color: Tema.testoTenue),
+              ),
+            ),
+          ],
         ]),
       ),
       if (!narrow) sign,
