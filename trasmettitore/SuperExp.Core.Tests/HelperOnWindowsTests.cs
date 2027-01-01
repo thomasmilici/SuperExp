@@ -33,7 +33,8 @@ public sealed class HelperOnWindowsTests
             key.SetAccessControl(access);
         }
 
-        var password = "Aa1!" + Convert.ToHexString(RandomNumberGenerator.GetBytes(8));
+        // Oltre i 14 caratteri "net user" chiede conferma e resta fermo.
+        var password = "Aa1!" + Convert.ToHexString(RandomNumberGenerator.GetBytes(5));
         Assert.Equal(0, Run("net.exe", $"user {User} {password} /add"));
         int AsUser(string program, string arguments) => Run(program, arguments, password);
 
@@ -61,7 +62,11 @@ public sealed class HelperOnWindowsTests
         if (password is not null) (start.UserName, start.PasswordInClearText, start.Domain) = (User, password, Environment.MachineName);
 #pragma warning restore CA1416
         using var process = Process.Start(start)!;
-        process.WaitForExit();
+        if (!process.WaitForExit(TimeSpan.FromSeconds(60)))
+        {
+            process.Kill(true);
+            throw new TimeoutException($"{program} non ha finito.");
+        }
         return process.ExitCode;
     }
 }
