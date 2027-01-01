@@ -48,7 +48,7 @@ internal static class Setup
             await Apollo.WaitUntilReadyAsync(TimeSpan.FromMinutes(1));
         }
         Apollo.AddSuperExp();
-        Log.Write("Voce di Apollo pronta.");
+        Log.Write("Voce e schermo di Apollo pronti.");
         // Senza aiutante si gioca lo stesso: mancano solo le regolazioni che valgono sul PC.
         try { ApolloTuner.Install(); Log.Write("Regolazioni di Apollo attive."); }
         catch (Exception e) { Log.Write($"Regolazioni di Apollo non attive: {e.Message}"); }

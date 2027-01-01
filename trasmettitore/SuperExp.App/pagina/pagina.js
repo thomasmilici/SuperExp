@@ -82,7 +82,7 @@ function disegna() {
     ?? (s.preparazione && !s.apollo.installato ? 'Scarico e installo Apollo. Ci vuole qualche minuto e lo schermo può lampeggiare un momento.'
       : !s.apollo.installato ? 'Lo streaming usa Apollo, un programma gratuito che qui manca. Lo scarico dalla sua pagina ufficiale e lo installo io, con lo schermo e il controller virtuali che gli servono. Windows ti chiederà il permesso.'
       : pronto && !s.regolabile ? 'Si gioca già. Manca solo il permesso di Windows per cambiare dalla TV le regolazioni di Apollo.'
-      : s.daAggiornare && s.apollo.attivo ? 'Con questa versione, quando la TV si scollega torna subito lo schermo di questo PC. Devo scriverlo nelle impostazioni di Apollo, e Windows ti chiederà il permesso.'
+      : s.daAggiornare && s.apollo.attivo ? 'Mentre giochi dalla TV il gioco si aprirà solo lì, e quando la TV si scollega tornerà lo schermo di questo PC. Devo scriverlo nelle impostazioni di Apollo, e Windows ti chiederà il permesso.'
       : pronto ? 'Puoi chiudere questa finestra: SuperExp resta attivo accanto all’orologio.'
       : 'Aggiungo SuperExp ad Apollo, lo avvio e apro il firewall solo per la rete di casa. Windows ti chiederà il permesso.');
   $('prepara').hidden = pronto && s.regolabile || !!s.problema;

@@ -41,11 +41,31 @@ jobs:
           if ($esito -ne 0) { exit $esito }
           $voce = (Get-Content 'C:\Program Files\Apollo\config\apps.json' -Raw | ConvertFrom-Json).apps | Where-Object name -eq 'SuperExp'
           if (-not $voce) { throw 'Manca la voce SuperExp.' }
+          Get-Content 'C:\Program Files\Apollo\config\sunshine.conf'
+          if (-not (Select-String '^dd_configuration_option = ensure_only_display$' 'C:\Program Files\Apollo\config\sunshine.conf')) { throw 'Il monitor del PC resterebbe acceso.' }
           if ((Get-Service ApolloService).Status -ne 'Running') { throw 'Apollo è fermo.' }
       - name: Prepara di nuovo, con Apollo già presente
         run: |
           $esito = (Start-Process trasmettitore\pubblicato\SuperExp.exe -ArgumentList prepara -Wait -PassThru).ExitCode
           if ($esito -ne 0) { Get-Content "$env:LOCALAPPDATA\SuperExp\registro\*.log"; exit $esito }
+      - name: Aggiorna un PC preparato da una versione precedente, e poi non tocca più nulla
+        run: |
+          $conf = 'C:\Program Files\Apollo\config\sunshine.conf'
+          $apps = 'C:\Program Files\Apollo\config\apps.json'
+          Set-Content $conf (@(Get-Content $conf) -notmatch '^dd_') -Encoding Ascii
+          [IO.File]::WriteAllText($apps, ((Get-Content $apps -Raw) -replace '"terminate-on-pause": true', '"terminate-on-pause": false'))
+          foreach ($volta in 1, 2) {
+            $prima = (Get-FileHash $conf, $apps).Hash -join ' '
+            $esito = (Start-Process trasmettitore\pubblicato\SuperExp.exe -ArgumentList prepara -Wait -PassThru).ExitCode
+            if ($esito -ne 0) { Get-Content "$env:LOCALAPPDATA\SuperExp\registro\*.log"; exit $esito }
+            $uguali = $prima -eq ((Get-FileHash $conf, $apps).Hash -join ' ')
+            if ($uguali -ne ($volta -eq 2)) { throw "Giro ${volta}: file uguali = $uguali" }
+          }
+          Get-Content $conf
+          foreach ($riga in 'dd_configuration_option = ensure_only_display', 'dd_config_revert_on_disconnect = enabled') {
+            if (@(Get-Content $conf) -notcontains $riga) { throw "Manca: $riga" }
+          }
+          if (-not (Select-String '"terminate-on-pause": true' $apps)) { throw 'Lo schermo del PC non tornerebbe.' }
       - name: Abbina Moonlight ad Apollo e cambia la password dimenticata
         run: dotnet test SuperExp.Core.Tests -c Release --filter RealApolloTests
         working-directory: trasmettitore
