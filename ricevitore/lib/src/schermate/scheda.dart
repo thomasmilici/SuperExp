@@ -5,6 +5,7 @@ import '../aspetto/tema.dart';
 import '../comandi.dart';
 import '../modello.dart';
 import 'comuni.dart';
+import 'rapido.dart';
 
 class GameScreen extends StatelessWidget {
   const GameScreen(this.gameId, {super.key});
@@ -42,7 +43,7 @@ class GameScreen extends StatelessWidget {
       ('Giocato', whenPlayed(game.lastPlayed, DateTime.now())),
     ];
     return PadScreen(
-      on: {Pad.b: () => back(context), Pad.y: () => state.toggleLater(game)},
+      on: {Pad.b: () => back(context), Pad.quick: () => openPanel(context, const QuickPanel()), Pad.y: () => state.toggleLater(game)},
       hints: [('A', 'Scegli'), ('Y', later ? 'Togli da Gioca dopo' : 'Gioca dopo'), ('B', 'Indietro')],
       child: GameRoom(
         game: game,

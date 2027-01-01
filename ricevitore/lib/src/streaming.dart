@@ -17,21 +17,107 @@ enum Quality {
   final String label, description;
 }
 
+enum VideoCodec {
+  auto('Automatico', 'auto'),
+  hevc('HEVC', 'HEVC'),
+  av1('AV1', 'AV1'),
+  h264('H.264', 'H.264');
+
+  const VideoCodec(this.label, this.argument);
+  final String label, argument;
+}
+
+enum AudioLayout {
+  stereo('Stereo', 'stereo'),
+  surround51('5.1', '5.1-surround'),
+  surround71('7.1', '7.1-surround');
+
+  const AudioLayout(this.label, this.argument);
+  final String label, argument;
+}
+
+/// Il profilo scelto e le modifiche fatte a mano. Zero vuol dire "come dice il profilo".
+class StreamSettings {
+  const StreamSettings({
+    this.quality = Quality.auto, this.height = 0, this.fps = 0, this.mbps = 0,
+    this.codec = VideoCodec.auto, this.audio = AudioLayout.stereo, this.hdr = false, this.stats = false,
+  });
+
+  static const heights = [0, 720, 1080, 1440, 2160];
+  static const rates = [0, 30, 60, 90, 120];
+  static const bands = [0, 10, 20, 30, 40, 60, 80, 100, 150];
+
+  final Quality quality;
+  final int height, fps, mbps;
+  final VideoCodec codec;
+  final AudioLayout audio;
+  final bool hdr, stats;
+
+  /// Risoluzione, fotogrammi o banda non sono più quelli del profilo.
+  bool get changed => height != 0 || fps != 0 || mbps != 0;
+
+  StreamSettings copyWith({Quality? quality, int? height, int? fps, int? mbps, VideoCodec? codec, AudioLayout? audio, bool? hdr, bool? stats}) => StreamSettings(
+        quality: quality ?? this.quality, height: height ?? this.height, fps: fps ?? this.fps, mbps: mbps ?? this.mbps,
+        codec: codec ?? this.codec, audio: audio ?? this.audio, hdr: hdr ?? this.hdr, stats: stats ?? this.stats,
+      );
+
+  /// Un file vecchio o rovinato vale quanto le scelte predefinite.
+  factory StreamSettings.fromJson(Map<String, dynamic> j) {
+    int among(List<int> values, Object? value) => values.contains(value) ? value! as int : 0;
+    return StreamSettings(
+      quality: Quality.values.asNameMap()[j['quality']] ?? Quality.auto,
+      height: among(heights, j['height']), fps: among(rates, j['fps']), mbps: among(bands, j['mbps']),
+      codec: VideoCodec.values.asNameMap()[j['codec']] ?? VideoCodec.auto,
+      audio: AudioLayout.values.asNameMap()[j['audio']] ?? AudioLayout.stereo,
+      hdr: j['hdr'] == true, stats: j['stats'] == true,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'quality': quality.name, 'height': height, 'fps': fps, 'mbps': mbps,
+        'codec': codec.name, 'audio': audio.name, 'hdr': hdr, 'stats': stats,
+      };
+
+  /// Che cosa si chiede davvero su questo schermo: mai più di quanto può mostrare.
+  StreamPlan on(Screen screen) {
+    final hertz = screen.hertz < 24 ? 60 : min(120, (screen.hertz + .5).floor());
+    final (profileHeight, profileFps) = switch (quality) {
+      Quality.auto => (2160, 120),
+      Quality.fast => (1080, 120),
+      Quality.balanced => (1440, 60),
+      Quality.best => (2160, 60),
+    };
+    final tall = height == 0 ? profileHeight : height;
+    final w = min(tall * 16 ~/ 9, screen.width), h = min(tall, screen.height), f = min(fps == 0 ? profileFps : fps, hertz);
+    return StreamPlan(w, h, f, mbps == 0 ? _kbps(w, h, f) : mbps * 1000);
+  }
+}
+
+/// Risoluzione, fotogrammi e banda di una sessione.
+class StreamPlan {
+  const StreamPlan(this.width, this.height, this.fps, this.kbps);
+  final int width, height, fps, kbps;
+
+  /// Per esempio "1440p a 120".
+  String get label => '${heightLabel(height)} a $fps';
+  int get mbps => (kbps / 1000).round();
+}
+
+String heightLabel(int height) => height == 2160 ? '4K' : '${height}p';
+
 /// Comando per Moonlight. Il gioco lo sceglie il PC: qui si apre sempre la stessa voce.
-List<String> moonlightArguments(String host, Quality quality, Screen screen) {
-  final hertz = screen.hertz < 24 ? 60 : min(120, (screen.hertz + .5).floor());
-  final (maxWidth, maxHeight, maxFps) = switch (quality) {
-    Quality.auto => (3840, 2160, 120),
-    Quality.fast => (1920, 1080, 120),
-    Quality.balanced => (2560, 1440, 60),
-    Quality.best => (3840, 2160, 60),
-  };
-  final width = min(maxWidth, screen.width), height = min(maxHeight, screen.height), fps = min(maxFps, hertz);
+/// Ogni scelta è scritta per intero: quello che mostra SuperExp vale più delle impostazioni salvate in Moonlight.
+List<String> moonlightArguments(String host, StreamSettings settings, Screen screen) {
+  final plan = settings.on(screen);
   return [
     'stream', host, 'SuperExp',
-    '--resolution', '${width}x$height',
-    '--fps', '$fps',
-    '--bitrate', '${_kbps(width, height, fps)}',
+    '--resolution', '${plan.width}x${plan.height}',
+    '--fps', '${plan.fps}',
+    '--bitrate', '${plan.kbps}',
+    '--video-codec', settings.codec.argument,
+    '--audio-config', settings.audio.argument,
+    settings.hdr ? '--hdr' : '--no-hdr',
+    settings.stats ? '--performance-overlay' : '--no-performance-overlay',
     '--display-mode', 'fullscreen',
     '--keep-awake', '--game-optimization',
     // Uscire dallo streaming non deve chiudere il gioco.

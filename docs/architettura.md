@@ -79,12 +79,18 @@ La connessione è cifrata, con certificato fissato e token, quindi non servono a
 | POST | `/v1/library/sync` | `{revision}` | `{revision, games[]}`; `games` è `null` se nulla è cambiato | 10 s |
 | GET | `/v1/artwork/{hash}` | nessuna | immagine | 10 s |
 | POST | `/v1/launch` | `{id}` | nessuna: il gioco è prenotato per 60 s | 10 s |
+| POST | `/v1/close` | `{id}` | nessuna: il PC comincia a chiudere il gioco; 409 se ne è aperto un altro | 10 s |
+| POST | `/v1/sleep` | nessuna | nessuna: il PC si sospende dopo un secondo | 10 s |
 
 **Avvio.** Apollo ha una sola voce, "SuperExp", che lancia il ponte. Il ricevitore prenota il gioco e apre lo streaming; Apollo avvia il ponte, il ponte ritira la prenotazione dall'agente e apre il gioco. Così le voci di Apollo non vanno riscritte a ogni gioco e dalla rete non arriva mai un comando.
 
 Il ponte e l'agente si parlano su un canale locale riservato allo stesso utente. La partita la conduce l'agente: se Apollo chiude il ponte, il gioco resta aperto e i ricevitori lo vedono ancora in corso.
 
-Da aggiungere: chiusura del gioco e comandi di energia.
+**Chiusura.** L'agente chiede alla finestra del gioco di chiudersi, come la X; se dopo 10 secondi è ancora lì la chiude lui, e quello che non era salvato si perde. Il ricevitore lo scrive accanto alla voce e guarda `/v1/status` finché il gioco non sparisce, al massimo 30 secondi. Provata con il PC finto **[V]**, non ancora con un gioco vero **[P]**.
+
+**Sospensione.** Il gioco resta in memoria. La richiesta è provata con il PC finto **[V]**, la sospensione su Windows no **[P]**. Il risveglio dalla TV non c'è ancora (sezione 9): le schermate dicono che il PC si risveglia dal PC.
+
+Da aggiungere: risveglio dalla rete.
 
 La libreria viaggia sempre intera: anche con centinaia di giochi sono poche centinaia di KB, e un gioco rimosso sparisce da sé. La revisione è l'impronta del contenuto. Le immagini si chiedono una volta sola, perché il nome è l'impronta del file.
 
@@ -138,7 +144,9 @@ Blocco: 15 secondi dall'inizio della sessione, regolabili da 10 a 120. Vale solo
 | stretta di mano | 3 s, 3 tentativi | nuovo abbinamento se il token è revocato |
 | sincronizzazione | 30 s | si resta sulla cache |
 | preparazione | 120 s | `serve attenzione` o annulla |
-| streaming | nessuno | si chiede al PC se il gioco è vivo: riprendi oppure Home |
+| streaming | nessuno | si chiede al PC se il gioco è vivo: schermata di ritorno oppure Home |
+
+**Ritorno dal gioco.** Se quando finisce lo streaming il gioco è ancora aperto si sceglie tra Riprendi, Lascia aperto, Chiudi il gioco e Sospendi il PC. Se intanto il gioco si chiude la schermata sparisce da sola. Chi lo lascia aperto la ritrova dal pannello rapido.
 
 **PC:** `avvio → attesa console → (bloccato) → pronto → prenotato → avvio gioco → in gioco → scollegato (gioco aperto) → chiusura → pronto`. La prenotazione scade dopo 60 secondi.
 
@@ -204,8 +212,8 @@ Quando il gioco finisce la copertura resta finché Apollo non ha chiuso la sessi
 
 Dopo l'installazione, il ricevitore si usa dall'inizio alla fine senza mouse e tastiera.
 
-- Ogni schermata ha un elemento selezionato sempre visibile. Croce e levetta sinistra muovono, **A** conferma, **B** torna indietro, **X** e **Y** sono scritti in basso, **Menu** apre il menu, **LB/RB** cambiano zona.
-- Testo e codici si inseriscono con la tastiera su schermo di SuperExp, compreso il codice di abbinamento.
+- Ogni schermata ha un elemento selezionato sempre visibile. Croce e levetta sinistra muovono, **A** conferma, **B** torna indietro, **X** e **Y** sono scritti in basso, **Menu** apre il menu, **LB/RB** cambiano zona, **View** (Select) apre il pannello rapido: stato del PC, tempo giocato nella settimana, qualità, HDR e sospensione.
+- Testo e codici si inseriscono con la tastiera su schermo di SuperExp, compreso il codice di abbinamento. La ricerca usa questa tastiera: **X** cancella, **Y** mette lo spazio, **RB** passa ai giochi trovati e **LB** torna a scrivere. Accenti e maiuscole non contano.
 - Se il controller si scollega durante l'uso, la console lo dice e riprende dallo stesso punto quando torna.
 - Se un launcher chiede qualcosa, "Mostra sulla TV" lascia muovere il puntatore con il controller: Moonlight offre già questa modalità **[V]**, la comodità va provata **[P]**.
 - **Restano fuori:** prima installazione, consensi di amministratore di Windows e blocco con PIN del PC. Windows li protegge apposta.
@@ -239,6 +247,8 @@ Le bande seguono la formula predefinita di Moonlight **[V]**. Un profilo oltre l
 
 - **Apollo** crea lo schermo virtuale alla misura richiesta.
 - **Sunshine** adatta uno schermo esistente con le opzioni `dd_*` **[V]**, che l'adattatore imposta una volta sola.
+
+**Pagina Avanzate.** Risoluzione, fotogrammi, banda, formato video, HDR, audio e prestazioni a schermo. Le prime tre partono "dal profilo"; scegliere un profilo le riporta lì, **X** ripristina tutto. Risoluzione e fotogrammi non superano mai quelli dello schermo. SuperExp passa a Moonlight ogni scelta a ogni avvio, quindi queste valgono più di quelle salvate in Moonlight; le opzioni sono verificate nel codice di Moonlight 6.1 e 6.2 **[V]**. HDR, AV1 e audio 5.1 o 7.1 vanno provati con TV e impianto veri **[P]**.
 
 Le impostazioni interne dell'encoder (preset NVENC) restano quelle consigliate e non compaiono nel menu: sono comuni a tutti i dispositivi. **"Prova la rete"** misura la velocità tra PC e console e propone il profilo adatto.
 
@@ -293,8 +303,10 @@ Il punto acceso del marchio dice se il PC è pronto. La luce dice che cosa stai 
 - **Ogni gioco colora la stanza.** Fondo, piano e luce si ricavano dalla locandina: la tinta più presente tra gli scuri e la più viva tra i chiari. Luminosità e saturazione sono fissate in OKLCH, così il testo si legge con qualsiasi gioco; i test provano i casi estremi. Con il PC spento la stanza perde i colori.
 - **La scheda proietta la copertina del gioco**, alta quanto lo schermo, sul lato destro; Home e libreria usano lo sfondo largo. Se una delle due immagini manca si usa l'altra. Le informazioni stanno a sinistra e non coprono la copertina.
 - **I titoli si allargano fino a riempire lo spazio.** Carattere Anybody (licenza OFL, nel repository), con asse di larghezza variabile. Per questo in Home non si usa il logo del gioco: ha forme e margini diversi per ogni titolo, spesso manca, e la schermata cambierebbe equilibrio a ogni gioco. Il titolo sostituisce anche le locandine mancanti.
-- **Il menu è un pannello**: la schermata da cui si arriva resta visibile, scurita.
+- **Il menu è un pannello**: la schermata da cui si arriva resta visibile, scurita. Il pannello rapido fa lo stesso da destra.
+- **Il ritorno riprende l'avvio**: stesso cerchio con la locandina, nello stesso posto.
+- **Un valore che si regola** ha due frecce ai lati: sinistra e destra lo cambiano, A passa al successivo. La freccia spenta dice che si è in fondo.
 
 **Prestazioni.** Lo sfondo sfocato e sfumato si prepara una volta per gioco e resta un'immagine sola; se ne conservano otto. Durante la partita la schermata di avvio resta dietro al gioco: dopo l'apertura è ferma, senza animazioni continue. L'unica animazione senza fine è la ricerca del PC al primo avvio. Se il sistema chiede meno movimento, le schermate cambiano senza animazioni.
 
-**Verificato:** ogni voce si raggiunge dal controller (test automatico su Home, menu, libreria, qualità e scheda), le schermate a 1920x1080 e 1280x800, l'avvio su Linux. **Da provare [P]:** fluidità in 4K su grafica integrata, lettura dal divano, controller fisico.
+**Verificato:** ogni voce si raggiunge dal controller (test automatico su Home, menu, libreria, ricerca, qualità, avanzate, scheda, ritorno e pannello rapido), le schermate a 1920x1080 e 1280x800, l'avvio su Linux. **Da provare [P]:** fluidità in 4K su grafica integrata, lettura dal divano, controller fisico.

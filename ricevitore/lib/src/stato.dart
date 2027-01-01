@@ -21,7 +21,8 @@ class AppState extends ChangeNotifier {
       games = [for (final g in library['games'] as List) Game.fromJson(g as Map<String, dynamic>)];
     }
     if (shelf != null) this.shelf = Shelf.fromJson(shelf);
-    quality = Quality.values.asNameMap()[settings?['quality']] ?? Quality.auto;
+    if (settings != null) streaming = StreamSettings.fromJson(settings);
+    playTime = PlayTime.fromJson(archive.read('tempo') ?? const {});
     link = paired ? Link.offline : Link.searching;
   }
 
@@ -34,7 +35,8 @@ class AppState extends ChangeNotifier {
   Link link = Link.searching;
   List<Game> games = const [];
   Shelf shelf = const Shelf();
-  Quality quality = Quality.auto;
+  StreamSettings streaming = const StreamSettings();
+  PlayTime playTime = const PlayTime();
 
   /// Codice da confrontare con quello sul PC.
   String? code;
@@ -45,6 +47,9 @@ class AppState extends ChangeNotifier {
   /// Gioco che si sta avviando o trasmettendo.
   Game? launching;
 
+  /// Il PC sta chiudendo il gioco, su richiesta fatta da qui.
+  bool closing = false;
+
   /// Ultimo problema da spiegare a chi gioca.
   String? problem;
 
@@ -53,6 +58,7 @@ class AppState extends ChangeNotifier {
   bool updating = false;
 
   bool get paired => _pc != null;
+  Quality get quality => streaming.quality;
   String get pcName => _pc?.name ?? 'PC';
   List<Game> get later => shelf.laterFrom(games);
   List<Game> get favorites => shelf.favoritesFrom(games);
@@ -199,9 +205,12 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void chooseQuality(Quality value) {
-    quality = value;
-    archive.write('impostazioni', {'quality': value.name});
+  /// Un profilo nuovo vale per intero: risoluzione, fotogrammi e banda scelti a mano si tolgono.
+  void chooseQuality(Quality value) => setStreaming(streaming.copyWith(quality: value, height: 0, fps: 0, mbps: 0));
+
+  void setStreaming(StreamSettings value) {
+    streaming = value;
+    archive.write('impostazioni', value.toJson());
     notifyListeners();
   }
 
@@ -220,29 +229,37 @@ class AppState extends ChangeNotifier {
   }
 
   /// Prenota il gioco sul PC, apre Moonlight e torna quando lo streaming finisce.
-  Future<void> play(Game game, Screen screen) async {
-    if (launching != null || !paired) return;
+  /// Il risultato dice se il gioco è rimasto aperto sul PC.
+  Future<bool> play(Game game, Screen screen) async {
+    if (launching != null || !paired) return false;
     launching = game;
     problem = null;
     notifyListeners();
     final client = PcClient.of(_pc!);
+    var left = false;
     try {
       final moonlight = await findMoonlight();
       if (moonlight == null) {
         problem = 'Moonlight non è installato su questo dispositivo.';
-        return;
+        return false;
       }
       await client.launch(game.id);
       final (program, prefix) = moonlight;
       final startedAt = DateTime.now();
-      final process = await Process.start(program, [...prefix, ...moonlightArguments(_pc!.address, quality, screen)]);
+      final process = await Process.start(program, [...prefix, ...moonlightArguments(_pc!.address, streaming, screen)]);
       // Se nessuno legge l'uscita, dopo un po' Moonlight si bloccherebbe.
       unawaited(process.stdout.drain<void>());
       unawaited(process.stderr.drain<void>());
       final code = await process.exitCode;
-      if (code != 0 || DateTime.now().difference(startedAt) < const Duration(seconds: 5)) {
+      final lasted = DateTime.now().difference(startedAt);
+      if (code != 0 || lasted < const Duration(seconds: 5)) {
         problem = 'Lo streaming si è chiuso subito. Controlla che Apollo sia attivo sul PC e che Moonlight sia abbinato.';
       }
+      if (lasted.inMinutes > 0) {
+        playTime = playTime.add(startedAt, lasted);
+        archive.write('tempo', playTime.toJson());
+      }
+      left = await _stillOpen(client, game) && problem == null;
     } on PcProblem catch (e) {
       problem = e.message;
     } on Exception {
@@ -254,6 +271,60 @@ class AppState extends ChangeNotifier {
       notifyListeners();
     }
     unawaited(refresh());
+    return left;
+  }
+
+  // Si chiede prima di togliere l'attesa, così la Home non compare per un attimo.
+  Future<bool> _stillOpen(PcClient client, Game game) async {
+    try {
+      running = await client.runningGame();
+      return running == game.id;
+    } on Exception {
+      return false; // se ne accorge l'aggiornamento subito dopo
+    }
+  }
+
+  /// Chiude il gioco aperto sul PC e aspetta che lo sia davvero.
+  Future<void> closeGame() async {
+    final id = running;
+    if (id == null || closing) return;
+    closing = true;
+    notifyListeners();
+    await _tell((client) async {
+      await client.quitGame(id);
+      for (var i = 0; i < 30; i++) {
+        running = await client.runningGame();
+        if (running != id) return;
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
+      problem = 'Il gioco non si è chiuso. Prova a chiuderlo dal PC.';
+    });
+    closing = false;
+    notifyListeners();
+  }
+
+  /// Sospende il PC. Il gioco aperto resta in memoria.
+  Future<void> sleepPc() => _tell((client) async {
+        await client.sleep();
+        link = Link.offline;
+        running = null;
+      });
+
+  Future<void> _tell(Future<void> Function(PcClient client) command) async {
+    if (!paired) return;
+    final client = PcClient.of(_pc!);
+    try {
+      await command(client);
+    } on PcProblem catch (e) {
+      problem = e.message;
+    } on Exception {
+      problem = 'Il PC non risponde. Controlla che sia acceso.';
+      link = Link.offline;
+      running = null;
+    } finally {
+      client.close();
+      notifyListeners();
+    }
   }
 
   Future<void> _exclusive(Future<void> Function() work) async {

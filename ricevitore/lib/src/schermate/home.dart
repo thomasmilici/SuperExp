@@ -8,6 +8,7 @@ import '../stato.dart';
 import 'comuni.dart';
 import 'libreria.dart';
 import 'menu.dart';
+import 'rapido.dart';
 import 'scheda.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -37,6 +38,7 @@ class _HomeScreenState extends State<HomeScreen> {
       menuLabel: state.update == null ? 'Menu' : 'Menu: aggiornamento disponibile',
       on: {
         Pad.menu: () => openPanel(context, const MenuScreen()),
+        Pad.quick: () => openPanel(context, const QuickPanel()),
         Pad.left: () => go(-1),
         Pad.right: () => go(1),
         if (selected != null) Pad.x: () => open(context, GameScreen(selected.id)),

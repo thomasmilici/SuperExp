@@ -14,11 +14,11 @@ export 'scena.dart' show Proiezione;
 export 'stanza.dart';
 export 'titolo.dart';
 
-Color _tra(Color spento, Color acceso, double t) => Color.lerp(spento, acceso, t)!;
+Color tra(Color spento, Color acceso, double t) => Color.lerp(spento, acceso, t)!;
 
 /// Fondo di un elemento selezionabile: scuro con un filo chiaro, oppure acceso.
 BoxDecoration _piano(BuildContext context, double acceso, double raggio, {double opaco = .82, bool filo = true}) => BoxDecoration(
-      color: _tra(Stanza.of(context).piano.withValues(alpha: opaco), Tema.acceso, acceso),
+      color: tra(Stanza.of(context).piano.withValues(alpha: opaco), Tema.acceso, acceso),
       borderRadius: BorderRadius.circular(raggio),
       border: filo ? Border.all(color: Tema.filo.withValues(alpha: Tema.filo.a * (1 - acceso)), width: 2) : null,
     );
@@ -35,7 +35,7 @@ class Pulsante extends StatelessWidget {
         autofocus: autofocus,
         scala: 1.05,
         builder: (context, acceso) {
-          final colore = _tra(Tema.testo, Tema.nero, acceso);
+          final colore = tra(Tema.testo, Tema.nero, acceso);
           return Container(
             height: 84,
             padding: EdgeInsets.only(left: gioca ? 40 : 46, right: 46),
@@ -79,9 +79,9 @@ class Voce extends StatelessWidget {
           decoration: BoxDecoration(color: Tema.acceso.withValues(alpha: acceso), borderRadius: BorderRadius.circular(58)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisAlignment: MainAxisAlignment.center, children: [
             Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: Tema.titolo(42, larghezza: 96, peso: 600, colore: _tra(Tema.testo, Tema.nero, acceso)).copyWith(height: 1.15)),
+                style: Tema.titolo(42, larghezza: 96, peso: 600, colore: tra(Tema.testo, Tema.nero, acceso)).copyWith(height: 1.15)),
             if (note != null)
-              Text(note!, maxLines: 1, overflow: TextOverflow.ellipsis, style: Tema.base.copyWith(fontSize: 25, height: 1.3, color: _tra(Tema.testoTenue, Tema.neroTenue, acceso))),
+              Text(note!, maxLines: 1, overflow: TextOverflow.ellipsis, style: Tema.base.copyWith(fontSize: 25, height: 1.3, color: tra(Tema.testoTenue, Tema.neroTenue, acceso))),
           ]),
         ),
       );
@@ -101,7 +101,7 @@ class Carta extends StatelessWidget {
         autofocus: selected,
         scala: 1.03,
         builder: (context, acceso) {
-          final colore = _tra(Tema.testo, Tema.nero, acceso);
+          final colore = tra(Tema.testo, Tema.nero, acceso);
           return Container(
             width: 411, height: 540,
             padding: const EdgeInsets.all(34),
@@ -111,11 +111,11 @@ class Carta extends StatelessWidget {
               const SizedBox(height: 26),
               Text(title, style: Tema.titolo(46, larghezza: 88, peso: 700, colore: colore).copyWith(height: 1.1)),
               const SizedBox(height: 10),
-              Text(text, maxLines: 3, overflow: TextOverflow.ellipsis, style: Tema.base.copyWith(fontSize: 26, color: _tra(Tema.testoTenue, Tema.neroTenue, acceso))),
+              Text(text, maxLines: 3, overflow: TextOverflow.ellipsis, style: Tema.base.copyWith(fontSize: 26, color: tra(Tema.testoTenue, Tema.neroTenue, acceso))),
               const Spacer(),
               if (selected)
                 Row(children: [
-                  Spunta(color: _tra(Tema.buono, Tema.nero, acceso)),
+                  Spunta(color: tra(Tema.buono, Tema.nero, acceso)),
                   const SizedBox(width: 12),
                   Text('In uso', style: Tema.base.copyWith(fontWeight: FontWeight.w700, color: colore)),
                 ]),
@@ -253,15 +253,51 @@ class Tasto extends StatelessWidget {
         constraints: BoxConstraints(minWidth: height),
         padding: EdgeInsets.symmetric(horizontal: height / 4),
         decoration: BoxDecoration(color: const Color(0x29F4FBFF), borderRadius: BorderRadius.circular(height / 2), border: Border.all(color: const Color(0x80F4FBFF), width: 2)),
-        child: Center(widthFactor: 1, child: Text(label, style: Tema.base.copyWith(fontSize: height * .52, height: 1, fontWeight: FontWeight.w700))),
+        child: Center(
+          widthFactor: 1,
+          child: _disegni.contains(label)
+              ? CustomPaint(size: Size(height * (label == rapido ? .5 : .8), height * .5), painter: _TastoPainter(label))
+              : Text(label, style: Tema.base.copyWith(fontSize: height * .52, height: 1, fontWeight: FontWeight.w700)),
+        ),
       );
+
+  /// Segni che nei caratteri di SuperExp non ci sono: si disegnano.
+  static const rapido = '⧉', lati = '◂▸';
+  static const _disegni = {rapido, lati};
+}
+
+class _TastoPainter extends CustomPainter {
+  const _TastoPainter(this.label);
+  final String label;
+  @override
+  void paint(Canvas canvas, Size s) {
+    final penna = Paint()..color = Tema.testo..strokeWidth = s.height * .11..strokeJoin = StrokeJoin.round;
+    final u = s.height;
+    if (label == Tasto.rapido) {
+      penna.style = PaintingStyle.stroke;
+      canvas
+        ..drawRect(Rect.fromLTWH(u * .32, u * .06, u * .62, u * .62), penna)
+        ..drawPath(Path()..moveTo(u * .32, u * .32)..lineTo(u * .06, u * .32)..lineTo(u * .06, u * .94)..lineTo(u * .68, u * .94)..lineTo(u * .68, u * .68), penna);
+    } else {
+      final w = s.width;
+      canvas
+        ..drawPath(Path()..moveTo(w * .38, u * .15)..lineTo(w * .06, u * .5)..lineTo(w * .38, u * .85)..close(), penna)
+        ..drawPath(Path()..moveTo(w * .62, u * .15)..lineTo(w * .94, u * .5)..lineTo(w * .62, u * .85)..close(), penna);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TastoPainter old) => old.label != label;
 }
 
 /// I comandi in basso, sempre uguali e sempre allo stesso posto.
 class BarraComandi extends StatelessWidget {
-  const BarraComandi({super.key, required this.hints, this.menu});
+  const BarraComandi({super.key, required this.hints, this.menu, this.rapido = false});
   final List<(String, String)> hints;
   final String? menu;
+
+  /// Da qui si apre il pannello rapido.
+  final bool rapido;
 
   @override
   Widget build(BuildContext context) {
@@ -275,7 +311,8 @@ class BarraComandi extends StatelessWidget {
       child: SizedBox(
         height: 44,
         child: Row(children: [
-          if (menu != null) comando('≡', menu!),
+          if (menu != null) ...[comando('≡', menu!), const SizedBox(width: 44)],
+          if (rapido) comando(Tasto.rapido, 'Pannello rapido'),
           const Spacer(),
           for (final (tasto, testo) in hints) ...[const SizedBox(width: 44), comando(tasto, testo)],
         ]),
@@ -417,7 +454,7 @@ class Aggiungi extends StatelessWidget {
         onPressed: onPressed,
         scala: 1.05,
         builder: (context, acceso) {
-          final colore = _tra(Tema.testo, Tema.nero, acceso);
+          final colore = tra(Tema.testo, Tema.nero, acceso);
           return Container(
             width: 220,
             decoration: BoxDecoration(

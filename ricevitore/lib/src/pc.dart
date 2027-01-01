@@ -136,6 +136,21 @@ class PcClient {
 
   Future<void> launch(String gameId) => _post('/v1/launch', {'id': gameId});
 
+  /// Chiude il gioco aperto. Il PC risponde subito: quando è chiuso davvero lo dice [runningGame].
+  Future<void> quitGame(String gameId) => _command('/v1/close', {'id': gameId});
+
+  Future<void> sleep() => _command('/v1/sleep', const {});
+
+  // Un trasmettitore di prima non conosce questi comandi e risponde senza spiegazioni.
+  Future<void> _command(String path, Object body) async {
+    try {
+      await _post(path, body);
+    } on PcProblem catch (e) {
+      if (e.code != 'host_error') rethrow;
+      throw const PcProblem('old_host', 'Per farlo da qui serve la versione nuova di SuperExp anche sul PC.');
+    }
+  }
+
   Future<List<int>?> image(String hash) async {
     final reply = await _open('GET', '/v1/artwork/$hash', null);
     final bytes = [for (final part in await reply.toList()) ...part];

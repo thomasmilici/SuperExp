@@ -63,6 +63,8 @@ internal sealed class Agent : ApplicationContext
             _games = new GameSources(host.Catalog);
             _discovery = new Discovery(Setup.ServicePort, Environment.MachineName);
             _bridge = new BridgeServer(Program.BridgePipe, stop => _ui.InvokeAsync(async _ => await PlayAsync(stop)));
+            host.CloseRequested += CloseGame;
+            host.SleepRequested += Sleep;
             _host = host;
             _rescan.Start();
             Rescan();
@@ -161,6 +163,26 @@ internal sealed class Agent : ApplicationContext
         }
         catch (OperationCanceledException) { }
     }
+
+    // Arriva dal servizio di rete: si risponde subito e il ricevitore segue lo stato. A dire che è chiuso ci pensa chi conduce la partita.
+    private void CloseGame(string id) => _ = Task.Run(async () =>
+    {
+        if (_games?.Find(id) is not { } game) return;
+        Log.Write($"Chiusura di {game.Title} chiesta da un ricevitore.");
+        try
+        {
+            if (!await GameProbe.CloseAsync(game.Owns, TimeSpan.FromSeconds(10), _stop.Token)) Log.Write($"{game.Title} non si è chiuso.");
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e) { Log.Write($"Chiusura non riuscita: {e.Message}"); }
+    });
+
+    private void Sleep() => _ = Task.Run(async () =>
+    {
+        Log.Write("Sospensione chiesta da un ricevitore.");
+        await Task.Delay(1000); // la risposta deve partire prima
+        if (!Application.SetSuspendState(PowerState.Suspend, force: false, disableWakeEvent: false)) Log.Write("Windows non ha sospeso il PC.");
+    });
 
     private void OpenWindow()
     {

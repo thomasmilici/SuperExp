@@ -30,6 +30,11 @@ public sealed class Host : IAsyncDisposable
     public byte[] Fingerprint { get; }
     public Uri Address => new(_app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single());
 
+    /// <summary>Un ricevitore chiede di chiudere il gioco aperto. Chi ascolta deve tornare subito.</summary>
+    public event Action<string>? CloseRequested;
+    /// <summary>Un ricevitore chiede di sospendere il PC. Chi ascolta deve lasciare il tempo di rispondere.</summary>
+    public event Action? SleepRequested;
+
     private Host(HostOptions options)
     {
         Directory.CreateDirectory(options.DataFolder);
@@ -104,6 +109,19 @@ public sealed class Host : IAsyncDisposable
             LaunchResult.Reserved => TypedResults.NoContent(),
             LaunchResult.OtherGameRunning => TypedResults.Json(new Problem("already_running", "Sul PC è aperto un altro gioco."), statusCode: 409),
             _ => TypedResults.Json(new Problem("unknown_game", "Il gioco non è più sul PC."), statusCode: 404),
+        });
+        app.MapPost("/v1/close", Results<NoContent, JsonHttpResult<Problem>> (LaunchRequest body) =>
+        {
+            var running = Launches.Running;
+            if (running is not null && running != body.Id)
+                return TypedResults.Json(new Problem("already_running", "Sul PC è aperto un altro gioco."), statusCode: 409);
+            if (running is not null) CloseRequested?.Invoke(running);
+            return TypedResults.NoContent();
+        });
+        app.MapPost("/v1/sleep", () =>
+        {
+            SleepRequested?.Invoke();
+            return TypedResults.NoContent();
         });
         app.MapGet("/v1/artwork/{hash}", Results<PhysicalFileHttpResult, NotFound> (string hash) =>
             Catalog.FileOf(hash) is { } file && File.Exists(file)

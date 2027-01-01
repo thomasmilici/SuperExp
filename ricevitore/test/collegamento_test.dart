@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:superexp/src/archivio.dart';
 import 'package:superexp/src/pc.dart';
 import 'package:superexp/src/stato.dart';
+import 'package:superexp/src/streaming.dart';
 
 /// Prova vera contro il PC finto: dotnet run --project ../trasmettitore/SuperExp.Simulatore -- --conferma
 void main() {
@@ -30,6 +31,23 @@ void main() {
     expect(again.games.length, 8);
     expect(again.paired, isTrue);
     if (!Platform.isWindows) expect(File('${folder.path}/pc.json').statSync().mode & 0x3f, 0);
+  });
+
+  test('avvia un gioco, lo ritrova aperto, lo chiude e sospende il PC', () async {
+    if (Platform.environment['MOONLIGHT_FINTO'] == null) return markTestSkipped('serve un comando moonlight finto, nel PATH, che duri più di 5 secondi');
+    final state = AppState(Archive(folder.path));
+    await state.search();
+    expect(state.paired, isTrue, reason: state.problem);
+    await state.refresh();
+    final game = state.games.first;
+    expect(await state.play(game, const Screen(1920, 1080, 60)), isTrue, reason: state.problem);
+    expect(state.running, game.id);
+    await state.closeGame();
+    expect(state.problem, isNull);
+    expect(state.running, isNull);
+    await state.sleepPc();
+    expect(state.problem, isNull);
+    expect(state.link, Link.offline);
   });
 
   test('rifiuta un PC con un certificato diverso', () async {

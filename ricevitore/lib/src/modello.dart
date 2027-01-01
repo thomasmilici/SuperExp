@@ -83,6 +83,51 @@ class Shelf {
   Map<String, dynamic> toJson() => {'later': later, 'favorites': [...favorites]};
 }
 
+/// Giochi il cui titolo contiene [text], senza badare a maiuscole e accenti. Prima quelli che cominciano così, poi quelli con una parola che comincia così.
+List<Game> searchGames(List<Game> games, String text) {
+  final wanted = _plain(text).trim();
+  if (wanted.isEmpty) return const [];
+  int? place(Game g) {
+    final title = _plain(g.title);
+    return title.startsWith(wanted) ? 0 : title.contains(RegExp('[^a-z0-9]${RegExp.escape(wanted)}')) ? 1 : title.contains(wanted) ? 2 : null;
+  }
+
+  return [for (var i = 0; i < 3; i++) ...games.where((g) => place(g) == i)];
+}
+
+const _accents = {'àáâãäå': 'a', 'èéêë': 'e', 'ìíîï': 'i', 'òóôõöø': 'o', 'ùúûü': 'u', 'ç': 'c', 'ñ': 'n', '’‘`': "'", '–—': '-', '™®©': ''};
+
+String _plain(String text) {
+  final out = StringBuffer();
+  for (final c in text.toLowerCase().split('')) {
+    out.write(_accents.entries.where((e) => e.key.contains(c)).firstOrNull?.value ?? c);
+  }
+  return out.toString();
+}
+
+/// Minuti giocati da questo dispositivo, giorno per giorno. Serve solo la settimana in corso.
+class PlayTime {
+  const PlayTime([this.days = const {}]);
+  final Map<String, int> days;
+
+  static String _key(DateTime day) => '${day.year}-${'${day.month}'.padLeft(2, '0')}-${'${day.day}'.padLeft(2, '0')}';
+  static List<String> _week(DateTime now) => [for (var i = 1; i <= 7; i++) _key(DateTime(now.year, now.month, now.day - now.weekday + i))];
+
+  /// Una partita conta nel giorno in cui è cominciata.
+  PlayTime add(DateTime start, Duration length) {
+    final key = _key(start), week = _week(start);
+    return PlayTime({for (final d in days.entries) if (week.contains(d.key)) d.key: d.value, key: (days[key] ?? 0) + length.inMinutes});
+  }
+
+  /// Da lunedì a domenica.
+  List<int> week(DateTime now) => [for (final day in _week(now)) days[day] ?? 0];
+
+  factory PlayTime.fromJson(Map<String, dynamic> j) => PlayTime({for (final e in j.entries) if (e.value is int) e.key: e.value as int});
+  Map<String, dynamic> toJson() => days;
+}
+
+String playedFor(int minutes) => minutes < 60 ? '$minutes min' : '${minutes ~/ 60} h${minutes % 60 == 0 ? '' : ' ${minutes % 60}'}';
+
 const _months = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 
 String whenPlayed(DateTime? at, DateTime now) {
