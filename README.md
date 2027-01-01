@@ -32,7 +32,7 @@ curl -fsSL https://raw.githubusercontent.com/thomasmilici/SuperExp/main/installa
 ### Alla prima installazione
 
 - **Windows** può mostrare un avviso, perché i pacchetti non hanno un certificato a pagamento: scegli "Ulteriori informazioni", poi "Esegui comunque".
-- **Android** chiede una volta il permesso di installare app scaricate dal browser.
+- **Android** chiede una volta il permesso di installare app scaricate dal browser. Serve anche Moonlight, gratuito: SuperExp lo propone e spiega come abbinarlo.
 - Apri SuperExp sui due dispositivi, nella stessa rete, e controlla che mostrino lo stesso codice.
 
 Il ricevitore per Windows si installa anche da PowerShell:
