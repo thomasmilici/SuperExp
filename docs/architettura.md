@@ -152,7 +152,7 @@ SuperExp installa Apollo e Moonlight solo se mancano. Quelli già presenti non l
 
 **Limite noto.** Apollo non dice chi sta chiedendo l'abbinamento: se un altro dispositivo di casa bussasse con lo stesso codice negli stessi secondi, potrebbe prendere il posto del ricevitore. Il codice è casuale, vale una volta e solo per quel tentativo.
 
-**Stato delle prove.** Abbinamento con Moonlight 6.2.0 vero e Sunshine su Linux **[V]**; installazione dell'AppImage **[V]**. Installazione e abbinamento veri su Windows: li ripete GitHub Actions su un PC temporaneo ("Installazione vera"). Richiesta di permesso di Windows vista da una persona, Flatpak dalla schermata del ricevitore e decodifica video con l'AppImage **[P]**.
+**Stato delle prove.** Abbinamento con Moonlight 6.2.0 vero e Sunshine su Linux **[V]**; installazione dell'AppImage **[V]**. Installazione di Apollo e Moonlight, voce SuperExp e abbinamento su Windows **[V]**: li ripete GitHub Actions su un PC temporaneo ("Installazione vera"), senza scheda video e già come amministratore. Richiesta di permesso di Windows vista da una persona, Flatpak dalla schermata del ricevitore e decodifica video con l'AppImage **[P]**.
 
 ## 9. Accensione, accesso e blocco
 
