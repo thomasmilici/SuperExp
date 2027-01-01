@@ -33,3 +33,4 @@ Console da salotto: ricevitore (Ubuntu, Windows, Android) e trasmettitore (PC da
 - `installa/`: script pubblici per Windows e Linux. Prova: `bash installa/prove/linux_test.sh`
 - Apollo e Moonlight si scaricano con versione e impronta fisse, da cambiare insieme dopo una prova: `trasmettitore/SuperExp.App/ApolloSetup.cs`, `installa/moonlight.ps1`, `installa/linux.sh`.
 - "Installazione vera" in GitHub Actions li installa e li abbina su un PC Windows temporaneo. Mai provare queste installazioni sul PC di chi lo usa.
+- I download in cima al README puntano a una versione precisa, perché `releases/latest` ignora le prove: li aggiorna "Rilascio" con `installa/pacchetti/download.sh`. Non cambiarli a mano.

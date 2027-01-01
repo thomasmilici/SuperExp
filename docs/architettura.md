@@ -221,6 +221,8 @@ Moonlight è un processo figlio sorvegliato: se si chiude, il ricevitore torna d
 4. Trasmettitore e ricevitori propongono di aggiornarsi insieme. Mai con un gioco aperto.
 5. Si conserva la versione precedente per tornare indietro.
 
+**Pagina di GitHub.** I download stanno in cima al README e alla pagina di ogni versione, divisi per dispositivo. Il rilascio li porta da solo alla versione nuova. Un pacchetto che manca resta collegato alla sua ultima versione; dopo la prima definitiva, le prove non entrano più nel README.
+
 **Android.** Un solo APK per telefoni, tablet e TV, a 32 e 64 bit. SuperExp lo scarica, controlla l'impronta e apre l'installazione di Android, che chiede sempre conferma. Android accetta un aggiornamento solo se è firmato con la stessa chiave e ha un numero più alto: il numero è quello dell'esecuzione di "Rilascio", la chiave sta nei segreti `ANDROID_CHIAVE` (il file PKCS12 in base64) e `ANDROID_CHIAVE_PASSWORD`. Senza, il rilascio salta Android e lo dice. Chi perde la chiave deve far disinstallare e reinstallare l'app a tutti: va conservata anche fuori da GitHub.
 
 Su Linux il ricevitore si installa nella cartella dell'utente **[D]**: non chiede password né all'installazione né agli aggiornamenti, e la versione precedente resta accanto. Senza certificato a pagamento, Windows può mostrare l'avviso SmartScreen alla prima installazione.
