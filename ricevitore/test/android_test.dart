@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:superexp/src/android.dart';
@@ -62,6 +63,36 @@ void main() {
     replies['stream'] = false;
     final moonlight = await withApollo();
     await expectLater(moonlight.watch(pc, const StreamSettings(), const Screen(1920, 1080, 60), const Network()), throwsA(isA<StreamProblem>()));
+  });
+
+  group('installare Moonlight', () {
+    late Directory folder;
+    setUp(() => folder = Directory.systemTemp.createTempSync('superexp'));
+    tearDown(() => folder.deleteSync(recursive: true));
+
+    Future<MoonlightAndroid> serving(String body, {String? sum}) async {
+      apollo = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      apollo!.listen((r) {
+        if (r.uri.path != '/moonlight.apk') r.response.statusCode = 404;
+        (r.response..write(body)).close();
+      });
+      final home = 'http://127.0.0.1:${apollo!.port}';
+      return MoonlightAndroid(packages: ['$home/sparito.apk', '$home/moonlight.apk'], sum: sum ?? '${sha256.convert(body.codeUnits)}', folder: () async => folder);
+    }
+
+    test('lo scarica da sé, anche se il primo indirizzo non c’è più, e chiede ad Android di installarlo', () async {
+      replies['install'] = true;
+      final moonlight = await serving('pacchetto');
+      expect(await moonlight.install(), isTrue);
+      expect(asked.single.method, 'install');
+      expect(File(asked.single.arguments as String).readAsStringSync(), 'pacchetto');
+    });
+
+    test('un pacchetto diverso da quello atteso non si installa: si apre il negozio', () async {
+      final moonlight = await serving('altro', sum: 'a' * 64);
+      expect(await moonlight.install(), isFalse);
+      expect(asked.map((c) => c.method), ['getMoonlight']);
+    });
   });
 
   test('il PC vede il nome del telefono, non "localhost"', () async {

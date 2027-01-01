@@ -20,7 +20,7 @@ curl -fsSL https://raw.githubusercontent.com/thomasmilici/SuperExp/main/installa
 irm https://raw.githubusercontent.com/thomasmilici/SuperExp/main/installa/windows.ps1 | iex
 ```
 
-**Android** (telefoni, tablet e TV): dal codice QR nel trasmettitore, pagina "Aggiungi un dispositivo", oppure scarica `superexp-ricevitore-android.apk` dalla pagina delle [versioni](https://github.com/thomasmilici/SuperExp/releases). Serve anche Moonlight, gratis sul Play Store: SuperExp spiega come abbinarlo.
+**Android** (telefoni, tablet e TV): dal codice QR nel trasmettitore, pagina "Aggiungi un dispositivo", oppure scarica `superexp-ricevitore-android.apk` dalla pagina delle [versioni](https://github.com/thomasmilici/SuperExp/releases). Serve anche Moonlight, gratuito: lo installa SuperExp, che poi spiega come abbinarlo.
 
 ## Per chi sviluppa
 

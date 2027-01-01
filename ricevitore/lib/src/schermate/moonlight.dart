@@ -24,6 +24,7 @@ class MoonlightScreen extends StatefulWidget {
 
 class _MoonlightScreenState extends State<MoonlightScreen> {
   bool? _installed;
+  bool _loading = false;
   late final AppLifecycleListener _return;
 
   @override
@@ -45,6 +46,13 @@ class _MoonlightScreenState extends State<MoonlightScreen> {
     if (mounted) setState(() => _installed = installed);
   }
 
+  Future<void> _install() async {
+    if (_loading) return;
+    setState(() => _loading = true);
+    await widget.moonlight.install();
+    if (mounted) setState(() => _loading = false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final installed = _installed;
@@ -63,7 +71,7 @@ class _MoonlightScreenState extends State<MoonlightScreen> {
                 const SizedBox(height: 18),
                 Text(widget.problem ?? 'È l’app che porta il gioco su questo schermo. Si prepara una volta sola.', style: Tema.grande),
                 const SizedBox(height: 40),
-                _Passo(1, 'Installa Moonlight, gratis dal Play Store.', fatto: installed),
+                _Passo(1, 'Installa Moonlight. È gratis e lo scarica SuperExp: Android chiede solo di confermare.', fatto: installed),
                 const _Passo(2, 'Aprilo e scegli il tuo PC. Il numero che compare va scritto sul PC, nella pagina PIN di Apollo.'),
                 const _Passo(3, 'Scegli di nuovo il PC: quando tra le voci vedi SuperExp è tutto pronto. Torna qui e gioca.'),
                 const SizedBox(height: 14),
@@ -71,9 +79,9 @@ class _MoonlightScreenState extends State<MoonlightScreen> {
                 const SizedBox(height: 44),
                 Row(children: [
                   Pulsante(
-                    installed ? 'Apri Moonlight' : 'Installa Moonlight',
+                    installed ? 'Apri Moonlight' : _loading ? 'Scarico Moonlight…' : 'Installa Moonlight',
                     key: ValueKey(installed), autofocus: true,
-                    onPressed: installed ? widget.moonlight.open : widget.moonlight.install,
+                    onPressed: installed ? widget.moonlight.open : _install,
                   ),
                   const SizedBox(width: 26),
                   Pulsante('Indietro', onPressed: widget.onClose),
