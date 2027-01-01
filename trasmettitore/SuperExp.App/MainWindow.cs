@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
+using SuperExp.Core.Apollo;
 
 namespace SuperExp.App;
 
@@ -19,6 +21,7 @@ internal sealed class MainWindow : Form
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(15, 20, 27) };
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 500 };
     private string? _sent;
+    private SetupOutcome _outcome;
     private bool _ready, _preparing, _updating, _updateFailed, _apolloRunning, _prepared;
 
     public MainWindow(Agent agent)
@@ -101,6 +104,7 @@ internal sealed class MainWindow : Form
                 _ready = true;
                 _sent = null;
                 _timer.Start();
+                _ = _agent.CheckApolloAsync();
                 break;
             case "pagina":
                 // Gli abbinamenti si accettano solo con la pagina giusta davanti agli occhi.
@@ -113,6 +117,9 @@ internal sealed class MainWindow : Form
             case "avvio": Autostart.Enabled = root.TryGetProperty("attivo", out var on) && on.ValueKind == JsonValueKind.True; break;
             case "cerca": _agent.Rescan(); break;
             case "prepara": Prepare(); break;
+            case "apollo-entra": _ = _agent.CheckApolloAsync(new ApolloLogin(Text("nome"), Text("password"))); break;
+            case "apollo-copia" when ApolloDoor.Read() is { } login: Clipboard.SetText(login.Password); break;
+            case "apollo-apri": Process.Start(new ProcessStartInfo(Apollo.WebPage.ToString()) { UseShellExecute = true })?.Dispose(); break;
             case "aggiorna": InstallUpdate(); break;
         }
         Push();
@@ -131,10 +138,15 @@ internal sealed class MainWindow : Form
     private async void Prepare()
     {
         if (_preparing) return;
-        _preparing = true;
+        (_preparing, _outcome) = (true, SetupOutcome.Ready);
         Push();
-        var ok = await Setup.RequestAsync();
-        if (ok && !Autostart.Enabled) Autostart.Enabled = true;
+        _outcome = await Setup.RequestAsync();
+        if (_outcome == SetupOutcome.Ready)
+        {
+            if (!Autostart.Enabled) Autostart.Enabled = true;
+            // Apollo è appena ripartito: la sua pagina risponde dopo qualche secondo.
+            for (var i = 0; i < 20 && await _agent.CheckApolloAsync() == ApolloAccess.Unavailable; i++) await Task.Delay(1000);
+        }
         _preparing = false;
         if (!IsDisposed) Push();
     }
@@ -153,7 +165,15 @@ internal sealed class MainWindow : Form
             versione = Agent.Version,
             attivo = host is not null,
             problema = _agent.Trouble,
-            apollo = new { installato = installed, attivo = _apolloRunning },
+            apollo = new
+            {
+                installato = installed,
+                attivo = _apolloRunning,
+                accesso = _agent.ApolloAccess switch { ApolloAccess.Ready => "pronto", ApolloAccess.NeedsPassword => "password", _ => null },
+                sbagliata = _agent.WrongPassword,
+                nostra = _agent.ApolloAccess == ApolloAccess.Ready && ApolloDoor.Read()?.Name == ApolloWeb.OwnName,
+            },
+            esito = _outcome.ToString(),
             preparato = _prepared,
             preparazione = _preparing,
             aggiornamento = _agent.Update,

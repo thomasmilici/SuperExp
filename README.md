@@ -22,6 +22,10 @@ irm https://raw.githubusercontent.com/thomasmilici/SuperExp/main/installa/window
 
 **Android** (telefoni, tablet e TV): dal codice QR nel trasmettitore, pagina "Aggiungi un dispositivo", oppure scarica `superexp-ricevitore-android.apk` dalla pagina delle [versioni](https://github.com/thomasmilici/SuperExp/releases). Serve anche Moonlight, gratuito: lo installa SuperExp, che poi spiega come abbinarlo.
 
+## Apollo e Moonlight
+
+Lo streaming passa da [Apollo](https://github.com/ClassicOldSong/Apollo), sul PC da gioco, e da [Moonlight](https://github.com/moonlight-stream/moonlight-qt), sulla TV. Non sono dentro i pacchetti di SuperExp: se mancano, SuperExp li scarica dalle pagine ufficiali, li installa e li collega tra loro. Su Windows serve confermare il permesso di amministratore. Quelli già installati restano come sono.
+
 ## Per chi sviluppa
 
 - [Architettura](docs/architettura.md)

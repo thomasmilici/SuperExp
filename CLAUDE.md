@@ -23,7 +23,7 @@ Console da salotto: ricevitore (Ubuntu, Windows, Android) e trasmettitore (PC da
 ## Ricevitore
 
 - `ricevitore/`: Flutter. `lib/src/aspetto/` contiene colori, caratteri e componenti (regole nella sezione 22 di `docs/architettura.md`); `lib/src/schermate/` le schermate; il resto è logica.
-- Test: `cd ricevitore && flutter analyze && flutter test`. Con il PC finto acceso: `flutter test --run-skipped -t pc`. Per provare anche avvio, chiusura e sospensione: `MOONLIGHT_FINTO=1` e nel PATH un comando `moonlight` finto che duri più di 5 secondi
+- Test: `cd ricevitore && flutter analyze && flutter test`. Con il PC finto acceso: `flutter test --run-skipped -t pc`. Per provare anche avvio, chiusura e sospensione: `MOONLIGHT_FINTO=<cartella vuota> PATH=$PWD/test/finto:$PATH` davanti al comando
 - In finestra e da tastiera: `flutter run -d linux -- --finestra`. Frecce, Invio (A), Esc (B), X, Y, Q ed E (L1 e R1), M (Menu), P (View: pannello rapido). Nella ricerca le lettere scrivono.
 - Pacchetto Linux: `bash ricevitore/pacchetto-linux.sh`
 - Android: `bash ricevitore/pacchetto-android.sh`. La parte che parla con Android è in `lib/src/android.dart` e `android/app/src/main/kotlin/`. La chiave di firma sta solo nei segreti di GitHub: senza `SUPEREXP_CHIAVE` il pacchetto è di prova. Su un emulatore: `flutter build apk --release --target-platform android-x64`
@@ -31,3 +31,5 @@ Console da salotto: ricevitore (Ubuntu, Windows, Android) e trasmettitore (PC da
 ## Installazione
 
 - `installa/`: script pubblici per Windows e Linux. Prova: `bash installa/prove/linux_test.sh`
+- Apollo e Moonlight si scaricano con versione e impronta fisse, da cambiare insieme dopo una prova: `trasmettitore/SuperExp.App/ApolloSetup.cs`, `installa/moonlight.ps1`, `installa/linux.sh`.
+- "Installazione vera" in GitHub Actions li installa e li abbina su un PC Windows temporaneo. Mai provare queste installazioni sul PC di chi lo usa.

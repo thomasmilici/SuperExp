@@ -7,6 +7,7 @@ import 'aggiornamenti.dart';
 import 'android.dart';
 import 'archivio.dart';
 import 'modello.dart';
+import 'moonlight.dart';
 import 'pc.dart';
 import 'streaming.dart';
 
@@ -58,6 +59,9 @@ class AppState extends ChangeNotifier {
 
   /// Il problema si risolve da qui: si mostra come preparare Moonlight.
   bool setup = false;
+
+  /// SuperExp sta installando Moonlight.
+  bool installing = false;
 
   /// Versione più nuova da installare.
   String? update;
@@ -148,7 +152,48 @@ class AppState extends ChangeNotifier {
           code = null;
           client.close();
         }
-      }).then((_) => paired ? refresh() : null);
+      }).then((_) async {
+        if (!paired) return;
+        unawaited(prepareStreaming());
+        await refresh();
+      });
+
+  /// Subito dopo l'abbinamento sistema anche lo streaming, così il primo gioco parte senza sorprese.
+  Future<void> prepareStreaming() async {
+    final pc = _pc;
+    if (pc == null || launching != null) return;
+    try {
+      await moonlight.check(pc);
+    } on StreamProblem catch (e) {
+      problem = e.message;
+      setup = e.setup;
+    } on PcProblem catch (e) {
+      problem = e.message;
+    } on Exception {
+      return; // il PC si è appena spento: se ne riparla al primo gioco
+    }
+    notifyListeners();
+  }
+
+  /// Installa Moonlight, poi lo abbina.
+  Future<void> installStreaming() async {
+    final moonlight = this.moonlight;
+    if (installing || moonlight is! MoonlightDesktop) return;
+    installing = true;
+    notifyListeners();
+    final result = await moonlight.install();
+    installing = false;
+    switch (result) {
+      case MoonlightInstall.done:
+        clearProblem();
+        await prepareStreaming();
+      case MoonlightInstall.denied:
+        problem = 'Windows non ha avuto il permesso, quindi Moonlight non c’è ancora. Riprova e scegli Sì con il mouse o la tastiera.';
+      case MoonlightInstall.failed:
+        problem = 'Moonlight non si è installato. Controlla la connessione a Internet e riprova.';
+    }
+    notifyListeners();
+  }
 
   /// Aggiorna libreria e stato del PC. A PC spento resta quello che c'è.
   Future<void> refresh() async {
@@ -287,13 +332,13 @@ class AppState extends ChangeNotifier {
     return left;
   }
 
-  // Si chiede prima di togliere l'attesa, così la Home non compare per un attimo.
   void _played(DateTime from, Duration lasted) {
     if (lasted.inMinutes == 0) return;
     playTime = playTime.add(from, lasted);
     archive.write('tempo', playTime.toJson());
   }
 
+  // Si chiede prima di togliere l'attesa, così la Home non compare per un attimo.
   Future<bool> _stillOpen(PcClient client, Game game) async {
     try {
       running = await client.runningGame();

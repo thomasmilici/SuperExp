@@ -1,6 +1,7 @@
 using System.Net;
 using System.Diagnostics;
 using System.Reflection;
+using SuperExp.Core.Apollo;
 using SuperExp.Core.Updates;
 using SuperExp.Servizio;
 
@@ -22,6 +23,7 @@ internal sealed class Agent : ApplicationContext
     private BridgeServer? _bridge;
     private Cover? _cover;
     private CancellationTokenSource? _watching;
+    private readonly ApolloWeb _apollo = ApolloDoor.Open();
     private readonly HttpClient _web = new() { Timeout = TimeSpan.FromMinutes(10) };
     private readonly Updates _updates;
     private readonly System.Windows.Forms.Timer _daily = new() { Interval = 24 * 60 * 60 * 1000 };
@@ -65,7 +67,9 @@ internal sealed class Agent : ApplicationContext
             _bridge = new BridgeServer(Program.BridgePipe, stop => _ui.InvokeAsync(async _ => await PlayAsync(stop)));
             host.CloseRequested += CloseGame;
             host.SleepRequested += Sleep;
+            host.PinRequested = SendPinAsync;
             _host = host;
+            _ = CheckApolloAsync();
             _rescan.Start();
             Rescan();
             Log.Write("SuperExp attivo.");
@@ -108,6 +112,33 @@ internal sealed class Agent : ApplicationContext
         Process.Start(new ProcessStartInfo(installer) { ArgumentList = { "/SILENT", "/NORESTART" } })?.Dispose();
         ExitThread();
         return true;
+    }
+
+    /// <summary>Se SuperExp può abbinare da solo i dispositivi ad Apollo.</summary>
+    public ApolloAccess ApolloAccess { get; private set; }
+
+    /// <summary>La password appena scritta non è quella di Apollo.</summary>
+    public bool WrongPassword { get; private set; }
+
+    /// <summary>Entra in Apollo, e se è nuovo gli dà una password. Con <paramref name="written"/> prova quella scritta dall'utente.</summary>
+    public async Task<ApolloAccess> CheckApolloAsync(ApolloLogin? written = null)
+    {
+        try
+        {
+            ApolloAccess = await (written is null ? _apollo.OpenAsync(_stop.Token) : _apollo.UseAsync(written, _stop.Token));
+            WrongPassword = written is not null && ApolloAccess == ApolloAccess.NeedsPassword;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e) { Log.Write($"Accesso ad Apollo non riuscito: {e.Message}"); }
+        _window?.Push();
+        return ApolloAccess;
+    }
+
+    private async Task<PinOutcome> SendPinAsync(string pin, string device, CancellationToken cancel)
+    {
+        var outcome = await _apollo.SendPinAsync(pin, device, cancel);
+        if (outcome != PinOutcome.NotAskedYet) Log.Write($"Abbinamento di Moonlight: {outcome}.");
+        return outcome;
     }
 
     private async Task<int> PlayAsync(CancellationToken stop)

@@ -9,8 +9,10 @@ import 'schermate/avvio.dart';
 import 'schermate/collega.dart';
 import 'schermate/comuni.dart';
 import 'schermate/home.dart';
+import 'schermate/installa.dart';
 import 'schermate/moonlight.dart';
 import 'stato.dart';
+import 'streaming.dart';
 
 class SuperExpApp extends StatelessWidget {
   const SuperExpApp({super.key, required this.state});
@@ -108,6 +110,8 @@ class _OverlayState extends State<_Overlay> {
         LaunchScreen(launching)
       else if (problem != null && state.setup && moonlight is MoonlightAndroid)
         MoonlightScreen(moonlight, problem: problem, onClose: state.clearProblem)
+      else if (problem != null && state.setup && moonlight is MoonlightDesktop)
+        InstallScreen(problem)
       else if (problem != null)
         ProblemScreen(problem),
     ]);

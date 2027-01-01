@@ -15,6 +15,7 @@ import 'package:superexp/src/aspetto/scelte.dart';
 import 'package:superexp/src/aspetto/tema.dart';
 import 'package:superexp/src/comandi.dart';
 import 'package:superexp/src/modello.dart';
+import 'package:superexp/src/moonlight.dart';
 import 'package:superexp/src/pc.dart';
 import 'package:superexp/src/stato.dart';
 import 'package:superexp/src/streaming.dart';
@@ -63,6 +64,30 @@ class _FakePc extends AppState {
   Future<void> refresh() async {}
 }
 
+/// Un dispositivo senza Moonlight, finché qualcuno non lo installa.
+class _NoMoonlight extends MoonlightDesktop {
+  int installs = 0;
+  bool _there = false;
+  Completer<MoonlightInstall>? _running;
+
+  @override
+  Future<MoonlightInstall> install() {
+    installs++;
+    return (_running = Completer()).future;
+  }
+
+  Future<void> finish(WidgetTester tester, MoonlightInstall result) async {
+    _there = result == MoonlightInstall.done;
+    _running!.complete(result);
+    await tester.pumpAndSettle();
+  }
+
+  @override
+  Future<void> check(PairedPc pc) async {
+    if (!_there) throw const StreamProblem('Serve Moonlight.', setup: true);
+  }
+}
+
 /// Usa le schermate solo con il controller, come dal divano.
 void main() {
   late Directory folder;
@@ -109,7 +134,7 @@ void main() {
       ],
     });
     started.clear();
-    state = pc == null ? AppState(archive, moonlight: moonlight ?? _NoMoonlight()) : pc(archive);
+    state = pc == null ? AppState(archive, moonlight: moonlight ?? _StreamRefused()) : pc(archive);
     state.addListener(() => state.launching != null && state.launching!.id != started.lastOrNull ? started.add(state.launching!.id) : null);
     controller = Controller(events: pad.stream);
     tester.view.physicalSize = screen;
@@ -431,6 +456,31 @@ void main() {
     await press(tester, GamepadButton.a);
     expect(find.text('Moonlight non è installato.'), findsNothing);
     await press(tester, GamepadButton.y);
+    expect(state.later, isNotEmpty);
+  });
+
+  testWidgets('Moonlight si installa dal controller, e se non riesce si può riprovare', (tester) async {
+    final moonlight = _NoMoonlight();
+    await start(tester, pc: (a) => AppState(a, moonlight: moonlight));
+    await press(tester, GamepadButton.a);
+    expect(find.text('Manca Moonlight'), findsOneWidget);
+    await press(tester, GamepadButton.b);
+    expect(find.text('Manca Moonlight'), findsNothing);
+    expect(moonlight.installs, 0);
+
+    await press(tester, GamepadButton.a);
+    await press(tester, GamepadButton.a);
+    expect(find.text('Installo Moonlight'), findsOneWidget);
+    await press(tester, GamepadButton.b); // a metà non si esce
+    expect(find.text('Installo Moonlight'), findsOneWidget);
+    await moonlight.finish(tester, MoonlightInstall.failed);
+    expect(find.textContaining('Controlla la connessione'), findsOneWidget);
+
+    await press(tester, GamepadButton.a);
+    await moonlight.finish(tester, MoonlightInstall.done);
+    expect(moonlight.installs, 2);
+    expect(find.textContaining('Moonlight'), findsNothing);
+    await press(tester, GamepadButton.y); // la selezione è tornata sulla Home
     expect(state.later, isNotEmpty);
   });
 
@@ -760,7 +810,7 @@ void main() {
   });
 }
 
-class _NoMoonlight extends Moonlight {
+class _StreamRefused extends Moonlight {
   @override
   Future<void> check(PairedPc pc) async => throw const StreamProblem('Moonlight non è installato.');
   @override
